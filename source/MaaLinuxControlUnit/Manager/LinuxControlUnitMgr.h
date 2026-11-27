@@ -60,6 +60,7 @@ private:
 
 private:
     const LinuxControlUnitConfig config_;
+    const std::string weston_socket_path_;
     bool connected_ = false;
     std::shared_ptr<InputBase> input_ = nullptr;
     std::shared_ptr<ScreencapBase> screencap_ = nullptr;

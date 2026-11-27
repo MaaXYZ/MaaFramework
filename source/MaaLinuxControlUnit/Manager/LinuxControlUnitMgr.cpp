@@ -7,6 +7,7 @@
 #include "Input/WlrInput.h"
 #include "Screencap/NoneScreencap.h"
 #include "Screencap/PipeWireScreencap.h"
+#include "Screencap/WestonScreencap.h"
 #include "Screencap/WlrScreencap.h"
 
 #include "MaaUtils/Logger.h"
@@ -16,6 +17,9 @@ MAA_CTRL_UNIT_NS_BEGIN
 
 LinuxControlUnitMgr::LinuxControlUnitMgr(const LinuxControlUnitConfig& config)
     : config_(config)
+    , weston_socket_path_(
+          config.screencap_method == MaaLinuxScreencapMethod_Weston ? WestonScreencap::resolve_socket_path(config.weston_socket_path)
+                                                                    : std::string())
 {
 }
 
@@ -80,6 +84,9 @@ bool LinuxControlUnitMgr::request_uuid(std::string& uuid)
     case MaaLinuxScreencapMethod_Wlr:
     case MaaLinuxScreencapMethod_ExtImage:
         ss << config_.wlr_socket_path;
+        break;
+    case MaaLinuxScreencapMethod_Weston:
+        ss << "weston:" << weston_socket_path_;
         break;
     case MaaLinuxScreencapMethod_PipeWire:
         ss << config_.pw_socket_fd << '_' << config_.pw_node_id;
@@ -291,6 +298,9 @@ bool LinuxControlUnitMgr::create_screencap()
         return true;
     case MaaLinuxScreencapMethod_Wlr:
         screencap_ = std::make_shared<WlrScreencap>(wl_client_);
+        return true;
+    case MaaLinuxScreencapMethod_Weston:
+        screencap_ = std::make_shared<WestonScreencap>(weston_socket_path_);
         return true;
     case MaaLinuxScreencapMethod_PipeWire:
         if (config_.pw_socket_fd < 0 && config_.pw_node_id == 0) {

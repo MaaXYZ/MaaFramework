@@ -156,6 +156,9 @@ extern "C"
      *                    - input_method: input method to use, see MaaLinuxInputMethod.
      *                    Wlroots Required fields:
      *                    - wlr_socket_path: wayland socket path (e.g., "/run/user/1000/wayland-0").
+     *                    Weston optional field:
+     *                    - weston_socket_path: Wayland socket path. Defaults to WAYLAND_DISPLAY or wayland-0.
+     *                      Relative names are resolved under XDG_RUNTIME_DIR.
      *                    PipeWire monitor capture (via xdg-desktop-portal):
      *                    - pw_socket_fd: The PipeWire socket FD (from the ScreenCast portal).
      *                    - pw_node_id: The PipeWire Node ID.

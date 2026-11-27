@@ -20,6 +20,7 @@ struct LinuxControlUnitConfig
     std::string eis_socket_path;
 
     bool use_win32_vk_code = false;
+    std::string weston_socket_path;
 
     MEO_JSONIZATION(
         screencap_method,
@@ -31,7 +32,8 @@ struct LinuxControlUnitConfig
         MEO_OPT uinput_screen_height,
         MEO_OPT uinput_path,
         MEO_OPT eis_socket_path,
-        MEO_OPT use_win32_vk_code);
+        MEO_OPT use_win32_vk_code,
+        MEO_OPT weston_socket_path);
 };
 
 MAA_CTRL_UNIT_NS_END

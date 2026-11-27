@@ -2,6 +2,17 @@ file(GLOB_RECURSE maa_linux_control_unit_src *.h *.hpp *.cpp Wayland/Protocol/*.
 file(GLOB_RECURSE maa_linux_control_unit_header ${MAA_PUBLIC_INC}/MaaControlUnit/LinuxControlUnitAPI.h ${MAA_PUBLIC_INC}/MaaControlUnit/ControlUnitAPI.h)
 file(GLOB_RECURSE maa_linux_control_unit_compat_src Compat/*.cpp)
 list(REMOVE_ITEM maa_linux_control_unit_src ${maa_linux_control_unit_compat_src})
+find_program(WAYLAND_SCANNER NAMES wayland-scanner NO_CMAKE_FIND_ROOT_PATH REQUIRED)
+set(weston_capture_xml ${CMAKE_CURRENT_SOURCE_DIR}/Wayland/Protocol/weston-output-capture.xml)
+set(weston_capture_header ${CMAKE_CURRENT_BINARY_DIR}/weston-output-capture.h)
+set(weston_capture_source ${CMAKE_CURRENT_BINARY_DIR}/weston-output-capture.c)
+add_custom_command(
+    OUTPUT ${weston_capture_header} ${weston_capture_source}
+    COMMAND ${WAYLAND_SCANNER} client-header ${weston_capture_xml} ${weston_capture_header}
+    COMMAND ${WAYLAND_SCANNER} private-code ${weston_capture_xml} ${weston_capture_source}
+    DEPENDS ${weston_capture_xml}
+    VERBATIM
+)
 set(maa_linux_control_unit_src_c99
         ${CMAKE_CURRENT_SOURCE_DIR}/Manager/LinuxControlUnitMgr.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/Screencap/PipeWireScreencap.cpp
@@ -9,7 +20,9 @@ set(maa_linux_control_unit_src_c99
         ${CMAKE_CURRENT_SOURCE_DIR}/Input/EiInput.cpp
 )
 
-add_control_unit(MaaLinuxControlUnit ${maa_linux_control_unit_src} ${maa_linux_control_unit_header})
+add_control_unit(MaaLinuxControlUnit ${maa_linux_control_unit_src} ${maa_linux_control_unit_header}
+    ${weston_capture_header} ${weston_capture_source})
+target_include_directories(MaaLinuxControlUnit PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 add_control_unit(MaaWlRootsControlUnit ${CMAKE_CURRENT_SOURCE_DIR}/Compat/WlRootsControlUnitCompat.cpp)
 add_control_unit(MaaKWinControlUnit ${CMAKE_CURRENT_SOURCE_DIR}/Compat/KWinControlUnitCompat.cpp)
 

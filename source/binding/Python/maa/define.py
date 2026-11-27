@@ -624,6 +624,7 @@ class MaaLinuxScreencapMethodEnum(IntEnum):
     |-----------------|-------------------------------------------------------|
     | Wlr             | Screencap using `wlr-screencopy-unstable-v1` protocol |
     | PipeWire        | Screencap using PipeWire                              |
+    | Weston          | Output capture using `weston_capture_v1`               |
     """
 
     Null = 0
@@ -631,6 +632,7 @@ class MaaLinuxScreencapMethodEnum(IntEnum):
     Wlr = 1
     ExtImage = 1 << 1
     PipeWire = 1 << 2
+    Weston = 1 << 3
 
 
 MaaLinuxInputMethod = ctypes.c_uint64

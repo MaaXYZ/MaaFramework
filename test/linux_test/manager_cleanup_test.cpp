@@ -156,6 +156,19 @@ void test_destructor_after_success()
     require(state.events.back() == "destroy wayland", "Wayland destroyed before its consumers");
 }
 
+void test_weston_capture()
+{
+    LinuxControlUnitConfig config;
+    config.screencap_method = MaaLinuxScreencapMethod_Weston;
+    config.weston_socket_path = "/run/user/1000/wayland-test";
+    LinuxControlUnitMgr manager(config);
+    require(manager.connect(), "Weston capture failed to connect");
+    require(state.wayland_connections == 0, "Weston alone must not open the wlroots client");
+    require(state.screencap_inits == 1, "Weston capture was not initialized");
+    cv::Mat image;
+    require(manager.screencap(image), "Weston capture backend not called");
+}
+
 struct TestCase
 {
     const char* name;
@@ -174,6 +187,7 @@ int main()
         { "failure then success", test_failure_then_success },
         { "repeated success then failure", test_repeated_success_then_failure },
         { "destructor after success", test_destructor_after_success },
+        { "Weston capture", test_weston_capture },
     };
     for (const auto& test : tests) {
         state = { };
