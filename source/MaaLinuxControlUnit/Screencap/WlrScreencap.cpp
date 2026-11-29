@@ -124,7 +124,8 @@ bool WlrScreencap::screencap(cv::Mat& image)
 
 bool WlrScreencap::check_buffer(int format, int width, int height, int stride) const
 {
-    if (!buffer_obj_ && !buffer_) {
+    // Both resources are required: a lone wl_buffer or memfd is not attachable
+    if (!buffer_obj_ || !buffer_) {
         return false;
     }
     if (width != buffer_width_ || height != buffer_height_ || stride != buffer_stride_ || format != buffer_format_) {
@@ -142,21 +143,28 @@ bool WlrScreencap::create_buffer(int format, int width, int height, int stride)
     if (!close_buffer()) {
         LogError << "Failed to close old buffer";
     }
-    buffer_ = std::make_unique<MemfdBuffer>(width, height, stride);
-    if (!buffer_->available()) {
+    auto buffer = std::make_unique<MemfdBuffer>(width, height, stride);
+    if (!buffer->available()) {
         LogError << "Failed to create shm buffer";
         return false;
     }
-    buffer_format_ = format;
-    buffer_width_ = width;
-    buffer_height_ = height;
-    buffer_stride_ = stride;
-    shm_pool_.reset(wl_shm_create_pool(shm_.get(), buffer_->fd(), buffer_->size()));
-    buffer_obj_.reset(wl_shm_pool_create_buffer(shm_pool_.get(), 0, width, height, stride, format));
+    std::unique_ptr<wl_shm_pool> pool(wl_shm_create_pool(shm_.get(), buffer->fd(), buffer->size()));
+    std::unique_ptr<wl_buffer> buffer_obj(wl_shm_pool_create_buffer(pool.get(), 0, width, height, stride, format));
+    if (!pool || !buffer_obj) {
+        LogError << "Failed to create buffer objects";
+        return false;
+    }
     if (!client_->process_requests()) {
         LogError << "Failed to create buffer objects";
         return false;
     }
+    buffer_ = std::move(buffer);
+    shm_pool_ = std::move(pool);
+    buffer_obj_ = std::move(buffer_obj);
+    buffer_format_ = format;
+    buffer_width_ = width;
+    buffer_height_ = height;
+    buffer_stride_ = stride;
     return true;
 }
 
