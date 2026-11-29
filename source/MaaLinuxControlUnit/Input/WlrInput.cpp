@@ -79,7 +79,7 @@ bool WlrInput::input_text(const std::string& text)
         zwp_virtual_keyboard_v1_key(keyboard_.get(), event_time, ch - 8, WL_KEYBOARD_KEY_STATE_PRESSED);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
         zwp_virtual_keyboard_v1_key(keyboard_.get(), event_time, ch - 8, WL_KEYBOARD_KEY_STATE_RELEASED);
-        if (!client_->process_requests()) {
+        if (!client_->sync(kSyncTimeoutSec)) {
             return false;
         }
     }
@@ -110,7 +110,7 @@ bool WlrInput::scroll(int dx, int dy)
                 wl_fixed_from_int(step_y >= 0 ? 10 : -10),
                 step_y >= 0 ? 1 : -1);
             zwlr_virtual_pointer_v1_frame(pointer_.get());
-            if (!client_->process_requests()) {
+            if (!client_->sync(kSyncTimeoutSec)) {
                 return false;
             }
         }
@@ -126,7 +126,7 @@ bool WlrInput::scroll(int dx, int dy)
                 wl_fixed_from_int(step_x >= 0 ? 10 : -10),
                 step_x >= 0 ? 1 : -1);
             zwlr_virtual_pointer_v1_frame(pointer_.get());
-            if (!client_->process_requests()) {
+            if (!client_->sync(kSyncTimeoutSec)) {
                 return false;
             }
         }
@@ -165,7 +165,7 @@ bool WlrInput::pointer(EventPhase phase, int x, int y, int contact)
     }
 
     zwlr_virtual_pointer_v1_frame(pointer_.get());
-    return client_->process_requests();
+    return client_->sync(kSyncTimeoutSec);
 }
 
 bool WlrInput::relative_move(int dx, int dy)
@@ -173,7 +173,7 @@ bool WlrInput::relative_move(int dx, int dy)
     const uint32_t event_time = WaylandHelper::get_ms();
     zwlr_virtual_pointer_v1_motion(pointer_.get(), event_time, wl_fixed_from_int(dx), wl_fixed_from_int(dy));
     zwlr_virtual_pointer_v1_frame(pointer_.get());
-    return client_->process_requests();
+    return client_->sync(kSyncTimeoutSec);
 }
 
 bool WlrInput::input_key(EventPhase phase, int key)
@@ -200,7 +200,7 @@ bool WlrInput::input_key(EventPhase phase, int key)
         }
         zwp_virtual_keyboard_v1_modifiers(keyboard_.get(), current_depressed_modifiers_, 0, current_locked_modifiers_, 0);
         if (locked_modifier != 0) {
-            return client_->process_requests();
+            return client_->sync(kSyncTimeoutSec);
         }
     }
     switch (phase) {
@@ -214,7 +214,7 @@ bool WlrInput::input_key(EventPhase phase, int key)
         break;
     default:;
     }
-    return client_->process_requests();
+    return client_->sync(kSyncTimeoutSec);
 }
 
 bool WlrInput::switch_keymap(Keymap new_map)
@@ -248,7 +248,7 @@ bool WlrInput::switch_keymap(Keymap new_map)
         LogWarn << "Using unknown keymap" << VAR(new_map);
     }
 
-    return client_->process_requests();
+    return client_->sync(kSyncTimeoutSec);
 }
 
 bool WlrInput::init()
@@ -316,7 +316,7 @@ bool WlrInput::init()
         return false;
     }
     std::strcpy(static_cast<char*>(scancode_keymap_buffer_->ptr()), kScanCodeKeyMap.data());
-    return client_->process_requests();
+    return client_->sync(kSyncTimeoutSec);
 }
 
 MAA_CTRL_UNIT_NS_END

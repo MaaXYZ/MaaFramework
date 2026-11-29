@@ -73,10 +73,9 @@ bool WlrScreencap::screencap(cv::Mat& image)
     capture_successful_ = false;
     zwlr_screencopy_frame_v1_add_listener(screencopy_frame.get(), &frame_listener, this);
 
-    while (capture_waiting_) {
-        if (!client_->process_requests()) {
-            return false;
-        }
+    if (!wait_until(*client_, kFrameTimeoutSec, [this] { return !capture_waiting_; })) {
+        LogError << "Timed out or failed waiting for capture frame";
+        return false;
     }
 
     if (!capture_successful_) {

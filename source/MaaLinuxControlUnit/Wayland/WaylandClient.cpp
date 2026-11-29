@@ -1,5 +1,8 @@
 #include "WaylandClient.h"
 
+#include <cerrno>
+#include <poll.h>
+
 #include "MaaUtils/Logger.h"
 
 MAA_CTRL_UNIT_NS_BEGIN
@@ -151,6 +154,70 @@ bool WaylandClient::process_requests() const
         return false;
     }
 
+    return true;
+}
+
+bool WaylandClient::process_requests(int timeout_ms) const
+{
+    if (!display_) {
+        return false;
+    }
+
+    while (wl_display_prepare_read(display_.get()) != 0) {
+        if (wl_display_dispatch_pending(display_.get()) == -1) {
+            LogError << "Failed to dispatch pending requests" << VAR(errno);
+            return false;
+        }
+    }
+
+    // EAGAIN only means the socket buffer is full; the compositor will drain it.
+    if (wl_display_flush(display_.get()) == -1 && errno != EAGAIN) {
+        wl_display_cancel_read(display_.get());
+        LogError << "Failed to flush requests" << VAR(errno);
+        return false;
+    }
+
+    pollfd pfd { .fd = wl_display_get_fd(display_.get()), .events = POLLIN, .revents = 0 };
+    int ret = 0;
+    do {
+        ret = ::poll(&pfd, 1, timeout_ms);
+    } while (ret == -1 && errno == EINTR);
+    if (ret <= 0) {
+        wl_display_cancel_read(display_.get());
+        return false; // timed out, or poll failed
+    }
+
+    if (wl_display_read_events(display_.get()) == -1) {
+        LogError << "Failed to read events" << VAR(errno);
+        return false;
+    }
+    if (wl_display_dispatch_pending(display_.get()) == -1) {
+        LogError << "Failed to dispatch requests" << VAR(errno);
+        return false;
+    }
+
+    return true;
+}
+
+bool WaylandClient::sync(int timeout_sec) const
+{
+    if (!display_) {
+        return false;
+    }
+
+    bool done = false;
+    std::unique_ptr<wl_callback> callback(wl_display_sync(display_.get()));
+    if (!callback) {
+        return false;
+    }
+    wl_callback_listener listener = { };
+    listener.done = [](void* data, wl_callback*, uint32_t) { *static_cast<bool*>(data) = true; };
+    wl_callback_add_listener(callback.get(), &listener, &done);
+
+    if (!wait_until(*this, timeout_sec, [&done] { return done; })) {
+        LogError << "Timed out or failed waiting for compositor sync";
+        return false;
+    }
     return true;
 }
 
