@@ -119,6 +119,16 @@ bool WaylandClient::bind_protocol()
         LogError << "Compositor doesn't support wayland core protocol";
         return false;
     }
+    if (requirements_ & (WlProtocolRequirement_WlrScreencopy | WlProtocolRequirement_ExtImageCapture)) {
+        // Both screencap units create the capture source from wl_output and
+        // the frame buffer from wl_shm, so either requirement makes each
+        // global mandatory; a missing one would otherwise surface later as a
+        // null proxy passed to the protocol.
+        if (!output_ || !shm_) {
+            LogError << "Compositor doesn't support wl_output / wl_shm protocol";
+            return false;
+        }
+    }
     if (requirements_ & WlProtocolRequirement_WlrScreencopy) {
         if (!screencopy_manager_) {
             LogError << "Compositor doesn't support wlr_screencopy_unstable_v1 protocol";

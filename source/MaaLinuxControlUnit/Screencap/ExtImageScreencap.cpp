@@ -35,8 +35,8 @@ bool ExtImageScreencap::screencap(cv::Mat& image)
     if (!client_->connected()) {
         return false;
     }
-    if (!source_manager_ || !capture_manager_) {
-        LogError << "Compositor doesn't support ext_image_capture_source_v1 / ext_image_copy_capture_v1 protocol";
+    if (!source_manager_ || !capture_manager_ || !output_ || !shm_) {
+        LogError << "Compositor doesn't support required wayland protocols";
         return false;
     }
 
@@ -234,6 +234,10 @@ bool ExtImageScreencap::check_buffer(int format, int width, int height) const
 bool ExtImageScreencap::create_buffer(int format, int width, int height)
 {
     if (!client_->connected()) {
+        return false;
+    }
+    if (!shm_) {
+        LogError << "Compositor doesn't support wl_shm protocol";
         return false;
     }
 
