@@ -812,6 +812,11 @@
                                 "PipeWire"
                             ]
                         },
+                        "wlr_socket_path": {
+                            "type": "string",
+                            "title": "Wayland Socket 路径",
+                            "description": "可选。Wayland socket 路径（如 /run/user/1000/wayland-0）。当 screencap 为 Wlr 或 ExtImage，或 input 为 Wlr 时必须提供"
+                        },
                         "pipewire_source": {
                             "type": "string",
                             "title": "PipeWire 截图来源",
