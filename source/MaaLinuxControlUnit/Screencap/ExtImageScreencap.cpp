@@ -157,10 +157,16 @@ bool ExtImageScreencap::screencap(cv::Mat& image)
     ext_image_copy_capture_frame_v1_damage_buffer(frame.get(), 0, 0, width, height);
     ext_image_copy_capture_frame_v1_capture(frame.get());
 
-    while (capture_waiting_) {
+    // A stopped session sends no frame ready/failed event, so also exit on
+    // session_stopped_ to avoid waiting for a frame that will never arrive.
+    while (capture_waiting_ && !session_stopped_) {
         if (!client_->process_requests()) {
             return false;
         }
+    }
+    if (session_stopped_) {
+        LogError << "Capture session stopped while waiting for frame";
+        return false;
     }
 
     // The protocol requires destroying the frame after ready/failed.
