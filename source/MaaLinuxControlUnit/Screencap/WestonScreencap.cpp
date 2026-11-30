@@ -1,13 +1,14 @@
 #include "WestonScreencap.h"
 
 #include <algorithm>
+#include <array>
+#include <bitset>
 #include <cerrno>
 #include <chrono>
 #include <cstdlib>
-#include <limits>
 #include <string_view>
+#include <thread>
 #include <utility>
-#include <vector>
 
 #include <opencv2/imgproc.hpp>
 #include <poll.h>
@@ -26,6 +27,10 @@ namespace
 {
 using Clock = std::chrono::steady_clock;
 constexpr auto kTimeout = std::chrono::seconds(2);
+constexpr auto kConnectRetryInterval = std::chrono::milliseconds(10);
+
+// Allow 8K and ultrawide layouts while bounding each shared buffer to 256 MiB.
+constexpr int kMaxCapturePixels = 64 * 1024 * 1024;
 
 // The format event uses DRM fourcc. wl_shm uses special values for AR24 and XR24.
 constexpr uint32_t fourcc(char a, char b, char c, char d)
@@ -33,7 +38,23 @@ constexpr uint32_t fourcc(char a, char b, char c, char d)
     return uint32_t(a) | (uint32_t(b) << 8) | (uint32_t(c) << 16) | (uint32_t(d) << 24);
 }
 
-std::unique_ptr<wl_display> connect_display(const std::string& path)
+struct CaptureFormat
+{
+    uint32_t drm_format;
+    uint32_t shm_format;
+    int type;
+    int conversion;
+};
+
+constexpr std::array<CaptureFormat, 5> kCaptureFormats { {
+    { fourcc('X', 'R', '2', '4'), WL_SHM_FORMAT_XRGB8888, CV_8UC4, cv::COLOR_BGRA2BGR },
+    { fourcc('A', 'R', '2', '4'), WL_SHM_FORMAT_ARGB8888, CV_8UC4, cv::COLOR_BGRA2BGR },
+    { WL_SHM_FORMAT_XBGR8888, WL_SHM_FORMAT_XBGR8888, CV_8UC4, cv::COLOR_RGBA2BGR },
+    { WL_SHM_FORMAT_ABGR8888, WL_SHM_FORMAT_ABGR8888, CV_8UC4, cv::COLOR_RGBA2BGR },
+    { WL_SHM_FORMAT_RGB565, WL_SHM_FORMAT_RGB565, CV_8UC2, cv::COLOR_BGR5652BGR },
+} };
+
+std::unique_ptr<wl_display> connect_display(const std::string& path, Clock::time_point deadline)
 {
     sockaddr_un address {};
     if (!path.starts_with('/') || path.size() >= sizeof(address.sun_path) || path.find('\0') != std::string::npos) {
@@ -47,11 +68,18 @@ std::unique_ptr<wl_display> connect_display(const std::string& path)
     if (fd < 0) {
         return {};
     }
-    if (connect(fd, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) < 0) {
-        close(fd);
-        return {};
-    }
-    return std::unique_ptr<wl_display>(wl_display_connect_to_fd(fd));
+    do {
+        if (connect(fd, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) == 0) {
+            return std::unique_ptr<wl_display>(wl_display_connect_to_fd(fd));
+        }
+        if (errno != EAGAIN) {
+            break;
+        }
+        // Linux leaves the socket unconnected when the listener backlog is full.
+        std::this_thread::sleep_until(std::min(deadline, Clock::now() + kConnectRetryInterval));
+    } while (Clock::now() < deadline);
+    close(fd);
+    return {};
 }
 }
 
@@ -90,7 +118,7 @@ struct WestonScreencap::Connection
                                                                                                     weston_capture_source_v1_destroy };
     Layout layout;
     Layout buffer_layout;
-    std::vector<uint32_t> shm_formats;
+    std::bitset<kCaptureFormats.size()> shm_formats;
     int buffer_stride = 0;
     int buffer_type = 0;
     int color_conversion = 0;
@@ -99,7 +127,8 @@ struct WestonScreencap::Connection
 
 bool WestonScreencap::Connection::open(const std::string& socket_path)
 {
-    display = connect_display(socket_path);
+    const auto deadline = Clock::now() + kTimeout;
+    display = connect_display(socket_path, deadline);
     if (!display) {
         LogError << "Failed to connect to Weston" << VAR(socket_path);
         return false;
@@ -110,7 +139,13 @@ bool WestonScreencap::Connection::open(const std::string& socket_path)
         return false;
     }
     static constexpr wl_shm_listener kShmListener {
-        .format = [](void* data, wl_shm*, uint32_t format) { static_cast<Connection*>(data)->shm_formats.push_back(format); },
+        .format =
+            [](void* data, wl_shm*, uint32_t format) {
+                const auto supported = std::ranges::find(kCaptureFormats, format, &CaptureFormat::shm_format);
+                if (supported != kCaptureFormats.end()) {
+                    static_cast<Connection*>(data)->shm_formats.set(supported - kCaptureFormats.begin());
+                }
+            },
     };
     static constexpr wl_registry_listener kRegistryListener {
         .global =
@@ -134,7 +169,6 @@ bool WestonScreencap::Connection::open(const std::string& socket_path)
     };
     wl_registry_add_listener(registry_handle.get(), &kRegistryListener, this);
 
-    const auto deadline = Clock::now() + kTimeout;
     bool registry_ready = false;
     std::unique_ptr<wl_callback, decltype(&wl_callback_destroy)> sync(wl_display_sync(display.get()), wl_callback_destroy);
     if (!sync) {
@@ -221,44 +255,23 @@ bool WestonScreencap::Connection::prepare_buffer()
         return true;
     }
 
-    uint32_t shm_format;
-    int conversion = cv::COLOR_BGRA2BGR;
-    int type = CV_8UC4;
-    int pixel_bytes = 4;
-    switch (layout.format) {
-    case fourcc('X', 'R', '2', '4'):
-        shm_format = WL_SHM_FORMAT_XRGB8888;
-        break;
-    case fourcc('A', 'R', '2', '4'):
-        shm_format = WL_SHM_FORMAT_ARGB8888;
-        break;
-    case WL_SHM_FORMAT_XBGR8888:
-    case WL_SHM_FORMAT_ABGR8888:
-        shm_format = layout.format;
-        conversion = cv::COLOR_RGBA2BGR;
-        break;
-    case WL_SHM_FORMAT_RGB565:
-        shm_format = layout.format;
-        conversion = cv::COLOR_BGR5652BGR;
-        type = CV_8UC2;
-        pixel_bytes = 2;
-        break;
-    default:
+    const auto format = std::ranges::find(kCaptureFormats, layout.format, &CaptureFormat::drm_format);
+    if (format == kCaptureFormats.end()) {
         LogError << "Unsupported Weston capture format" << layout.format;
         return false;
     }
-    if (std::ranges::find(shm_formats, shm_format) == shm_formats.end()) {
+    const auto shm_format = format->shm_format;
+    if (!shm_formats.test(format - kCaptureFormats.begin())) {
         LogError << "Weston did not advertise the required wl_shm capture format" << VAR(shm_format);
         return false;
     }
 
-    constexpr auto kMax = std::numeric_limits<int>::max();
-    const int64_t aligned_stride = (static_cast<int64_t>(layout.width) * pixel_bytes + 3) & ~int64_t { 3 };
-    if (layout.width <= 0 || layout.height <= 0 || aligned_stride > kMax / layout.height) {
+    if (layout.width <= 0 || layout.height <= 0 || layout.width > kMaxCapturePixels / layout.height) {
         LogError << "Invalid Weston capture dimensions" << layout.width << layout.height;
         return false;
     }
-    const int stride = static_cast<int>(aligned_stride);
+    const int pixel_bytes = static_cast<int>(CV_ELEM_SIZE(format->type));
+    const int stride = (layout.width * pixel_bytes + 3) & ~3;
     auto memory = std::make_unique<MemfdBuffer>(stride * layout.height, MemfdBuffer::Protection::SealShrink);
     if (!memory->available()) {
         return false;
@@ -276,8 +289,8 @@ bool WestonScreencap::Connection::prepare_buffer()
     buffer = std::move(memory);
     buffer_layout = layout;
     buffer_stride = stride;
-    buffer_type = type;
-    color_conversion = conversion;
+    buffer_type = format->type;
+    color_conversion = format->conversion;
     return true;
 }
 

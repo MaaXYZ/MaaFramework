@@ -165,6 +165,7 @@ void test_weston_capture()
     require(manager.connect(), "Weston capture failed to connect");
     require(state.wayland_connections == 0, "Weston alone must not open the wlroots client");
     require(state.screencap_inits == 1, "Weston capture was not initialized");
+    require(state.weston_screencap_inits == 1, "manager did not select the Weston capture backend");
     cv::Mat image;
     require(manager.screencap(image), "Weston capture backend not called");
 }

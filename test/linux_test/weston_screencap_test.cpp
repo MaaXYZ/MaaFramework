@@ -28,6 +28,7 @@ constexpr uint16_t kRgb565Pixel = 0x041f;
 struct Server
 {
     uint32_t shm_format = WL_SHM_FORMAT_XRGB8888;
+    bool oversized_output = false;
     int sources = 0;
     int requests = 0;
     int pools = 0;
@@ -90,7 +91,11 @@ void create_source(wl_client* client, wl_resource* manager, wl_resource*, uint32
     wl_resource_set_implementation(source, &kSource, server, nullptr);
     const uint32_t drm_format = server->shm_format == WL_SHM_FORMAT_XRGB8888 ? kDrmXrgb8888 : server->shm_format;
     weston_capture_source_v1_send_format(source, drm_format);
-    weston_capture_source_v1_send_size(source, width, kHeight);
+    constexpr int kOversizedDimension = 8193;
+    weston_capture_source_v1_send_size(
+        source,
+        server->oversized_output ? kOversizedDimension : width,
+        server->oversized_output ? kOversizedDimension : kHeight);
 }
 
 void bind_manager(wl_client* client, void* data, uint32_t version, uint32_t id)
@@ -106,11 +111,13 @@ void check_pool_fd(void* data, wl_protocol_logger_type direction, const wl_proto
         || std::string_view(wl_resource_get_class(message->resource)) != "wl_shm") {
         return;
     }
+    auto& server = *static_cast<Server*>(data);
+    require(!server.oversized_output, "oversized Weston output requested a shared-memory pool");
     const int fd = message->arguments[1].h;
     const int seals = fcntl(fd, F_GET_SEALS);
     require(seals >= 0 && (seals & F_SEAL_SHRINK), "shared capture buffer is missing its shrink seal");
     require(ftruncate(fd, 0) == -1 && errno == EPERM, "shared capture buffer can be truncated");
-    ++static_cast<Server*>(data)->pools;
+    ++server.pools;
 }
 
 void check_frame(const cv::Mat& frame, bool rgb565)
@@ -132,9 +139,10 @@ int main(int argc, char** argv)
     std::unique_ptr<char, decltype(remove_runtime)> runtime(mkdtemp(runtime_path), remove_runtime);
     require(runtime != nullptr && setenv("XDG_RUNTIME_DIR", runtime_path, 1) == 0, "could not create private Wayland directory");
     require(setenv("WAYLAND_SOCKET", "2147483640", 1) == 0, "could not set inherited Wayland descriptor");
-    require(setenv("WAYLAND_DISPLAY", "capture", 1) == 0, "could not set the default display");
+    require(setenv("WAYLAND_DISPLAY", use_default ? "capture" : "missing-display", 1) == 0, "could not set the default display");
 
     Server state;
+    state.oversized_output = variant == "--oversized-output";
     if (use_default) {
         state.shm_format = WL_SHM_FORMAT_RGB565;
     }
@@ -172,6 +180,13 @@ int main(int argc, char** argv)
     const char* config = use_default ? R"({"screencap_method":8,"input_method":0})"
                                      : R"({"screencap_method":8,"input_method":0,"weston_socket_path":"capture"})";
     std::unique_ptr<Unit, decltype(&MaaLinuxControlUnitDestroy)> capture(MaaLinuxControlUnitCreate(config), MaaLinuxControlUnitDestroy);
+    if (state.oversized_output) {
+        require(capture && !capture->connect(), "oversized Weston output was accepted");
+        compositor.request_stop();
+        compositor.join();
+        require(state.sources == 1, "compositor did not advertise the oversized output");
+        return 0;
+    }
     require(capture && capture->connect(), "could not connect to the named Weston socket");
     std::string uuid;
     require(capture->request_uuid(uuid) && uuid == std::string("weston:") + runtime_path + "/capture_-1", "wrong capture endpoint UUID");

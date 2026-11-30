@@ -46,5 +46,8 @@ if(TARGET MaaLinuxControlUnit)
     add_test(NAME weston_screencap COMMAND weston_screencap_test)
     add_test(NAME weston_screencap_default_socket COMMAND weston_screencap_test --default-socket)
     add_test(NAME weston_screencap_xbgr COMMAND weston_screencap_test --xbgr)
-    set_tests_properties(weston_screencap weston_screencap_default_socket weston_screencap_xbgr PROPERTIES TIMEOUT 15)
+    add_test(NAME weston_screencap_oversized_output COMMAND weston_screencap_test --oversized-output)
+    set_tests_properties(
+        weston_screencap weston_screencap_default_socket weston_screencap_xbgr weston_screencap_oversized_output
+        PROPERTIES TIMEOUT 15)
 endif()

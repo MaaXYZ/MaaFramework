@@ -25,6 +25,7 @@ struct State
     bool init_input = true;
     int wayland_connections = 0;
     int screencap_inits = 0;
+    int weston_screencap_inits = 0;
     int input_inits = 0;
     int live_resources = 0;
     std::vector<std::string> events;
