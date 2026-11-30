@@ -29,18 +29,11 @@ set_tests_properties(manager_cleanup PROPERTIES TIMEOUT 30)
 if(TARGET MaaLinuxControlUnit)
     find_library(WESTON_TEST_WAYLAND_SERVER wayland-server REQUIRED)
     find_path(WESTON_TEST_WAYLAND_INCLUDE_DIR wayland-server.h REQUIRED)
-    set(weston_test_protocol "${CMAKE_SOURCE_DIR}/source/MaaLinuxControlUnit/Wayland/Protocol/weston-output-capture.xml")
-    add_custom_command(
-        OUTPUT weston-output-capture-server.h weston-output-capture-server.c
-        COMMAND ${WAYLAND_SCANNER} server-header "${weston_test_protocol}" weston-output-capture-server.h
-        COMMAND ${WAYLAND_SCANNER} private-code "${weston_test_protocol}" weston-output-capture-server.c
-        DEPENDS "${weston_test_protocol}"
-        VERBATIM
-    )
-    add_executable(weston_screencap_test weston_screencap_test.cpp
-        "${CMAKE_CURRENT_BINARY_DIR}/weston-output-capture-server.h"
-        "${CMAKE_CURRENT_BINARY_DIR}/weston-output-capture-server.c")
-    target_include_directories(weston_screencap_test PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+    set(weston_protocol_dir "${CMAKE_SOURCE_DIR}/source/MaaLinuxControlUnit/Wayland/Protocol")
+    add_executable(weston_screencap_test
+        weston_screencap_test.cpp
+        "${weston_protocol_dir}/weston-output-capture-priv.c")
+    target_include_directories(weston_screencap_test PRIVATE "${weston_protocol_dir}")
     target_include_directories(weston_screencap_test SYSTEM PRIVATE "${WESTON_TEST_WAYLAND_INCLUDE_DIR}")
     target_link_libraries(weston_screencap_test PRIVATE MaaLinuxControlUnit ${WESTON_TEST_WAYLAND_SERVER} ${FFI_LIBS} Threads::Threads)
     add_test(NAME weston_screencap COMMAND weston_screencap_test)

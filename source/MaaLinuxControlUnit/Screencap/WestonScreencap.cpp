@@ -18,8 +18,8 @@
 
 #include "Base/MemfdBuffer.h"
 #include "MaaUtils/Logger.h"
+#include "Wayland/Protocol/weston-output-capture.h"
 #include "Wayland/WaylandHelper.h"
-#include "weston-output-capture.h"
 
 MAA_CTRL_UNIT_NS_BEGIN
 
