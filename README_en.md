@@ -256,6 +256,9 @@ It offers low-code simplicity while maintaining high extensibility. The framewor
 - [MaaEOV (Derivative)](https://github.com/xingchenquq/MaaEOV) ![Pipeline](https://img.shields.io/badge/Pipeline-%23876f69?logo=paddypower&logoColor=%23FFFFFF) ![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white) ![license](https://img.shields.io/github/license/xingchenquq/MaaEOV) ![activity](https://img.shields.io/github/commit-activity/m/xingchenquq/MaaEOV?color=%23ff69b4) ![stars](https://img.shields.io/github/stars/xingchenquq/MaaEOV?style=social)  
     Assistant for _Echoes Of Vision_ — an independently maintained derivative of the upstream [Tigerisu/MaaEOV](https://github.com/Tigerisu/MaaEOV). Rewrites and adds auto-battle for the Cognitive Sea, past-event sweeps, dual event tasks and the supply station, tracking game updates. Powered by MaaFramework!
 
+- [MDA](https://github.com/1204244136/MDA) ![Pipeline](https://img.shields.io/badge/Pipeline-%23876f69?logo=paddypower&logoColor=%23FFFFFF) ![Go](https://img.shields.io/badge/Go-007d9c?logo=go) ![license](https://img.shields.io/github/license/1204244136/MDA) ![activity](https://img.shields.io/github/commit-activity/m/1204244136/MDA?color=%23ff69b4) ![stars](https://img.shields.io/github/stars/1204244136/MDA?style=social) [![mirrorc](./docs/static/mirrorc-en.svg)](https://mirrorchyan.com/en/projects?source=maafw-badge)  
+    Assistant for _Goddess of Victory: Nikke_. Uses image recognition + simulated control to automate daily rewards, Simulation Room, Arena, Interception, events, and map pushing across desktop and Android, freeing your hands! Powered by MaaFramework!
+
 ## Eco-Building
 
 MAA is planned to be a category of projects rather than just a single piece of software.

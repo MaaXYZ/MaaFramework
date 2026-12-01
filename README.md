@@ -253,6 +253,9 @@ _✨ 基于图像识别的自动化黑盒测试框架 ✨_
 - [MaaEOV (衍生版)](https://github.com/xingchenquq/MaaEOV) ![Pipeline](https://img.shields.io/badge/Pipeline-%23876f69?logo=paddypower&logoColor=%23FFFFFF) ![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white) ![license](https://img.shields.io/github/license/xingchenquq/MaaEOV) ![activity](https://img.shields.io/github/commit-activity/m/xingchenquq/MaaEOV?color=%23ff69b4) ![stars](https://img.shields.io/github/stars/xingchenquq/MaaEOV?style=social)  
     异象回声 小助手（上游 [Tigerisu/MaaEOV](https://github.com/Tigerisu/MaaEOV) 的独立衍生发行版）。在原架构上重写并新增认知海域自动战斗、往期活动、活动双任务与补给站等任务，随游戏版本自维护更新。由 MaaFramework 强力驱动！
 
+- [MDA](https://github.com/1204244136/MDA) ![Pipeline](https://img.shields.io/badge/Pipeline-%23876f69?logo=paddypower&logoColor=%23FFFFFF) ![Go](https://img.shields.io/badge/Go-007d9c?logo=go) ![license](https://img.shields.io/github/license/1204244136/MDA) ![activity](https://img.shields.io/github/commit-activity/m/1204244136/MDA?color=%23ff69b4) ![stars](https://img.shields.io/github/stars/1204244136/MDA?style=social) [![mirrorc](./docs/static/mirrorc-zh.svg)](https://mirrorchyan.com/zh/projects?source=maafw-badge)  
+    《胜利女神：妮姬》(NIKKE) 小助手。使用图像识别 + 模拟控制，自动完成日常奖励、模拟室、竞技场、拦截战、活动及推图等任务，支持桌面端与 Android 端，解放双手！由 MaaFramework 强力驱动！
+
 ## 生态共建
 
 MAA 正计划建设为一类项目，而非舟的单一软件。
