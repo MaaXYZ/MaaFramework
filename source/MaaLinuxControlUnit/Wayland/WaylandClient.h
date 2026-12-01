@@ -1,13 +1,36 @@
 #pragma once
+
+#include <chrono>
+#include <filesystem>
+#include <functional>
+#include <memory>
+#include <string_view>
+
 #include "Common/Conf.h"
 #include "WaylandHelper.h"
-#include "filesystem"
 
 MAA_CTRL_UNIT_NS_BEGIN
 
 class WaylandClient
 {
 public:
+    class DisplayConnection
+    {
+    public:
+        using Clock = std::chrono::steady_clock;
+
+        bool connect(const std::filesystem::path& socket_path);
+        bool connect_named(std::string_view socket_path, Clock::time_point deadline);
+        bool dispatch_until(const std::function<bool()>& done, Clock::time_point deadline) const;
+
+        wl_display* get() const { return display_.get(); }
+
+        void close() { display_.reset(); }
+
+    private:
+        std::unique_ptr<wl_display> display_;
+    };
+
     WaylandClient();
     ~WaylandClient();
 
@@ -37,7 +60,7 @@ private:
     wl_registry_listener registry_listener_ = { };
 
     // Registry objects
-    std::unique_ptr<wl_display> display_;
+    DisplayConnection display_;
     std::unique_ptr<wl_registry> registry_;
     std::shared_ptr<wl_output> output_;
     std::shared_ptr<wl_shm> shm_;

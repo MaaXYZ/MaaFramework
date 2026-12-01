@@ -33,7 +33,6 @@ if(TARGET MaaLinuxControlUnit)
     add_executable(weston_screencap_test
         weston_screencap_test.cpp
         "${weston_protocol_dir}/weston-output-capture-priv.c")
-    target_include_directories(weston_screencap_test PRIVATE "${weston_protocol_dir}")
     target_include_directories(weston_screencap_test SYSTEM PRIVATE "${WESTON_TEST_WAYLAND_INCLUDE_DIR}")
     target_link_libraries(weston_screencap_test PRIVATE MaaLinuxControlUnit ${WESTON_TEST_WAYLAND_SERVER} ${FFI_LIBS} Threads::Threads)
     add_test(NAME weston_screencap COMMAND weston_screencap_test)

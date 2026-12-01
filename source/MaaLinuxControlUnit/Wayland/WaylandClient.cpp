@@ -1,8 +1,102 @@
 #include "WaylandClient.h"
 
+#include <algorithm>
+#include <cerrno>
+#include <limits>
+#include <thread>
+
+#include <poll.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <unistd.h>
+
 #include "MaaUtils/Logger.h"
 
 MAA_CTRL_UNIT_NS_BEGIN
+
+bool WaylandClient::DisplayConnection::connect(const std::filesystem::path& socket_path)
+{
+    display_.reset(wl_display_connect(socket_path.c_str()));
+    return display_ != nullptr;
+}
+
+bool WaylandClient::DisplayConnection::connect_named(std::string_view socket_path, Clock::time_point deadline)
+{
+    constexpr auto kConnectRetryInterval = std::chrono::milliseconds(10);
+    close();
+
+    sockaddr_un address {};
+    if (!socket_path.starts_with('/') || socket_path.size() >= sizeof(address.sun_path) || socket_path.find('\0') != std::string::npos) {
+        return false;
+    }
+    address.sun_family = AF_UNIX;
+    std::ranges::copy(socket_path, address.sun_path);
+
+    // A named socket is reconnectable. wl_display_connect would consume an inherited WAYLAND_SOCKET instead.
+    const int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+    if (fd < 0) {
+        return false;
+    }
+    do {
+        if (::connect(fd, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) == 0) {
+            display_.reset(wl_display_connect_to_fd(fd));
+            return display_ != nullptr;
+        }
+        if (errno != EAGAIN) {
+            break;
+        }
+        // Linux leaves the socket unconnected when the listener backlog is full.
+        std::this_thread::sleep_until(std::min(deadline, Clock::now() + kConnectRetryInterval));
+    } while (Clock::now() < deadline);
+    ::close(fd);
+    return false;
+}
+
+bool WaylandClient::DisplayConnection::dispatch_until(const std::function<bool()>& done, Clock::time_point deadline) const
+{
+    auto* display = get();
+    if (!display) {
+        return false;
+    }
+
+    constexpr auto kMaxPollWait = std::chrono::milliseconds(std::numeric_limits<int>::max());
+    while (wl_display_dispatch_pending(display) >= 0) {
+        if (done()) {
+            return true;
+        }
+        const auto now = Clock::now();
+        if (deadline <= now) {
+            return false;
+        }
+        const auto remaining = std::chrono::ceil<std::chrono::milliseconds>(deadline - now);
+        if (wl_display_prepare_read(display) != 0) {
+            continue;
+        }
+
+        pollfd fd { .fd = wl_display_get_fd(display), .events = POLLIN, .revents = 0 };
+        if (wl_display_flush(display) < 0) {
+            if (errno != EAGAIN) {
+                wl_display_cancel_read(display);
+                return false;
+            }
+            fd.events |= POLLOUT;
+        }
+        const auto timeout = std::min(remaining, kMaxPollWait);
+        const int ready = poll(&fd, 1, static_cast<int>(timeout.count()));
+        if (ready > 0 && (fd.revents & POLLIN)) {
+            if (wl_display_read_events(display) < 0) {
+                return false;
+            }
+            continue;
+        }
+        const bool retry = ready == 0 || (ready < 0 && errno == EINTR) || (ready > 0 && fd.revents == POLLOUT);
+        wl_display_cancel_read(display);
+        if (!retry) {
+            return false;
+        }
+    }
+    return false;
+}
 
 WaylandClient::WaylandClient()
 {
@@ -32,13 +126,12 @@ bool WaylandClient::connected()
 bool WaylandClient::open()
 {
     LogInfo << "Connecting to socket" << VAR(socket_path_);
-    if (display_) {
+    if (display_.get()) {
         // If we already have a display object, report the current connection state.
         return connected_;
     }
 
-    display_.reset(wl_display_connect(socket_path_.c_str()));
-    if (!display_) {
+    if (!display_.connect(socket_path_)) {
         LogError << "Failed to connect wayland socket " << VAR(socket_path_);
         return false;
     }
@@ -65,7 +158,7 @@ void WaylandClient::close()
     shm_.reset();
     output_.reset();
     registry_.reset();
-    display_.reset();
+    display_.close();
 
     LogInfo << "Closing the wayland socket";
 }

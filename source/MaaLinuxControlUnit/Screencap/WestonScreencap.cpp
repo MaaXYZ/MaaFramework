@@ -3,31 +3,24 @@
 #include <algorithm>
 #include <array>
 #include <bitset>
-#include <cerrno>
 #include <chrono>
 #include <cstdlib>
 #include <string_view>
-#include <thread>
 #include <utility>
 
 #include <opencv2/imgproc.hpp>
-#include <poll.h>
-#include <sys/socket.h>
-#include <sys/un.h>
-#include <unistd.h>
 
 #include "Base/MemfdBuffer.h"
 #include "MaaUtils/Logger.h"
 #include "Wayland/Protocol/weston-output-capture.h"
-#include "Wayland/WaylandHelper.h"
+#include "Wayland/WaylandClient.h"
 
 MAA_CTRL_UNIT_NS_BEGIN
 
 namespace
 {
-using Clock = std::chrono::steady_clock;
+using Clock = WaylandClient::DisplayConnection::Clock;
 constexpr auto kTimeout = std::chrono::seconds(2);
-constexpr auto kConnectRetryInterval = std::chrono::milliseconds(10);
 
 // Allow 8K and ultrawide layouts while bounding each shared buffer to 256 MiB.
 constexpr int kMaxCapturePixels = 64 * 1024 * 1024;
@@ -53,34 +46,6 @@ constexpr std::array<CaptureFormat, 5> kCaptureFormats { {
     { WL_SHM_FORMAT_ABGR8888, WL_SHM_FORMAT_ABGR8888, CV_8UC4, cv::COLOR_RGBA2BGR },
     { WL_SHM_FORMAT_RGB565, WL_SHM_FORMAT_RGB565, CV_8UC2, cv::COLOR_BGR5652BGR },
 } };
-
-std::unique_ptr<wl_display> connect_display(const std::string& path, Clock::time_point deadline)
-{
-    sockaddr_un address {};
-    if (!path.starts_with('/') || path.size() >= sizeof(address.sun_path) || path.find('\0') != std::string::npos) {
-        return {};
-    }
-    address.sun_family = AF_UNIX;
-    std::ranges::copy(path, address.sun_path);
-
-    // A named socket is reconnectable. wl_display_connect would consume an inherited WAYLAND_SOCKET instead.
-    const int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
-    if (fd < 0) {
-        return {};
-    }
-    do {
-        if (connect(fd, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) == 0) {
-            return std::unique_ptr<wl_display>(wl_display_connect_to_fd(fd));
-        }
-        if (errno != EAGAIN) {
-            break;
-        }
-        // Linux leaves the socket unconnected when the listener backlog is full.
-        std::this_thread::sleep_until(std::min(deadline, Clock::now() + kConnectRetryInterval));
-    } while (Clock::now() < deadline);
-    close(fd);
-    return {};
-}
 }
 
 struct WestonScreencap::Connection
@@ -106,9 +71,7 @@ struct WestonScreencap::Connection
     bool screencap(cv::Mat& image);
     bool prepare_buffer();
 
-    bool dispatch_until(const auto& done, Clock::time_point deadline);
-
-    std::unique_ptr<wl_display> display;
+    WaylandClient::DisplayConnection wayland;
     std::unique_ptr<wl_output> output;
     std::unique_ptr<wl_shm> shm;
     std::unique_ptr<weston_capture_v1, decltype(&weston_capture_v1_destroy)> manager { nullptr, weston_capture_v1_destroy };
@@ -128,13 +91,13 @@ struct WestonScreencap::Connection
 bool WestonScreencap::Connection::open(const std::string& socket_path)
 {
     const auto deadline = Clock::now() + kTimeout;
-    display = connect_display(socket_path, deadline);
-    if (!display) {
+    if (!wayland.connect_named(socket_path, deadline)) {
         LogError << "Failed to connect to Weston" << VAR(socket_path);
         return false;
     }
 
-    std::unique_ptr<wl_registry> registry_handle(wl_display_get_registry(display.get()));
+    auto* display = wayland.get();
+    std::unique_ptr<wl_registry> registry_handle(wl_display_get_registry(display));
     if (!registry_handle) {
         return false;
     }
@@ -170,7 +133,7 @@ bool WestonScreencap::Connection::open(const std::string& socket_path)
     wl_registry_add_listener(registry_handle.get(), &kRegistryListener, this);
 
     bool registry_ready = false;
-    std::unique_ptr<wl_callback, decltype(&wl_callback_destroy)> sync(wl_display_sync(display.get()), wl_callback_destroy);
+    std::unique_ptr<wl_callback, decltype(&wl_callback_destroy)> sync(wl_display_sync(display), wl_callback_destroy);
     if (!sync) {
         return false;
     }
@@ -178,7 +141,7 @@ bool WestonScreencap::Connection::open(const std::string& socket_path)
         .done = [](void* data, wl_callback*, uint32_t) { *static_cast<bool*>(data) = true; },
     };
     wl_callback_add_listener(sync.get(), &kSyncListener, &registry_ready);
-    if (!dispatch_until([&registry_ready]() { return registry_ready; }, deadline) || !output || !shm || !manager) {
+    if (!wayland.dispatch_until([&registry_ready]() { return registry_ready; }, deadline) || !output || !shm || !manager) {
         LogError << "Weston output, shared memory or capture protocol unavailable";
         return false;
     }
@@ -204,49 +167,11 @@ bool WestonScreencap::Connection::open(const std::string& socket_path)
             },
     };
     weston_capture_source_v1_add_listener(source.get(), &kSourceListener, this);
-    if (!dispatch_until([this]() { return layout.format != 0 && layout.width > 0 && layout.height > 0; }, deadline)) {
+    if (!wayland.dispatch_until([this]() { return layout.format != 0 && layout.width > 0 && layout.height > 0; }, deadline)) {
         LogError << "Weston did not advertise a capture buffer layout";
         return false;
     }
     return prepare_buffer();
-}
-
-bool WestonScreencap::Connection::dispatch_until(const auto& done, Clock::time_point deadline)
-{
-    while (wl_display_dispatch_pending(display.get()) >= 0) {
-        if (done()) {
-            return true;
-        }
-        const auto remaining = deadline - Clock::now();
-        if (remaining <= Clock::duration::zero()) {
-            return false;
-        }
-        if (wl_display_prepare_read(display.get()) != 0) {
-            continue;
-        }
-
-        pollfd fd { .fd = wl_display_get_fd(display.get()), .events = POLLIN, .revents = 0 };
-        if (wl_display_flush(display.get()) < 0) {
-            if (errno != EAGAIN) {
-                wl_display_cancel_read(display.get());
-                return false;
-            }
-            fd.events |= POLLOUT;
-        }
-        const int ready = poll(&fd, 1, static_cast<int>(std::chrono::ceil<std::chrono::milliseconds>(remaining).count()));
-        if (ready > 0 && (fd.revents & POLLIN)) {
-            if (wl_display_read_events(display.get()) < 0) {
-                return false;
-            }
-            continue;
-        }
-        const bool retry = (ready < 0 && errno == EINTR) || (ready > 0 && fd.revents == POLLOUT);
-        wl_display_cancel_read(display.get());
-        if (!retry) {
-            return false;
-        }
-    }
-    return false;
 }
 
 bool WestonScreencap::Connection::prepare_buffer()
@@ -303,7 +228,7 @@ bool WestonScreencap::Connection::screencap(cv::Mat& image)
         }
         result = CaptureResult::pending;
         weston_capture_source_v1_capture(source.get(), wl_buffer_obj.get());
-        if (!dispatch_until([this]() { return result != CaptureResult::pending; }, deadline)) {
+        if (!wayland.dispatch_until([this]() { return result != CaptureResult::pending; }, deadline)) {
             LogError << "Weston capture did not complete";
             return false;
         }
