@@ -27,6 +27,10 @@
     "action_v1": {
         "action": "ClickKey"
     },
+    "swipe_empty_end": {
+        "action": "Swipe",
+        "end": []
+    },
     "action_v2": {
         "action": {
             "type": "ClickKey",

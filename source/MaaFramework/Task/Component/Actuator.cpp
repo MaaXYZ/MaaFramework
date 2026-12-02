@@ -186,7 +186,12 @@ ActionResult Actuator::long_press(const MAA_RES_NS::Action::LongPressParam& para
         return { };
     }
     cv::Point point = rect_to_point(target_rect, param.target_method, rand_engine);
-    MAA_CTRL_NS::LongPressParam ctrl_param { .point = point, .duration = param.duration, .contact = static_cast<int>(param.contact) };
+    MAA_CTRL_NS::LongPressParam ctrl_param {
+        .point = point,
+        .duration = param.duration,
+        .contact = static_cast<int>(param.contact),
+        .pressure = param.pressure,
+    };
     bool ret = controller()->long_press(ctrl_param);
 
     return ActionResult {
@@ -232,6 +237,7 @@ std::optional<MAA_CTRL_NS::SwipeParam>
         .only_hover = param.only_hover,
         .starting = param.starting,
         .contact = static_cast<int>(param.contact),
+        .pressure = param.pressure,
     };
 }
 
