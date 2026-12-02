@@ -706,10 +706,10 @@
         },
         "jsonTargetList": {
             "type": "array",
+            "minItems": 1,
             "items": {
                 "$ref": "#/$defs/jsonTarget"
-            },
-            "default": []
+            }
         },
         "jsonTargetOrList": {
             "anyOf": [

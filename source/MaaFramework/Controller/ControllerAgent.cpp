@@ -1,5 +1,8 @@
 #include "ControllerAgent.h"
 
+#include <cmath>
+#include <optional>
+
 #include "Global/OptionMgr.h"
 #include "Global/PluginMgr.h"
 #include "MaaFramework/MaaMsg.h"
@@ -508,12 +511,14 @@ bool ControllerAgent::handle_swipe(const SwipeParam& param)
         const uint end_hold = param.end_hold.empty() ? 0 : (i < param.end_hold.size()) ? param.end_hold.at(i) : param.end_hold.back();
 
         if (use_touch_down_up) {
+            if (param.only_hover && i == 0) {
+                ret &= control_unit_->touch_move(param.contact, begin.x, begin.y, param.pressure);
+            }
+
             constexpr double kInterval = 10; // ms
             const std::chrono::milliseconds delay(static_cast<int>(kInterval));
 
             const double total_step = duration / kInterval;
-            const double x_step_len = (end.x - begin.x) / total_step;
-            const double y_step_len = (end.y - begin.y) / total_step;
 
             auto now = std::chrono::steady_clock::now();
 
@@ -524,8 +529,9 @@ bool ControllerAgent::handle_swipe(const SwipeParam& param)
                     break;
                 }
 
-                int mx = static_cast<int>(begin.x + step * x_step_len);
-                int my = static_cast<int>(begin.y + step * y_step_len);
+                const double progress = step / total_step;
+                int mx = static_cast<int>(std::lerp(begin.x, end.x, progress));
+                int my = static_cast<int>(std::lerp(begin.y, end.y, progress));
 
                 now = std::chrono::steady_clock::now();
                 ret &= control_unit_->touch_move(param.contact, mx, my, param.pressure);
@@ -581,26 +587,25 @@ bool ControllerAgent::handle_multi_swipe(const MultiSwipeParam& param)
     constexpr double kInterval = 10; // ms
     const std::chrono::milliseconds delay(static_cast<int>(kInterval));
 
-    struct SegmentOperating
+    using Clock = std::chrono::steady_clock;
+
+    struct Segment
     {
-        cv::Point begin { };
-        cv::Point end { };
-        double total_step = 0;
-        double x_step_len = 0;
-        double y_step_len = 0;
-        size_t step_index = 0;
-        uint duration = 0;
-        uint end_hold = 0;
+        cv::Point begin;
+        cv::Point end;
+        double steps;
+        std::chrono::milliseconds end_hold;
     };
 
-    struct CotactOperating
+    struct ContactState
     {
-        std::vector<SegmentOperating> seg;
-        size_t seg_index = 0;
+        std::vector<Segment> segments;
+        size_t segment_index = 0;
+        size_t step = 0;
+        std::optional<Clock::time_point> hold_until;
     };
 
-    // contact index < end index < op >>
-    std::vector<CotactOperating> operating(param.swipes.size());
+    std::vector<ContactState> contacts(param.swipes.size());
 
     for (size_t s_i = 0; s_i < param.swipes.size(); ++s_i) {
         const SwipeParam& s = param.swipes.at(s_i);
@@ -611,88 +616,81 @@ bool ControllerAgent::handle_multi_swipe(const MultiSwipeParam& param)
             const uint duration = s.duration.empty() ? 200 : (e_i < s.duration.size()) ? s.duration.at(e_i) : s.duration.back();
             const uint end_hold = s.end_hold.empty() ? 0 : (e_i < s.end_hold.size()) ? s.end_hold.at(e_i) : s.end_hold.back();
 
-            SegmentOperating o;
-            o.begin = begin;
-            o.end = end;
-            o.total_step = duration / kInterval;
-            o.x_step_len = (end.x - begin.x) / o.total_step;
-            o.y_step_len = (end.y - begin.y) / o.total_step;
-            o.step_index = 0;
-            o.duration = duration;
-            o.end_hold = end_hold;
-
-            operating.at(s_i).seg.emplace_back(std::move(o));
-            operating.at(s_i).seg_index = 0;
+            contacts.at(s_i).segments.push_back({ begin, end, duration / kInterval, std::chrono::milliseconds(end_hold) });
 
             begin = end;
         }
     }
 
-    const auto starting = std::chrono::steady_clock::now();
+    const auto starting = Clock::now();
     auto now = starting;
 
     bool ret = !param.swipes.empty();
-    size_t over_count = 0;
-    while (over_count < param.swipes.size()) {
+    size_t finished_contacts = 0;
+    while (finished_contacts < contacts.size()) {
         if (need_to_stop_) {
             break;
         }
 
-        uint now_point = static_cast<uint>(std::chrono::duration_cast<std::chrono::milliseconds>(now - starting).count());
-
         for (size_t i = 0; i < param.swipes.size(); ++i) {
             const SwipeParam& s = param.swipes.at(i);
-            if (now_point < s.starting) {
+            auto& state = contacts.at(i);
+            if (now - starting < std::chrono::milliseconds(s.starting) || state.segment_index == state.segments.size()) {
                 continue;
             }
 
-            int contact = s.contact != 0 ? s.contact : static_cast<int>(i);
-
-            if (i >= operating.size()) {
-                LogError << "Invalid contact index" << VAR(i) << VAR(operating.size());
-                continue;
-            }
-            auto& contact_op = operating.at(i);
-
-            if (contact_op.seg_index >= contact_op.seg.size()) {
-                continue; // all segments done
-            }
-            auto& seg_op = contact_op.seg.at(contact_op.seg_index);
-
-            if (seg_op.step_index == 0) {
-                if (!s.only_hover) {
-                    remember_touch_down(contact, true);
-                    ret &= control_unit_->touch_down(contact, seg_op.begin.x, seg_op.begin.y, s.pressure);
+            const int contact = s.contact != 0 ? s.contact : static_cast<int>(i);
+            const auto& segment = state.segments.at(state.segment_index);
+            if (state.step == 0) {
+                if (s.only_hover) {
+                    ret &= control_unit_->touch_move(contact, segment.begin.x, segment.begin.y, s.pressure);
                 }
-                ++seg_op.step_index;
+                else {
+                    remember_touch_down(contact, true);
+                    ret &= control_unit_->touch_down(contact, segment.begin.x, segment.begin.y, s.pressure);
+                }
+                ++state.step;
+                continue;
             }
-            else if (seg_op.step_index < seg_op.total_step) {
-                int mx = static_cast<int>(seg_op.begin.x + seg_op.step_index * seg_op.x_step_len);
-                int my = static_cast<int>(seg_op.begin.y + seg_op.step_index * seg_op.y_step_len);
+            if (state.step < segment.steps) {
+                const double progress = state.step / segment.steps;
+                int mx = static_cast<int>(std::lerp(segment.begin.x, segment.end.x, progress));
+                int my = static_cast<int>(std::lerp(segment.begin.y, segment.end.y, progress));
                 ret &= control_unit_->touch_move(contact, mx, my, s.pressure);
-                ++seg_op.step_index;
+                ++state.step;
+                continue;
             }
-            else if (seg_op.step_index == seg_op.total_step) {
+            if (!state.hold_until) {
+                ret &= control_unit_->touch_move(contact, segment.end.x, segment.end.y, s.pressure);
+                if (segment.end_hold.count() > 0) {
+                    state.hold_until = Clock::now() + segment.end_hold;
+                    continue;
+                }
+            }
+            else if (now < *state.hold_until) {
+                continue;
+            }
+
+            state.hold_until.reset();
+            ++state.segment_index;
+            state.step = 1; // The previous endpoint is the next segment's starting point.
+            if (state.segment_index == state.segments.size()) {
                 if (!s.only_hover) {
                     ret &= release_touch_if_held(contact);
                 }
-                ++seg_op.step_index;
-                ++over_count;
-            }
-            else { // step_index > total
-                ++contact_op.seg_index;
-                continue;
+                ++finished_contacts;
             }
         }
 
         std::this_thread::sleep_until(now + delay);
-        now = std::chrono::steady_clock::now();
+        now = Clock::now();
     }
 
     if (need_to_stop_) {
         for (size_t i = 0; i < param.swipes.size(); ++i) {
             const SwipeParam& s = param.swipes.at(i);
-            if (s.only_hover) {
+            const auto& state = contacts.at(i);
+            if (s.only_hover || state.step == 0 || state.segment_index == state.segments.size()) {
                 continue;
             }
             int contact = s.contact != 0 ? s.contact : static_cast<int>(i);

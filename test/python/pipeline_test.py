@@ -16,6 +16,8 @@ import sys
 import json
 import io
 import tempfile
+from threading import Timer
+from time import monotonic
 import unittest
 
 # Fix encoding issues on Windows
@@ -1436,6 +1438,7 @@ class TargetController(CustomController):
         self.scale_points = False
         self.use_touch = False
         self.inputs = []
+        self.touch_events = []
 
     def connect(self):
         return True
@@ -1461,14 +1464,17 @@ class TargetController(CustomController):
         return True
 
     def touch_down(self, contact, x, y, pressure):
+        self.touch_events.append((monotonic(), ("down", contact, x, y, pressure)))
         self.inputs.append(("down", x, y))
         return True
 
     def touch_move(self, contact, x, y, pressure):
+        self.touch_events.append((monotonic(), ("move", contact, x, y, pressure)))
         self.inputs.append(("move", x, y))
         return True
 
     def touch_up(self, contact):
+        self.touch_events.append((monotonic(), ("up", contact)))
         return True
 
     def scroll(self, dx, dy):
@@ -1815,6 +1821,66 @@ class DirectHitTargetTest(unittest.TestCase):
         self.run_node({"action": "Click", "target": [100, 200]})
         self.assertEqual(self.controller.inputs, [("click", 100, 200)])
         self.assertEqual(self.controller.screenshot_count, 1)
+
+    def test_hover_swipe_and_long_press_events(self):
+        self.controller.use_touch = True
+        self.run_node({
+            "action": "Swipe", "begin": [10, 20], "end": [[30, 40], [50, 60]],
+            "only_hover": True, "duration": 0, "contact": 2, "pressure": 42,
+        })
+        self.run_node({
+            "action": "LongPress", "target": [70, 80], "duration": 1,
+            "contact": 2, "pressure": 77,
+        })
+        self.assertEqual([event for _, event in self.controller.touch_events], [
+            ("move", 2, 10, 20, 42), ("move", 2, 30, 40, 42), ("move", 2, 50, 60, 42),
+            ("down", 2, 70, 80, 77), ("up", 2),
+        ])
+
+    def test_multi_swipe_holds_each_contact_independently(self):
+        self.controller.use_touch = True
+        pressed = {
+            "begin": [10, 20], "end": [[30, 40], [50, 60]], "duration": 0,
+            "end_hold": [500, 120], "pressure": 77,
+        }
+        hover = {
+            "begin": [1, 2], "end": [[16, 17], [31, 32]], "duration": 15,
+            "only_hover": True, "pressure": 42,
+        }
+        # The previous scheduler never completed a segment lasting a fraction of a tick.
+        watchdog = Timer(10, self.tasker.post_stop)
+        watchdog.start()
+        try:
+            self.run_node({"action": "MultiSwipe", "swipes": [pressed, hover]})
+        finally:
+            watchdog.cancel()
+            watchdog.join()
+
+        events = [event for _, event in self.controller.touch_events]
+        first = [event for event in events if event[1] == 0]
+        self.assertEqual(first, [
+            ("down", 0, 10, 20, 77), ("move", 0, 30, 40, 77),
+            ("move", 0, 50, 60, 77), ("up", 0),
+        ])
+        second = [event for event in events if event[1] == 1]
+        self.assertEqual(second[0], ("move", 1, 1, 2, 42))
+        self.assertIn(("move", 1, 16, 17, 42), second)
+        self.assertEqual(second[-1], ("move", 1, 31, 32, 42))
+        self.assertTrue(all(event[0] == "move" and event[-1] == 42 for event in second))
+
+        times = {event: timestamp for timestamp, event in self.controller.touch_events}
+        self.assertLess(times[first[1]], times[second[-1]])
+        self.assertLess(times[second[-1]], times[first[2]])
+        self.assertGreaterEqual(times[first[2]] - times[first[1]], 0.48)
+        self.assertGreaterEqual(times[first[3]] - times[first[2]], 0.10)
+
+    def test_swipe_rejects_empty_path(self):
+        for node in [
+            {"action": "Swipe", "end": []},
+            {"action": "MultiSwipe", "swipes": [{"end": [1, 2]}, {"end": []}]},
+        ]:
+            with self.subTest(action=node["action"]):
+                self.assertFalse(self.resource.override_pipeline({"EmptyPath": node}))
 
     def test_screencap_without_cached_image(self):
         self.controller.image_available = True
