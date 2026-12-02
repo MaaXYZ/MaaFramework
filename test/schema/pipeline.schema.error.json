@@ -81,5 +81,48 @@
         "recognition": "Custom",
         "custom_recognition": "<custom_1>",
         "order_by": "Horizontal"
+    },
+    "click_unknown_target_method": {
+        "action": "Click",
+        "target_method": "center"
+    },
+    "swipe_unknown_end_method": {
+        "action": "Swipe",
+        "end_method": "Unknown"
+    },
+    "touch_move_method_list": {
+        "action": {
+            "type": "TouchMove",
+            "param": {
+                "target_method": [
+                    "Gaussian"
+                ]
+            }
+        }
+    },
+    "swipe_end_method_list": {
+        "action": "Swipe",
+        "end_method": [
+            "Center"
+        ]
+    },
+    "multi_swipe_end_method_list": {
+        "action": {
+            "type": "MultiSwipe",
+            "param": {
+                "swipes": [
+                    {
+                        "end_method": [
+                            "Center",
+                            "Uniform"
+                        ]
+                    }
+                ]
+            }
+        }
+    },
+    "touch_up_target_method": {
+        "action": "TouchUp",
+        "target_method": "Center"
     }
 }

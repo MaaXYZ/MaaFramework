@@ -1714,6 +1714,101 @@ class DirectHitTargetTest(unittest.TestCase):
         self.assertEqual(self.controller.inputs, [("click", 100, 200)])
         self.assertEqual(self.controller.screenshot_count, 0)
 
+    def test_target_method_after_offset(self):
+        cases = [
+            ("Click", {}, "click"),
+            ("LongPress", {"duration": 1}, "down"),
+            ("TouchDown", {}, "down"),
+            ("TouchMove", {}, "move"),
+            ("Scroll", {"dy": 1}, "move"),
+        ]
+        for action, extra, event in cases:
+            with self.subTest(action=action):
+                self.controller.use_touch = action == "LongPress"
+                self.controller.inputs.clear()
+                self.run_node({
+                    "action": action,
+                    "roi": [10, 20, 4, 3],
+                    "target": True,
+                    "target_offset": [3, 4, 2, 2],
+                    "target_method": "Center",
+                    **extra,
+                })
+                self.assertIn((event, 16, 26), self.controller.inputs)
+
+    def assert_sampled_point(self, point, rect, method):
+        left, top, width, height = rect
+        x, y = point[0] - left, point[1] - top
+        self.assertIn(x, range(width))
+        self.assertIn(y, range(height))
+        if method == "UniformInset":
+            self.assertIn(x, range(width // 4, width - width // 4))
+            self.assertIn(y, range(height // 4, height - height // 4))
+        elif method == "Gaussian" and min(width, height) <= 2:
+            self.assertEqual((x, y), (width // 2, height // 2))
+
+    def test_random_target_methods(self):
+        for method in ("Gaussian", "Uniform", "UniformInset"):
+            for width, height in ((1, 1), (1, 9), (8, 1), (7, 12), (12, 8)):
+                with self.subTest(method=method, size=(width, height)):
+                    self.controller.inputs.clear()
+                    self.run_node({
+                        "action": "Click",
+                        "target": [27, 44, width, height],
+                        "target_offset": [3, -4, 0, 0],
+                        "target_method": method,
+                        "repeat": 16,
+                        "repeat_delay": 0,
+                    })
+                    self.assertEqual(len(self.controller.inputs), 16)
+                    for _, x, y in self.controller.inputs:
+                        self.assert_sampled_point((x, y), (30, 40, width, height), method)
+
+    def test_swipe_waypoint_methods(self):
+        swipe = {
+            "action": "Swipe",
+            "begin": [10, 20, 6, 8],
+            "begin_offset": [1, 0, 0, 0],
+            "begin_method": "UniformInset",
+            "end": [[20, 20, 8, 8], [30, 30, 3, 5], [40, 40, 3, 5]],
+            "end_offset": [1, -1, 0, 0],
+            "end_method": "Center",
+            "duration": 10,
+        }
+        detail = self.run_node(swipe).nodes[0].action.raw_detail
+        self.assert_sampled_point(detail["begin"], (11, 20, 6, 8), "UniformInset")
+        self.assertEqual(detail["end"], [[25, 23], [32, 31], [42, 41]])
+        points = [detail["begin"], *detail["end"]]
+        self.assertEqual(
+            self.controller.inputs,
+            [("swipe", *begin, *end) for begin, end in zip(points, points[1:])],
+        )
+
+    def test_multi_swipe_point_methods(self):
+        self.controller.use_touch = True
+        swipes = [
+            {
+                "begin": [10, 20, 6, 8],
+                "begin_method": "Center",
+                "end": [30, 40, 8, 8],
+                "end_method": "UniformInset",
+                "duration": 10,
+            },
+            {
+                "begin": [60, 70, 8, 8],
+                "begin_method": "UniformInset",
+                "end": [80, 90, 3, 5],
+                "end_method": "Center",
+                "duration": 10,
+            },
+        ]
+        detail = self.run_node({"action": "MultiSwipe", "swipes": swipes}).nodes[0].action.raw_detail
+        first, second = detail["swipes"]
+        self.assertEqual(first["begin"], [13, 24])
+        self.assert_sampled_point(first["end"][0], (30, 40, 8, 8), "UniformInset")
+        self.assert_sampled_point(second["begin"], (60, 70, 8, 8), "UniformInset")
+        self.assertEqual(second["end"], [[81, 92]])
+
     def test_input_scaling_remains_lazy(self):
         self.controller.scale_points = True
         self.controller.image_available = True

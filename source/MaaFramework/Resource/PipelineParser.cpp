@@ -1295,6 +1295,29 @@ bool PipelineParser::parse_action(
     return false;
 }
 
+namespace
+{
+
+bool parse_point_method(const json::value& input, const std::string& key, Action::PointMethod& output, Action::PointMethod default_value)
+{
+    std::string name;
+    if (!get_and_check_value(input, key, name, Action::kPointMethodNames.at(default_value))) {
+        return false;
+    }
+
+    for (const auto& [method, method_name] : Action::kPointMethodNames) {
+        if (method_name == name) {
+            output = method;
+            return true;
+        }
+    }
+
+    LogError << "Unknown point method" << VAR(key) << VAR(name);
+    return false;
+}
+
+} // namespace
+
 bool PipelineParser::parse_click(const json::value& input, Action::ClickParam& output, const Action::ClickParam& default_value)
 {
     if (!parse_action_target(input, "target", output.target, default_value.target)) {
@@ -1312,7 +1335,7 @@ bool PipelineParser::parse_click(const json::value& input, Action::ClickParam& o
         return false;
     }
 
-    return true;
+    return parse_point_method(input, "target_method", output.target_method, default_value.target_method);
 }
 
 bool PipelineParser::parse_long_press(const json::value& input, Action::LongPressParam& output, const Action::LongPressParam& default_value)
@@ -1337,7 +1360,7 @@ bool PipelineParser::parse_long_press(const json::value& input, Action::LongPres
         return false;
     }
 
-    return true;
+    return parse_point_method(input, "target_method", output.target_method, default_value.target_method);
 }
 
 bool PipelineParser::parse_swipe(const json::value& input, Action::SwipeParam& output, const Action::SwipeParam& default_value)
@@ -1393,7 +1416,8 @@ bool PipelineParser::parse_swipe(const json::value& input, Action::SwipeParam& o
         return false;
     }
 
-    return true;
+    return parse_point_method(input, "begin_method", output.begin_method, default_value.begin_method)
+           && parse_point_method(input, "end_method", output.end_method, default_value.end_method);
 }
 
 bool PipelineParser::parse_multi_swipe(
@@ -1466,7 +1490,7 @@ bool PipelineParser::parse_touch(const json::value& input, Action::TouchParam& o
         return false;
     }
 
-    return true;
+    return parse_point_method(input, "target_method", output.target_method, default_value.target_method);
 }
 
 bool PipelineParser::parse_touch_up(const json::value& input, Action::TouchUpParam& output, const Action::TouchUpParam& default_value)
@@ -1546,7 +1570,7 @@ bool PipelineParser::parse_scroll(const json::value& input, Action::ScrollParam&
         return false;
     }
 
-    return true;
+    return parse_point_method(input, "target_method", output.target_method, default_value.target_method);
 }
 
 bool PipelineParser::parse_shell(const json::value& input, Action::ShellParam& output, const Action::ShellParam& default_value)

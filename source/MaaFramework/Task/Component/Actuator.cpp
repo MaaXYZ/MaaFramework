@@ -1,6 +1,7 @@
 #include "Actuator.h"
 
 #include <algorithm>
+#include <random>
 
 #include "CommandAction.h"
 #include "Controller/ControllerAgent.h"
@@ -10,11 +11,15 @@
 #include "MaaUtils/JsonExt.hpp"
 #include "MaaUtils/Logger.h"
 #include "MaaUtils/Time.hpp"
+#include "PointSampling.hpp"
 #include "Vision/VisionUtils.hpp"
 
 MAA_TASK_NS_BEGIN
 
-std::mt19937 Actuator::rand_engine_(std::random_device { }());
+namespace
+{
+thread_local std::mt19937 rand_engine(std::random_device { }());
+} // namespace
 
 Actuator::Actuator(Tasker* tasker, Context& context)
     : tasker_(tasker)
@@ -142,39 +147,6 @@ ActionResult Actuator::run(const cv::Rect& reco_hit, MaaRecoId reco_id, const Pi
     return result;
 }
 
-cv::Point Actuator::rand_point(const cv::Rect& r)
-{
-    // 过小矩形直接返回中心点，避免死循环
-    if (r.width <= 2 || r.height <= 2) {
-        return { r.x + r.width / 2, r.y + r.height / 2 };
-    }
-
-    constexpr double kStdDevFactor = 3.0;
-
-    const double std_dev_x = r.width / kStdDevFactor;
-    const double std_dev_y = r.height / kStdDevFactor;
-
-    std::normal_distribution<double> dist_x(r.x + r.width / 2.0, std_dev_x);
-    std::normal_distribution<double> dist_y(r.y + r.height / 2.0, std_dev_y);
-
-    // 优先进行有限次拒绝采样
-    constexpr int kMaxAttempts = 8;
-    for (int i = 0; i < kMaxAttempts; ++i) {
-        const int x = static_cast<int>(std::round(dist_x(rand_engine_)));
-        const int y = static_cast<int>(std::round(dist_y(rand_engine_)));
-        const cv::Point sampled { x, y };
-        if (!r.contains(sampled)) {
-            continue;
-        }
-
-        return sampled;
-    }
-
-    LogWarn << "Too many sampling attempts";
-    // 返回中心点
-    return { r.x + r.width / 2, r.y + r.height / 2 };
-}
-
 ActionResult Actuator::click(const MAA_RES_NS::Action::ClickParam& param, const cv::Rect& box, const std::string& name)
 {
     if (!controller()) {
@@ -187,7 +159,7 @@ ActionResult Actuator::click(const MAA_RES_NS::Action::ClickParam& param, const 
         LogError << "failed to get target rect" << VAR(name);
         return { };
     }
-    cv::Point point = rand_point(target_rect);
+    cv::Point point = rect_to_point(target_rect, param.target_method, rand_engine);
     MAA_CTRL_NS::ClickParam ctrl_param { .point = point, .contact = static_cast<int>(param.contact), .pressure = param.pressure };
     bool ret = controller()->click(ctrl_param);
 
@@ -213,7 +185,7 @@ ActionResult Actuator::long_press(const MAA_RES_NS::Action::LongPressParam& para
         LogError << "failed to get target rect" << VAR(name);
         return { };
     }
-    cv::Point point = rand_point(target_rect);
+    cv::Point point = rect_to_point(target_rect, param.target_method, rand_engine);
     MAA_CTRL_NS::LongPressParam ctrl_param { .point = point, .duration = param.duration, .contact = static_cast<int>(param.contact) };
     bool ret = controller()->long_press(ctrl_param);
 
@@ -227,19 +199,15 @@ ActionResult Actuator::long_press(const MAA_RES_NS::Action::LongPressParam& para
     };
 }
 
-ActionResult Actuator::swipe(const MAA_RES_NS::Action::SwipeParam& param, const cv::Rect& box, const std::string& name)
+std::optional<MAA_CTRL_NS::SwipeParam>
+    Actuator::resolve_swipe(const MAA_RES_NS::Action::SwipeParam& param, const cv::Rect& box, const std::string& name)
 {
-    if (!controller()) {
-        LogError << "Controller is null";
-        return { };
-    }
-
     auto begin_rect = helper_.get_target_rect(param.begin, box);
     if (begin_rect.empty()) {
         LogError << "failed to get swipe begin rect" << VAR(name);
-        return { };
+        return std::nullopt;
     }
-    cv::Point begin = rand_point(begin_rect);
+    cv::Point begin = rect_to_point(begin_rect, param.begin_method, rand_engine);
 
     std::vector<cv::Point> end;
     for (size_t i = 0; i < param.end.size(); ++i) {
@@ -251,19 +219,34 @@ ActionResult Actuator::swipe(const MAA_RES_NS::Action::SwipeParam& param, const 
         auto end_rect = helper_.get_target_rect(end_target, box);
         if (end_rect.empty()) {
             LogError << "failed to get swipe end rect" << VAR(name) << VAR(i);
-            return { };
+            return std::nullopt;
         }
-        end.emplace_back(rand_point(end_rect));
+        end.emplace_back(rect_to_point(end_rect, param.end_method, rand_engine));
     }
 
-    MAA_CTRL_NS::SwipeParam ctrl_param { .begin = begin,
-                                         .end = std::move(end),
-                                         .end_hold = param.end_hold,
-                                         .duration = param.duration,
-                                         .only_hover = param.only_hover,
-                                         .starting = param.starting,
-                                         .contact = static_cast<int>(param.contact) };
-    bool ret = controller()->swipe(ctrl_param);
+    return MAA_CTRL_NS::SwipeParam {
+        .begin = begin,
+        .end = std::move(end),
+        .end_hold = param.end_hold,
+        .duration = param.duration,
+        .only_hover = param.only_hover,
+        .starting = param.starting,
+        .contact = static_cast<int>(param.contact),
+    };
+}
+
+ActionResult Actuator::swipe(const MAA_RES_NS::Action::SwipeParam& param, const cv::Rect& box, const std::string& name)
+{
+    if (!controller()) {
+        LogError << "Controller is null";
+        return { };
+    }
+
+    auto ctrl_param = resolve_swipe(param, box, name);
+    if (!ctrl_param) {
+        return { };
+    }
+    bool ret = controller()->swipe(*ctrl_param);
 
     return ActionResult {
         .action_id = action_id_,
@@ -271,7 +254,7 @@ ActionResult Actuator::swipe(const MAA_RES_NS::Action::SwipeParam& param, const 
         .action = "Swipe",
         .box = box,
         .success = ret,
-        .detail = json::value(ctrl_param),
+        .detail = json::value(*ctrl_param),
     };
 }
 
@@ -284,35 +267,11 @@ ActionResult Actuator::multi_swipe(const MAA_RES_NS::Action::MultiSwipeParam& pa
 
     std::vector<MAA_CTRL_NS::SwipeParam> swipes;
     for (const auto& swipe : param.swipes) {
-        auto swipe_begin_rect = helper_.get_target_rect(swipe.begin, box);
-        if (swipe_begin_rect.empty()) {
-            LogError << "failed to get multi_swipe begin rect" << VAR(name);
+        auto ctrl_swipe = resolve_swipe(swipe, box, name);
+        if (!ctrl_swipe) {
             return { };
         }
-        cv::Point begin = rand_point(swipe_begin_rect);
-
-        std::vector<cv::Point> end;
-        for (size_t i = 0; i < swipe.end.size(); ++i) {
-            const auto& e = swipe.end.at(i);
-            cv::Rect end_offset = swipe.end_offset.empty()      ? cv::Rect { }
-                                  : i < swipe.end_offset.size() ? swipe.end_offset.at(i)
-                                                                : swipe.end_offset.back();
-            MAA_RES_NS::Action::Target end_target { .type = e.type, .param = e.param, .offset = end_offset };
-            auto swipe_end_rect = helper_.get_target_rect(end_target, box);
-            if (swipe_end_rect.empty()) {
-                LogError << "failed to get multi_swipe end rect" << VAR(name) << VAR(i);
-                return { };
-            }
-            end.emplace_back(rand_point(swipe_end_rect));
-        }
-        swipes.push_back(
-            { .begin = begin,
-              .end = std::move(end),
-              .end_hold = swipe.end_hold,
-              .duration = swipe.duration,
-              .only_hover = swipe.only_hover,
-              .starting = swipe.starting,
-              .contact = static_cast<int>(swipe.contact) });
+        swipes.emplace_back(std::move(*ctrl_swipe));
     }
 
     MAA_CTRL_NS::MultiSwipeParam ctrl_param { .swipes = std::move(swipes) };
@@ -340,7 +299,7 @@ ActionResult Actuator::touch_down(const MAA_RES_NS::Action::TouchParam& param, c
         LogError << "failed to get target rect" << VAR(name);
         return { };
     }
-    cv::Point point = rand_point(target_rect);
+    cv::Point point = rect_to_point(target_rect, param.target_method, rand_engine);
     MAA_CTRL_NS::TouchParam ctrl_param {
         .contact = static_cast<int>(param.contact),
         .point = point,
@@ -371,7 +330,7 @@ ActionResult Actuator::touch_move(const MAA_RES_NS::Action::TouchParam& param, c
         LogError << "failed to get target rect" << VAR(name);
         return { };
     }
-    cv::Point point = rand_point(target_rect);
+    cv::Point point = rect_to_point(target_rect, param.target_method, rand_engine);
     MAA_CTRL_NS::TouchParam ctrl_param {
         .contact = static_cast<int>(param.contact),
         .point = point,
@@ -522,7 +481,7 @@ ActionResult Actuator::scroll(const MAA_RES_NS::Action::ScrollParam& param, cons
         LogError << "failed to get target rect" << VAR(name);
         return { };
     }
-    cv::Point point = rand_point(target_rect);
+    cv::Point point = rect_to_point(target_rect, param.target_method, rand_engine);
     MAA_CTRL_NS::ScrollParam ctrl_param { .point = point, .dx = param.dx, .dy = param.dy };
     bool ret = controller()->scroll(ctrl_param);
 
