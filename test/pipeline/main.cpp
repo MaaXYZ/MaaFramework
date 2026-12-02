@@ -9,6 +9,7 @@
 #include "module/OCRCondition.h"
 #include "module/OCRRegression.h"
 #include "module/PipelineSmoking.h"
+#include "module/PointSampling.h"
 #include "module/PostStopInterrupt.h"
 #include "module/RunWithoutFile.h"
 #include "module/RuntimeCache.h"
@@ -47,6 +48,10 @@ int main([[maybe_unused]] int argc, char** argv)
     if (ocr_only) {
         const auto report_dir = argc == 4 ? std::filesystem::path(argv[3]) : cur_dir / "debug" / "ocr-regression";
         return ocr_regression(testset_dir, report_dir) ? 0 : 1;
+    }
+
+    if (!test_point_sampling()) {
+        return -1;
     }
 
     if (!test_ocr_condition()) {

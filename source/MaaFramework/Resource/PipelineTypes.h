@@ -148,9 +148,25 @@ enum class Type
 using TargetObj = MAA_VISION_NS::TargetObj;
 using Target = MAA_VISION_NS::Target;
 
+enum class PointMethod
+{
+    Gaussian,
+    Uniform,
+    UniformInset,
+    Center,
+};
+
+inline const std::map<PointMethod, std::string> kPointMethodNames = {
+    { PointMethod::Gaussian, "Gaussian" },
+    { PointMethod::Uniform, "Uniform" },
+    { PointMethod::UniformInset, "UniformInset" },
+    { PointMethod::Center, "Center" },
+};
+
 struct ClickParam
 {
     Target target;
+    PointMethod target_method = PointMethod::Gaussian;
     uint contact = 0;
     int pressure = 1;
 };
@@ -158,6 +174,7 @@ struct ClickParam
 struct LongPressParam
 {
     Target target;
+    PointMethod target_method = PointMethod::Gaussian;
     uint duration = 1000;
     uint contact = 0;
     int pressure = 1;
@@ -166,8 +183,10 @@ struct LongPressParam
 struct SwipeParam
 {
     Target begin;
+    PointMethod begin_method = PointMethod::Gaussian;
     std::vector<TargetObj> end = { { } };
     std::vector<cv::Rect> end_offset;
+    PointMethod end_method = PointMethod::Gaussian;
     std::vector<uint> end_hold;
     std::vector<uint> duration = { 200 };
 
@@ -187,6 +206,7 @@ struct TouchParam
 {
     uint contact = 0;
     Target target;
+    PointMethod target_method = PointMethod::Gaussian;
     int pressure = 0;
     bool auto_up = false;
 };
@@ -228,6 +248,7 @@ using MAA_CTRL_UNIT_NS::BindTargetParam;
 struct ScrollParam
 {
     Target target;
+    PointMethod target_method = PointMethod::Gaussian;
     int dx = 0;
     int dy = 0;
 };
