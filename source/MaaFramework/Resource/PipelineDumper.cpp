@@ -58,11 +58,6 @@ std::vector<PipelineV2::JRect> dump_rect_array(const std::vector<cv::Rect>& vec)
 
 PipelineV2::JSwipe dump_swipe(const Action::SwipeParam& param, uint32_t starting)
 {
-    std::vector<std::string> end_methods;
-    for (auto method : param.end_method) {
-        end_methods.emplace_back(Action::kPointMethodNames.at(method));
-    }
-
     return PipelineV2::JSwipe {
         .starting = starting,
         .begin = dump_target(param.begin),
@@ -70,7 +65,7 @@ PipelineV2::JSwipe dump_swipe(const Action::SwipeParam& param, uint32_t starting
         .begin_method = Action::kPointMethodNames.at(param.begin_method),
         .end = dump_target_obj_array(param.end),
         .end_offset = dump_rect_array(param.end_offset),
-        .end_method = std::move(end_methods),
+        .end_method = Action::kPointMethodNames.at(param.end_method),
         .end_hold = param.end_hold,
         .duration = param.duration,
         .only_hover = param.only_hover,

@@ -150,17 +150,15 @@ enum class PointMethod
 {
     Gaussian,
     Uniform,
-    Center,
     UniformInset,
-    UniformEllipse,
+    Center,
 };
 
 inline const std::map<PointMethod, std::string> kPointMethodNames = {
     { PointMethod::Gaussian, "Gaussian" },
     { PointMethod::Uniform, "Uniform" },
-    { PointMethod::Center, "Center" },
     { PointMethod::UniformInset, "UniformInset" },
-    { PointMethod::UniformEllipse, "UniformEllipse" },
+    { PointMethod::Center, "Center" },
 };
 
 struct ClickParam
@@ -186,7 +184,7 @@ struct SwipeParam
     PointMethod begin_method = PointMethod::Gaussian;
     std::vector<TargetObj> end = { { } };
     std::vector<cv::Rect> end_offset;
-    std::vector<PointMethod> end_method = { PointMethod::Gaussian };
+    PointMethod end_method = PointMethod::Gaussian;
     std::vector<uint> end_hold;
     std::vector<uint> duration = { 200 };
 

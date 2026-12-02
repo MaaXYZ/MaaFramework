@@ -728,14 +728,12 @@
                 "Gaussian",
                 "Uniform",
                 "UniformInset",
-                "UniformEllipse",
                 "Center"
             ],
             "enumDescriptions": [
                 "中心附近命中概率更高的高斯随机点。",
                 "矩形内每个像素等概率。",
                 "左右各留出四分之一宽度，上下各留出四分之一高度（向下取整），在剩余矩形内均匀取点。",
-                "从像素中心落在内接椭圆内或边界上的所有像素中均匀取点。",
                 "矩形中心像素。"
             ],
             "default": "Gaussian"
@@ -2515,20 +2513,8 @@
                 },
                 "end_method": {
                     "title": "End Method Property",
-                    "description": "应用偏移后，在滑动途经点和终点矩形内取点的方法。默认 Gaussian。单值应用到所有点，非空列表逐点对应，后续点沿用最后一项。",
-                    "anyOf": [
-                        {
-                            "$ref": "#/$defs/jsonPointMethod"
-                        },
-                        {
-                            "type": "array",
-                            "minItems": 1,
-                            "items": {
-                                "$ref": "#/$defs/jsonPointMethod"
-                            }
-                        }
-                    ],
-                    "default": "Gaussian"
+                    "description": "应用偏移后，在滑动的所有途经点和终点矩形内使用同一种方法取点。默认 Gaussian。",
+                    "$ref": "#/$defs/jsonPointMethod"
                 },
                 "duration": {
                     "title": "Duration Property",

@@ -17,7 +17,6 @@ import json
 import io
 import tempfile
 import unittest
-from threading import Timer
 
 # Fix encoding issues on Windows
 if sys.stdout.encoding != "utf-8":
@@ -1437,7 +1436,6 @@ class TargetController(CustomController):
         self.scale_points = False
         self.use_touch = False
         self.inputs = []
-        self.contact_events = {}
 
     def connect(self):
         return True
@@ -1464,16 +1462,13 @@ class TargetController(CustomController):
 
     def touch_down(self, contact, x, y, pressure):
         self.inputs.append(("down", x, y))
-        self.contact_events.setdefault(contact, []).append(("down", x, y))
         return True
 
     def touch_move(self, contact, x, y, pressure):
         self.inputs.append(("move", x, y))
-        self.contact_events.setdefault(contact, []).append(("move", x, y))
         return True
 
     def touch_up(self, contact):
-        self.contact_events.setdefault(contact, []).append(("up",))
         return True
 
     def scroll(self, dx, dy):
@@ -1749,15 +1744,11 @@ class DirectHitTargetTest(unittest.TestCase):
         if method == "UniformInset":
             self.assertIn(x, range(width // 4, width - width // 4))
             self.assertIn(y, range(height // 4, height - height // 4))
-        elif method == "UniformEllipse":
-            # Twice the pixel-center displacement, to test the ellipse with integer arithmetic.
-            dx, dy = 2 * x + 1 - width, 2 * y + 1 - height
-            self.assertLessEqual((dx * height) ** 2 + (dy * width) ** 2, (width * height) ** 2)
         elif method == "Gaussian" and min(width, height) <= 2:
             self.assertEqual((x, y), (width // 2, height // 2))
 
     def test_random_target_methods(self):
-        for method in ("Gaussian", "Uniform", "UniformInset", "UniformEllipse"):
+        for method in ("Gaussian", "Uniform", "UniformInset"):
             for width, height in ((1, 1), (1, 9), (8, 1), (7, 12), (12, 8)):
                 with self.subTest(method=method, size=(width, height)):
                     self.controller.inputs.clear()
@@ -1775,57 +1766,48 @@ class DirectHitTargetTest(unittest.TestCase):
 
     def test_swipe_waypoint_methods(self):
         swipe = {
+            "action": "Swipe",
             "begin": [10, 20, 6, 8],
             "begin_offset": [1, 0, 0, 0],
-            "begin_method": "UniformEllipse",
+            "begin_method": "UniformInset",
             "end": [[20, 20, 8, 8], [30, 30, 3, 5], [40, 40, 3, 5]],
             "end_offset": [1, -1, 0, 0],
-            "end_method": ["UniformInset", "Center"],
-            "duration": [10, 0, 10],
+            "end_method": "Center",
+            "duration": 10,
         }
-
-        def check_waypoints(detail):
-            self.assert_sampled_point(detail["begin"], (11, 20, 6, 8), "UniformEllipse")
-            self.assert_sampled_point(detail["end"][0], (21, 19, 8, 8), "UniformInset")
-            self.assertEqual(detail["end"][1:], [[32, 31], [42, 41]])
-
-        detail = self.run_node({"action": "Swipe", **swipe}).nodes[0].action.raw_detail
-        check_waypoints(detail)
+        detail = self.run_node(swipe).nodes[0].action.raw_detail
+        self.assert_sampled_point(detail["begin"], (11, 20, 6, 8), "UniformInset")
+        self.assertEqual(detail["end"], [[25, 23], [32, 31], [42, 41]])
         points = [detail["begin"], *detail["end"]]
         self.assertEqual(
             self.controller.inputs,
             [("swipe", *begin, *end) for begin, end in zip(points, points[1:])],
         )
 
+    def test_multi_swipe_point_methods(self):
         self.controller.use_touch = True
-        second = {
-            "begin": [10, 20, 6, 8], "begin_method": "Center",
-            "end": [[60, 60, 3, 5], [70, 70, 3, 5]], "end_method": "Center",
-            "duration": 15, "only_hover": True,
-        }
-        # A regression in handling non-integral step counts can leave the controller running.
-        timeout = Timer(5, self.tasker.post_stop)
-        timeout.start()
-        try:
-            detail = self.run_node({"action": "MultiSwipe", "swipes": [swipe, second]}).nodes[0].action.raw_detail
-        finally:
-            timeout.cancel()
-            timeout.join()
-        first = detail["swipes"][0]
-        check_waypoints(first)
-        pressed = self.controller.contact_events[0]
-        self.assertEqual(pressed[0], ("down", *first["begin"]))
-        self.assertEqual(pressed[1:-1], [("move", *end) for end in first["end"]])
-        self.assertEqual(pressed[-1], ("up",))
-        hover = self.controller.contact_events[1]
-        self.assertTrue(all(event[0] == "move" for event in hover))
-        self.assertEqual(hover[0], ("move", 13, 24))
-        self.assertIn(("move", 61, 62), hover)
-        self.assertEqual(hover[-1], ("move", 71, 72))
-
-        self.controller.contact_events.clear()
-        self.run_node({"action": "Swipe", **second, "end": [60, 60, 3, 5], "duration": 1})
-        self.assertEqual(self.controller.contact_events[0], [("move", 13, 24), ("move", 61, 62)])
+        swipes = [
+            {
+                "begin": [10, 20, 6, 8],
+                "begin_method": "Center",
+                "end": [30, 40, 8, 8],
+                "end_method": "UniformInset",
+                "duration": 10,
+            },
+            {
+                "begin": [60, 70, 8, 8],
+                "begin_method": "UniformInset",
+                "end": [80, 90, 3, 5],
+                "end_method": "Center",
+                "duration": 10,
+            },
+        ]
+        detail = self.run_node({"action": "MultiSwipe", "swipes": swipes}).nodes[0].action.raw_detail
+        first, second = detail["swipes"]
+        self.assertEqual(first["begin"], [13, 24])
+        self.assert_sampled_point(first["end"][0], (30, 40, 8, 8), "UniformInset")
+        self.assert_sampled_point(second["begin"], (60, 70, 8, 8), "UniformInset")
+        self.assertEqual(second["end"], [[81, 92]])
 
     def test_input_scaling_remains_lazy(self):
         self.controller.scale_points = True

@@ -1,7 +1,6 @@
 #include "Actuator.h"
 
 #include <algorithm>
-#include <cmath>
 #include <random>
 
 #include "CommandAction.h"
@@ -12,6 +11,7 @@
 #include "MaaUtils/JsonExt.hpp"
 #include "MaaUtils/Logger.h"
 #include "MaaUtils/Time.hpp"
+#include "PointSampling.hpp"
 #include "Vision/VisionUtils.hpp"
 
 MAA_TASK_NS_BEGIN
@@ -19,80 +19,6 @@ MAA_TASK_NS_BEGIN
 namespace
 {
 thread_local std::mt19937 rand_engine(std::random_device { }());
-
-cv::Point uniform_point(cv::Size size)
-{
-    std::uniform_int_distribution<int> dist_x(0, size.width - 1);
-    std::uniform_int_distribution<int> dist_y(0, size.height - 1);
-    return { dist_x(rand_engine), dist_y(rand_engine) };
-}
-
-cv::Point uniform_ellipse_point(cv::Size size)
-{
-    const double rx = size.width / 2.0;
-    const double ry = size.height / 2.0;
-    // Test pixel centers so a one-pixel axis still has a positive radius.
-    while (true) {
-        const auto point = uniform_point(size);
-        const double dx = (point.x + 0.5 - rx) / rx;
-        const double dy = (point.y + 0.5 - ry) / ry;
-        if (dx * dx + dy * dy <= 1.0) {
-            return point;
-        }
-    }
-}
-
-cv::Point rect_to_point(const cv::Rect& r, MAA_RES_NS::Action::PointMethod method)
-{
-    using enum MAA_RES_NS::Action::PointMethod;
-    // Without a cached screenshot the rectangle can extend beyond the range of int coordinates.
-    const cv::Point2l origin { r.x, r.y };
-    const cv::Point center = origin + cv::Point2l { r.width / 2, r.height / 2 };
-    const cv::Point last = origin + cv::Point2l { r.width - 1, r.height - 1 };
-    const cv::Size size { last.x - r.x + 1, last.y - r.y + 1 };
-
-    switch (method) {
-    case Center:
-        return center;
-    case Uniform:
-        return r.tl() + uniform_point(size);
-    case UniformInset: {
-        const cv::Point inset { size.width / 4, size.height / 4 };
-        const cv::Size inner { size.width - 2 * inset.x, size.height - 2 * inset.y };
-        return r.tl() + inset + uniform_point(inner);
-    }
-    case UniformEllipse:
-        return r.tl() + uniform_ellipse_point(size);
-    case Gaussian:
-        break;
-    }
-
-    // Preserve the original center-biased sampler for existing pipelines.
-    if (r.width <= 2 || r.height <= 2) {
-        return center;
-    }
-
-    constexpr double kStdDevFactor = 3.0;
-
-    const double std_dev_x = r.width / kStdDevFactor;
-    const double std_dev_y = r.height / kStdDevFactor;
-
-    std::normal_distribution<double> dist_x(r.x + r.width / 2.0, std_dev_x);
-    std::normal_distribution<double> dist_y(r.y + r.height / 2.0, std_dev_y);
-
-    // 优先进行有限次拒绝采样
-    constexpr int kMaxAttempts = 8;
-    for (int i = 0; i < kMaxAttempts; ++i) {
-        const double x = std::round(dist_x(rand_engine));
-        const double y = std::round(dist_y(rand_engine));
-        if (x >= r.x && x <= last.x && y >= r.y && y <= last.y) {
-            return { static_cast<int>(x), static_cast<int>(y) };
-        }
-    }
-
-    LogWarn << "Too many sampling attempts";
-    return center;
-}
 } // namespace
 
 Actuator::Actuator(Tasker* tasker, Context& context)
@@ -233,7 +159,7 @@ ActionResult Actuator::click(const MAA_RES_NS::Action::ClickParam& param, const 
         LogError << "failed to get target rect" << VAR(name);
         return { };
     }
-    cv::Point point = rect_to_point(target_rect, param.target_method);
+    cv::Point point = rect_to_point(target_rect, param.target_method, rand_engine);
     MAA_CTRL_NS::ClickParam ctrl_param { .point = point, .contact = static_cast<int>(param.contact), .pressure = param.pressure };
     bool ret = controller()->click(ctrl_param);
 
@@ -259,7 +185,7 @@ ActionResult Actuator::long_press(const MAA_RES_NS::Action::LongPressParam& para
         LogError << "failed to get target rect" << VAR(name);
         return { };
     }
-    cv::Point point = rect_to_point(target_rect, param.target_method);
+    cv::Point point = rect_to_point(target_rect, param.target_method, rand_engine);
     MAA_CTRL_NS::LongPressParam ctrl_param { .point = point, .duration = param.duration, .contact = static_cast<int>(param.contact) };
     bool ret = controller()->long_press(ctrl_param);
 
@@ -281,7 +207,7 @@ std::optional<MAA_CTRL_NS::SwipeParam>
         LogError << "failed to get swipe begin rect" << VAR(name);
         return std::nullopt;
     }
-    cv::Point begin = rect_to_point(begin_rect, param.begin_method);
+    cv::Point begin = rect_to_point(begin_rect, param.begin_method, rand_engine);
 
     std::vector<cv::Point> end;
     for (size_t i = 0; i < param.end.size(); ++i) {
@@ -295,8 +221,7 @@ std::optional<MAA_CTRL_NS::SwipeParam>
             LogError << "failed to get swipe end rect" << VAR(name) << VAR(i);
             return std::nullopt;
         }
-        auto method = param.end_method.at(std::min(i, param.end_method.size() - 1));
-        end.emplace_back(rect_to_point(end_rect, method));
+        end.emplace_back(rect_to_point(end_rect, param.end_method, rand_engine));
     }
 
     return MAA_CTRL_NS::SwipeParam {
@@ -374,7 +299,7 @@ ActionResult Actuator::touch_down(const MAA_RES_NS::Action::TouchParam& param, c
         LogError << "failed to get target rect" << VAR(name);
         return { };
     }
-    cv::Point point = rect_to_point(target_rect, param.target_method);
+    cv::Point point = rect_to_point(target_rect, param.target_method, rand_engine);
     MAA_CTRL_NS::TouchParam ctrl_param {
         .contact = static_cast<int>(param.contact),
         .point = point,
@@ -405,7 +330,7 @@ ActionResult Actuator::touch_move(const MAA_RES_NS::Action::TouchParam& param, c
         LogError << "failed to get target rect" << VAR(name);
         return { };
     }
-    cv::Point point = rect_to_point(target_rect, param.target_method);
+    cv::Point point = rect_to_point(target_rect, param.target_method, rand_engine);
     MAA_CTRL_NS::TouchParam ctrl_param {
         .contact = static_cast<int>(param.contact),
         .point = point,
@@ -556,7 +481,7 @@ ActionResult Actuator::scroll(const MAA_RES_NS::Action::ScrollParam& param, cons
         LogError << "failed to get target rect" << VAR(name);
         return { };
     }
-    cv::Point point = rect_to_point(target_rect, param.target_method);
+    cv::Point point = rect_to_point(target_rect, param.target_method, rand_engine);
     MAA_CTRL_NS::ScrollParam ctrl_param { .point = point, .dx = param.dx, .dy = param.dy };
     bool ret = controller()->scroll(ctrl_param);
 

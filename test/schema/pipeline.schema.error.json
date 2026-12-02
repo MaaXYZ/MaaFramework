@@ -88,7 +88,7 @@
     },
     "swipe_unknown_end_method": {
         "action": "Swipe",
-        "end_method": "TopLeft"
+        "end_method": "Unknown"
     },
     "touch_move_method_list": {
         "action": {
@@ -100,11 +100,13 @@
             }
         }
     },
-    "swipe_empty_end_method": {
+    "swipe_end_method_list": {
         "action": "Swipe",
-        "end_method": []
+        "end_method": [
+            "Center"
+        ]
     },
-    "multi_swipe_invalid_end_method_item": {
+    "multi_swipe_end_method_list": {
         "action": {
             "type": "MultiSwipe",
             "param": {
@@ -112,7 +114,7 @@
                     {
                         "end_method": [
                             "Center",
-                            1
+                            "Uniform"
                         ]
                     }
                 ]

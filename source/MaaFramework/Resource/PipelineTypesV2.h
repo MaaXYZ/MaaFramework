@@ -199,7 +199,7 @@ struct JSwipe
     std::string begin_method;
     std::vector<JTarget> end;
     std::vector<JRect> end_offset;
-    std::vector<std::string> end_method;
+    std::string end_method;
     std::vector<uint32_t> end_hold;
     std::vector<uint32_t> duration;
     bool only_hover = false;

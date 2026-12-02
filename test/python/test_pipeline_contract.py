@@ -172,7 +172,7 @@ ACTION_CASES = {
             "begin_method": "Uniform",
             "end": [[50, 60, 70, 80], "[Anchor]End"],
             "end_offset": [[-1, -2, -3, -4], [1, 2, 3, 4]],
-            "end_method": ["Center", "UniformEllipse"],
+            "end_method": "Center",
             "end_hold": [12, 34],
             "duration": [123, 456],
             "only_hover": True,
@@ -195,7 +195,7 @@ ACTION_CASES = {
             "contact": 2,
             "target": "Reference",
             "target_offset": [1, 2, 3, 4],
-            "target_method": "UniformEllipse",
+            "target_method": "Uniform",
             "pressure": 90,
             "auto_up": True,
         },
@@ -225,7 +225,7 @@ ACTION_CASES = {
         {
             "target": "[Anchor]List",
             "target_offset": [1, 2, 3, 4],
-            "target_method": "UniformEllipse",
+            "target_method": "Uniform",
             "dx": -120,
             "dy": 240,
         },
@@ -322,9 +322,8 @@ INVALID_NODES = {
     "or_non_array": {"recognition": "Or", "any_of": "Reference"},
     "swipe_end_type": {"action": "Swipe", "end": [False]},
     "swipe_begin_method_type": {"action": "Swipe", "begin_method": 1},
-    "swipe_end_method_empty": {"action": "Swipe", "end_method": []},
-    "swipe_end_method_mixed": {"action": "Swipe", "end_method": ["Center", None]},
-    "multi_swipe_end_method": {"action": "MultiSwipe", "swipes": [{"end_method": "corner"}]},
+    "swipe_end_method_list": {"action": "Swipe", "end_method": ["Center", "Uniform"]},
+    "multi_swipe_end_method": {"action": "MultiSwipe", "swipes": [{"end_method": "Unknown"}]},
     "swipe_duration_type": {"action": "Swipe", "duration": [100, "bad"]},
     "multi_swipe_type": {"action": "MultiSwipe", "swipes": {}},
     "click_key_type": {"action": "ClickKey", "key": [65, "bad"]},
@@ -728,17 +727,12 @@ class PipelineContractTest(unittest.TestCase):
         self.assertTrue(self.resource.override_pipeline({"Node": {"action": "Swipe"}}))
         param = self.resource.get_node_object("Node").action.param
         self.assertEqual(param.begin_method, "Gaussian")
-        self.assertEqual(param.end_method, ["Gaussian"])
+        self.assertEqual(param.end_method, "Gaussian")
         self.assertTrue(self.resource.override_pipeline({"Node": {"begin_method": "Center", "end_method": "Uniform"}}))
-        self.assertTrue(self.resource.override_pipeline({"Node": {"end_method": ["UniformInset", "UniformEllipse"]}}))
+        self.assertTrue(self.resource.override_pipeline({"Node": {"begin_method": "UniformInset"}}))
         param = self.resource.get_node_object("Node").action.param
-        self.assertEqual(param.begin_method, "Center")
-        self.assertEqual(param.end_method, ["UniformInset", "UniformEllipse"])
-
-    def test_corner_methods_are_rejected(self):
-        for method in ("TopLeft", "TopRight", "BottomLeft", "BottomRight"):
-            with self.subTest(method=method):
-                self.assertFalse(self.resource.override_pipeline({"Node": {"action": "Click", "target_method": method}}))
+        self.assertEqual(param.begin_method, "UniformInset")
+        self.assertEqual(param.end_method, "Uniform")
 
     def test_wait_freezes_scalar_and_partial_override(self):
         for key in ("pre_wait_freezes", "post_wait_freezes", "repeat_wait_freezes"):
@@ -920,7 +914,7 @@ def action_case_test(type_name, param_class, params):
                     self.assertEqual(swipes[0]["end"], [[30, 40, 1, 1]])
                     self.assertEqual(swipes[1]["end"], ["Reference"])
                     self.assertEqual([s["begin_method"] for s in swipes], ["UniformInset", "Gaussian"])
-                    self.assertEqual([s["end_method"] for s in swipes], [["Gaussian"], ["Center"]])
+                    self.assertEqual([s["end_method"] for s in swipes], ["Gaussian", "Center"])
                     self.assertEqual([s["contact"] for s in swipes], [1, 2])
 
     return test

@@ -214,18 +214,19 @@ declare global {
 
         type ActionDoNothing = {}
 
-        type PointMethod = 'Gaussian' | 'Uniform' | 'UniformInset' | 'UniformEllipse' | 'Center'
+        type ActionTarget<Mode> = true | NodeName | Rect | RemoveIfDump<Point, Mode>
+        type PointMethod = 'Gaussian' | 'Uniform' | 'UniformInset' | 'Center'
 
-        type ActionClick = {
-            target?: true | NodeName | Rect
+        type ActionClick<Mode = ModeFragment> = {
+            target?: ActionTarget<Mode>
             target_offset?: Rect
             target_method?: PointMethod
             contact?: number
             pressure?: number
         }
 
-        type ActionLongPress = {
-            target?: true | NodeName | Rect
+        type ActionLongPress<Mode = ModeFragment> = {
+            target?: ActionTarget<Mode>
             target_offset?: Rect
             target_method?: PointMethod
             duration?: number
@@ -233,12 +234,12 @@ declare global {
         }
 
         type ActionSwipe<Mode = ModeFragment> = {
-            begin?: true | NodeName | Rect
+            begin?: ActionTarget<Mode>
             begin_offset?: Rect
             begin_method?: PointMethod
-            end?: true | NodeName | Rect | (true | NodeName | Rect)[]
+            end?: MaybeArray<ActionTarget<Mode>, Mode>
             end_offset?: Rect | Rect[]
-            end_method?: [PointMethod, ...PointMethod[]] | RemoveIfDump<PointMethod, Mode>
+            end_method?: PointMethod
             duration?: number | number[]
             end_hold?: number | number[]
             only_hover?: boolean
@@ -256,7 +257,7 @@ declare global {
         type ActionTouch<Mode> = RequiredIfStrict<
             {
                 contact?: number
-                target?: true | NodeName | Rect
+                target?: ActionTarget<Mode>
                 target_offset?: Rect
                 target_method?: PointMethod
                 pressure?: number
@@ -326,8 +327,8 @@ declare global {
 
         type ActionStopTask = {}
 
-        type ActionScroll = {
-            target?: true | NodeName | Rect
+        type ActionScroll<Mode = ModeFragment> = {
+            target?: ActionTarget<Mode>
             target_offset?: Rect
             target_method?: PointMethod
             dx?: number
@@ -419,8 +420,8 @@ declare global {
                 Mode
             >
             | MixAct<'DoNothing', ActionDoNothing, Mode>
-            | MixAct<'Click', ActionClick, Mode>
-            | MixAct<'LongPress', ActionLongPress, Mode>
+            | MixAct<'Click', ActionClick<Mode>, Mode>
+            | MixAct<'LongPress', ActionLongPress<Mode>, Mode>
             | MixAct<'Swipe', ActionSwipe<Mode>, Mode>
             | MixAct<'MultiSwipe', ActionMultiSwipe<Mode>, Mode>
             | MixAct<'TouchDown', ActionTouch<Mode>, Mode>
@@ -434,7 +435,7 @@ declare global {
             | MixAct<'InputText', ActionInputText<Mode>, Mode>
             | MixAct<'StartApp', ActionStartApp<Mode>, Mode>
             | MixAct<'StopApp', ActionStopApp<Mode>, Mode>
-            | MixAct<'Scroll', ActionScroll, Mode>
+            | MixAct<'Scroll', ActionScroll<Mode>, Mode>
             | MixAct<'StopTask', ActionStopTask, Mode>
             | MixAct<'Command', ActionCommand<Mode>, Mode>
             | MixAct<'Shell', ActionShell<Mode>, Mode>

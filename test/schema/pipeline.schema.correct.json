@@ -168,25 +168,20 @@
                 "swipes": [
                     {
                         "begin_method": "Center",
-                        "end_method": [
-                            "UniformInset",
-                            "UniformEllipse"
-                        ]
+                        "end_method": "UniformInset"
                     }
                 ]
             }
         }
     },
     "override_target_method_v1": {
-        "target_method": "UniformEllipse"
+        "target_method": "Uniform"
     },
     "override_swipe_methods_v2": {
         "action": {
             "param": {
                 "begin_method": "Center",
-                "end_method": [
-                    "Center"
-                ]
+                "end_method": "Center"
             }
         }
     }

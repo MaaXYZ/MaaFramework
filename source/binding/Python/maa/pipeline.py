@@ -7,7 +7,7 @@ from strenum import StrEnum
 # Type aliases to match C++ std::variant types
 JRect = tuple[int, int, int, int]  # std::array<int, 4>
 JTarget = Union[bool, str, JRect]  # std::variant<bool, std::string, JRect>
-JPointMethod = Literal["Gaussian", "Uniform", "UniformInset", "UniformEllipse", "Center"]
+JPointMethod = Literal["Gaussian", "Uniform", "UniformInset", "Center"]
 
 
 # strenum
@@ -211,7 +211,7 @@ class JSwipe:
     contact: int = 0
     pressure: int = 1
     begin_method: JPointMethod = "Gaussian"
-    end_method: list[JPointMethod] = field(default_factory=lambda: ["Gaussian"])
+    end_method: JPointMethod = "Gaussian"
 
 
 @dataclass
