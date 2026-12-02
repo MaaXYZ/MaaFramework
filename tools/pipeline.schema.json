@@ -2525,9 +2525,9 @@
                 },
                 "end_hold": {
                     "title": "End Hold Property",
-                    "description": "滑动到终点后，额外等待一定时间再抬起，单位 ms。可选，默认 0。",
+                    "description": "到达每段终点后等待的毫秒数，等待结束后继续移动或抬起。列表较短时，后续终点沿用最后一项。可选，默认 0。",
                     "$ref": "#/$defs/jsonUInt32OrList",
-                    "markdownDescription": "*uint* | *list<uint,>*\n\n滑动到终点后，额外等待一定时间再抬起，单位 ms。可选，默认 0。",
+                    "markdownDescription": "*uint* | *list<uint,>*\n\n到达每段终点后等待的毫秒数，等待结束后继续移动或抬起。列表较短时，后续终点沿用最后一项。可选，默认 0。",
                     "default": 0
                 },
                 "only_hover": {
@@ -2616,7 +2616,7 @@
                     "title": "Swipes Property",
                     "description": "多个滑动的数组。必选。",
                     "$ref": "#/$defs/SwipeList",
-                    "markdownDescription": "*list<object,>*\n\n多个滑动的数组。必选。\n\n数组元素顺序没有影响，只基于 `starting` 确定顺序。"
+                    "markdownDescription": "*list<object,>*\n\n多个滑动的数组。必选。\n\n每条滑动按 `starting` 指定的时间开始。使用同一触点编号的路径，其时段（含各段 `end_hold`）必须互不重叠。"
                 }
             },
             "anyOf": [
