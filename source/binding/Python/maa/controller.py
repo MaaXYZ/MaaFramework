@@ -20,6 +20,7 @@ from .library import Library
 
 __all__ = [
     "AdbController",
+    "HarmonyOSController",
     "DbgController",
     "ReplayController",
     "RecordController",
@@ -897,6 +898,50 @@ class AdbController(Controller):
             ctypes.c_char_p,
             MaaAdbScreencapMethod,
             MaaAdbInputMethod,
+            ctypes.c_char_p,
+            ctypes.c_char_p,
+        ]
+
+
+class HarmonyOSController(Controller):
+    """HarmonyOS controller foundation using an integrator-supplied HDC executable.
+
+    The current control unit is fail-closed and does not implement device operations.
+    """
+
+    def __init__(
+        self,
+        hdc_path: Union[str, Path],
+        hdc_serial: str,
+        screencap_methods: int = MaaHarmonyOSScreencapMethodEnum.Default,
+        input_methods: int = MaaHarmonyOSInputMethodEnum.Default,
+        config: Optional[dict[str, Any]] = None,
+        agent_path: Union[str, Path] = "",
+    ):
+        self._handle = None
+        super().__init__()
+        self._set_harmonyos_api_properties()
+        self._handle = Library.framework().MaaHarmonyOSControllerCreate(
+            os.fsencode(os.fspath(hdc_path)),
+            hdc_serial.encode(),
+            MaaHarmonyOSScreencapMethod(screencap_methods),
+            MaaHarmonyOSInputMethod(input_methods),
+            json.dumps(config if config is not None else {}, ensure_ascii=False).encode(),
+            os.fsencode(os.fspath(agent_path)),
+        )
+        if not self._handle:
+            raise RuntimeError("Failed to create HarmonyOS controller")
+
+    def _set_harmonyos_api_properties(self):
+        api = Library.framework()
+        if not hasattr(api, "MaaHarmonyOSControllerCreate"):
+            raise RuntimeError("HarmonyOS controller is not available in the current build")
+        api.MaaHarmonyOSControllerCreate.restype = MaaControllerHandle
+        api.MaaHarmonyOSControllerCreate.argtypes = [
+            ctypes.c_char_p,
+            ctypes.c_char_p,
+            MaaHarmonyOSScreencapMethod,
+            MaaHarmonyOSInputMethod,
             ctypes.c_char_p,
             ctypes.c_char_p,
         ]

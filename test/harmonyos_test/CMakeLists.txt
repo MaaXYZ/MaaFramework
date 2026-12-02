@@ -1,0 +1,11 @@
+add_executable(MaaHarmonyOSUnitTesting main_unit.cpp)
+target_link_libraries(MaaHarmonyOSUnitTesting PRIVATE MaaHarmonyOSControlUnit)
+target_include_directories(MaaHarmonyOSUnitTesting PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+add_test(NAME MaaHarmonyOSUnitTesting COMMAND MaaHarmonyOSUnitTesting)
+
+add_executable(MaaHarmonyOSFactoryTesting main_factory.cpp)
+target_link_libraries(MaaHarmonyOSFactoryTesting PRIVATE MaaFramework)
+target_include_directories(MaaHarmonyOSFactoryTesting PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+add_test(NAME MaaHarmonyOSFactoryTesting COMMAND MaaHarmonyOSFactoryTesting)
+
+set_target_properties(MaaHarmonyOSUnitTesting MaaHarmonyOSFactoryTesting PROPERTIES FOLDER Testing)

@@ -99,6 +99,16 @@ public:
     virtual bool find_device(/*out*/ std::vector<std::string>& devices) = 0;
 };
 
+class MAA_CONTROL_UNIT_TYPES_API HarmonyOSControlUnitAPI
+    : public ControlUnitAPI
+    , public ShellableUnit
+{
+public:
+    ~HarmonyOSControlUnitAPI() override;
+
+    virtual bool find_device(/*out*/ std::vector<std::string>& devices) = 0;
+};
+
 class MAA_CONTROL_UNIT_TYPES_API IOSControlUnitAPI : public ControlUnitAPI
 {
 public:
@@ -190,6 +200,7 @@ MAA_CTRL_UNIT_NS_END
 
 using MaaControlUnitHandle = MAA_CTRL_UNIT_NS::ControlUnitAPI*;
 using MaaAdbControlUnitHandle = MAA_CTRL_UNIT_NS::AdbControlUnitAPI*;
+using MaaHarmonyOSControlUnitHandle = MAA_CTRL_UNIT_NS::HarmonyOSControlUnitAPI*;
 using MaaIOSControlUnitHandle = MAA_CTRL_UNIT_NS::IOSControlUnitAPI*;
 using MaaWin32ControlUnitHandle = MAA_CTRL_UNIT_NS::Win32ControlUnitAPI*;
 using MaaMacOSControlUnitHandle = MAA_CTRL_UNIT_NS::MacOSControlUnitAPI*;

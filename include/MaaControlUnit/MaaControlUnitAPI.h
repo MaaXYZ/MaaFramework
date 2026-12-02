@@ -10,6 +10,7 @@
 #include "CustomControlUnitAPI.h"
 #include "DbgControlUnitAPI.h"
 #include "GamepadControlUnitAPI.h"
+#include "HarmonyOSControlUnitAPI.h"
 #include "IOSControlUnitAPI.h"
 #include "KWinControlUnitAPI.h"
 #include "LinuxControlUnitAPI.h"

@@ -30,6 +30,20 @@ extern "C"
         const char* agent_path);
 
     /**
+     * Create a HarmonyOS controller using an HDC executable supplied by the integrator.
+     * hdc_serial may be empty to let HDC select a device. config must be a JSON object.
+     * agent_path is reserved for a future device-side agent and may be empty.
+     * The current foundation creates a fail-closed control unit; device operations are not implemented.
+     */
+    MAA_FRAMEWORK_API MaaController* MaaHarmonyOSControllerCreate(
+        const char* hdc_path,
+        const char* hdc_serial,
+        MaaHarmonyOSScreencapMethod screencap_methods,
+        MaaHarmonyOSInputMethod input_methods,
+        const char* config,
+        const char* agent_path);
+
+    /**
      * Create an iOS controller using a running XDeviceBridge server.
      * udid is required; transport and capture selections use their iOS enums.
      * config_json: optional server_port (XDB_PORT or 17423), wifi_address, wifi_port (49152),

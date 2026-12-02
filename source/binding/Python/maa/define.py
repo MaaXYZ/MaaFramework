@@ -53,6 +53,8 @@ __all__ = [
     # Bitmask / method aliases
     "MaaAdbScreencapMethod",
     "MaaAdbInputMethod",
+    "MaaHarmonyOSScreencapMethod",
+    "MaaHarmonyOSInputMethod",
     "MaaWin32ScreencapMethod",
     "MaaWin32InputMethod",
     "MaaMacOSScreencapMethod",
@@ -77,6 +79,8 @@ __all__ = [
     "MaaResOptionEnum",
     "MaaAdbScreencapMethodEnum",
     "MaaAdbInputMethodEnum",
+    "MaaHarmonyOSScreencapMethodEnum",
+    "MaaHarmonyOSInputMethodEnum",
     "MaaWin32ScreencapMethodEnum",
     "MaaWin32InputMethodEnum",
     "MaaMacOSScreencapMethodEnum",
@@ -432,6 +436,31 @@ class MaaAdbInputMethodEnum(IntEnum):
 
     All = ~Null
     Default = All & (~EmulatorExtras)
+
+
+MaaHarmonyOSScreencapMethod = ctypes.c_uint64
+
+
+class MaaHarmonyOSScreencapMethodEnum(IntEnum):
+    """HarmonyOS HDC screencap flags; device operations are not implemented yet."""
+
+    Null = 0
+    SnapshotDisplayAndRecv = 1
+    ScreenCap = 1 << 1
+    All = SnapshotDisplayAndRecv | ScreenCap
+    Default = All
+
+
+MaaHarmonyOSInputMethod = ctypes.c_uint64
+
+
+class MaaHarmonyOSInputMethodEnum(IntEnum):
+    """HarmonyOS HDC input flags; device operations are not implemented yet."""
+
+    Null = 0
+    HdcShell = 1
+    All = HdcShell
+    Default = HdcShell
 
 
 MaaIOSConnectionMethod = ctypes.c_int32
