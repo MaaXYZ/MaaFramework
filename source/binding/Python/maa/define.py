@@ -337,6 +337,9 @@ class MaaInferenceExecutionProviderEnum(IntEnum):
     # Runs in fp32 by default, fp16 can be enabled per model in the "options" of the .ncnn.json.
     NCNN = 6
 
+    # External inference backend extension configured via MaaResOptionEnum.InferenceBackend.
+    External = 7
+
 
 class MaaResOptionEnum(IntEnum):
     Invalid = 0
@@ -358,6 +361,12 @@ class MaaResOptionEnum(IntEnum):
     # UTF-8 JSON configuration for the optional WeChatOCR engine (Windows x64).
     # Must be set before any Resource.post_* call. Resource.clear() resets it.
     WeChatOCR = 3
+
+    # External inference backend id used with MaaInferenceExecutionProviderEnum.External.
+    # Please set this option before loading the model.
+    #
+    # value: utf-8 string bytes; val_size: string byte length
+    InferenceBackend = 4
 
 
 MaaAdbScreencapMethod = ctypes.c_uint64

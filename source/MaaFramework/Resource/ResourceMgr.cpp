@@ -1,7 +1,9 @@
 #include "ResourceMgr.h"
 
+#include <algorithm>
 #include <tuple>
 
+#include "Backend/BackendPlugin.h"
 #include "Global/PluginMgr.h"
 #include "MLProvider.h"
 #include "MaaFramework/MaaMsg.h"
@@ -74,6 +76,9 @@ bool ResourceMgr::set_option(MaaResOption key, MaaOptionValue value, MaaOptionVa
 
     case MaaResOption_WeChatOCR:
         return set_wechat_ocr(value, val_size);
+
+    case MaaResOption_InferenceBackend:
+        return set_inference_backend(value, val_size);
 
     default:
         LogError << "Unknown key" << VAR(key) << VAR(value);
@@ -315,6 +320,7 @@ bool ResourceMgr::clear()
 
     inference_locked_ = false;
     inference_device_setted_ = false;
+    active_non_ort_engine_ = false;
 
     valid_ = true;
 
@@ -540,11 +546,14 @@ bool ResourceMgr::set_inference_execution_provider(MaaOptionValue value, MaaOpti
 
     std::unique_lock lock(inference_mutex_);
 
-    // switching to / from NCNN changes the engine and the model files, refused once loading starts.
+    // switching to / from NCNN or an active External backend changes the inference engine, refused once loading starts.
     // switching between onnxruntime providers keeps the old behavior: applied on the next post, to models not loaded yet
-    const bool involves_ncnn = inference_ep_ == MaaInferenceExecutionProvider_NCNN || new_value == MaaInferenceExecutionProvider_NCNN;
-    if (inference_locked_ && involves_ncnn && new_value != inference_ep_) {
-        LogError << "switching to or from NCNN is not allowed once resource loading starts, call clear() or recreate the resource"
+    auto is_non_ort_engine = [](MaaInferenceExecutionProvider ep) {
+        return ep == MaaInferenceExecutionProvider_NCNN || ep == MaaInferenceExecutionProvider_External;
+    };
+    const bool current_non_ort = inference_device_setted_ ? active_non_ort_engine_ : is_non_ort_engine(inference_ep_);
+    if (inference_locked_ && (current_non_ort || is_non_ort_engine(new_value)) && new_value != inference_ep_) {
+        LogError << "switching between inference engines is not allowed once resource loading starts, call clear() or recreate the resource"
                  << VAR(inference_ep_) << VAR(new_value);
         return false;
     }
@@ -553,6 +562,42 @@ bool ResourceMgr::set_inference_execution_provider(MaaOptionValue value, MaaOpti
     inference_ep_ = new_value;
     LogInfo << VAR(inference_ep_);
 
+    return true;
+}
+
+bool ResourceMgr::set_inference_backend(MaaOptionValue value, MaaOptionValueSize val_size)
+{
+    LogFunc << VAR_VOIDP(value) << VAR(val_size);
+
+    if (!value || val_size == 0) {
+        LogError << "External inference backend id must not be empty";
+        return false;
+    }
+
+    std::string_view backend_view(reinterpret_cast<const char*>(value), static_cast<size_t>(val_size));
+    if (!backend_view.empty() && backend_view.back() == '\0') {
+        backend_view.remove_suffix(1);
+    }
+    if (!BackendPlugin::is_valid_backend_id(backend_view)) {
+        LogError << "Invalid external inference backend id" << VAR(backend_view);
+        return false;
+    }
+
+    std::unique_lock lock(inference_mutex_);
+    const bool external_active =
+        inference_device_setted_ ? active_non_ort_engine_ : (inference_ep_ == MaaInferenceExecutionProvider_External);
+    if (inference_locked_ && external_active && backend_view != external_backend_id_) {
+        LogError
+            << "switching external inference backend is not allowed once resource loading starts, call clear() or recreate the resource"
+            << VAR(external_backend_id_) << VAR(backend_view);
+        return false;
+    }
+
+    external_backend_id_ = std::string(backend_view);
+    if (inference_ep_ == MaaInferenceExecutionProvider_External) {
+        inference_device_setted_ = false;
+    }
+    LogInfo << VAR(external_backend_id_);
     return true;
 }
 
@@ -568,6 +613,9 @@ bool ResourceMgr::check_and_set_inference_device()
     if (inference_ep_ == MaaInferenceExecutionProvider_NCNN) {
         // MaaInferenceDevice_CPU / Auto -> NCNN CPU
         ret = use_ncnn();
+    }
+    else if (inference_ep_ == MaaInferenceExecutionProvider_External) {
+        ret = use_external_backend();
     }
     else if (inference_device_ == MaaInferenceDevice_CPU) {
         ret = use_cpu();
@@ -599,20 +647,24 @@ bool ResourceMgr::check_and_set_inference_device()
         }
     }
 
-    if (!ret) {
-        if (inference_ep_ == MaaInferenceExecutionProvider_NCNN) {
-            // NCNN is bound to the packaged models, never fall back to onnxruntime
-            LogError << "failed to use NCNN, the loading fails" << VAR(inference_device_);
-        }
-        else {
-            LogWarn << "failed to use inference execution provider, fallback to CPU" << VAR(inference_ep_) << VAR(inference_device_);
-            ret = use_cpu();
-        }
+    if (ret) {
+        active_non_ort_engine_ =
+            (inference_ep_ == MaaInferenceExecutionProvider_NCNN || inference_ep_ == MaaInferenceExecutionProvider_External);
+    }
+    else if (inference_ep_ == MaaInferenceExecutionProvider_NCNN) {
+        // NCNN is bound to the packaged models, never fall back to onnxruntime
+        LogError << "failed to use NCNN, the loading fails" << VAR(inference_device_);
+        active_non_ort_engine_ = false;
+    }
+    else {
+        LogWarn << "failed to use inference execution provider, fallback to CPU" << VAR(inference_ep_) << VAR(inference_device_);
+        ret = use_cpu();
+        active_non_ort_engine_ = false;
     }
 
     // Keep a successful CPU fallback for this resource instead of retrying the failed provider on every post.
     inference_device_setted_ = ret;
-    LogInfo << "inference backend resolved" << VAR(inference_ep_) << VAR(inference_device_) << VAR(ret);
+    LogInfo << "inference backend resolved" << VAR(inference_ep_) << VAR(external_backend_id_) << VAR(inference_device_) << VAR(ret);
 
     return ret;
 }
@@ -782,6 +834,65 @@ bool ResourceMgr::use_ncnn()
 
     // NN and OCR both run on ncnn, bound to the packaged ncnn models
     return inference_res_.use_ncnn() && ocr_res_.use_ncnn();
+}
+
+bool ResourceMgr::use_external_backend()
+{
+    if (external_backend_id_.empty()) {
+        LogWarn << "External inference backend id is empty; set MaaResOption_InferenceBackend first";
+        return false;
+    }
+
+    auto backend = BackendPlugin::get_or_load(external_backend_id_);
+    if (!backend || !backend->ready()) {
+        LogWarn << "External inference backend is not available" << VAR(external_backend_id_);
+        return false;
+    }
+
+    const auto devices = backend->devices();
+    if (devices.empty()) {
+        LogWarn << "External inference backend reported no devices" << VAR(external_backend_id_);
+        return false;
+    }
+
+    std::string target_device;
+    bool probed = false;
+    if (inference_device_ == MaaInferenceDevice_CPU) {
+        if (std::ranges::find(devices, "CPU") == devices.end()) {
+            LogWarn << "External inference backend reported no CPU device" << VAR(external_backend_id_) << VAR(devices);
+            return false;
+        }
+        target_device = "CPU";
+    }
+    else if (inference_device_ == MaaInferenceDevice_Auto) {
+        if (std::ranges::find(devices, "NPU") != devices.end() && !backend->device_unavailable("NPU") && backend->probe("NPU")) {
+            target_device = "NPU";
+            probed = true;
+        }
+        else {
+            target_device = devices.front();
+        }
+    }
+    else if (inference_device_ >= MaaInferenceDevice_0) {
+        const size_t idx = static_cast<size_t>(inference_device_);
+        if (idx >= devices.size()) {
+            LogError << "Invalid external inference device index" << VAR(inference_device_) << VAR(devices);
+            return false;
+        }
+        target_device = devices[idx];
+    }
+    else {
+        LogError << "Invalid external inference device" << VAR(inference_device_);
+        return false;
+    }
+
+    if (!probed && (backend->device_unavailable(target_device) || !backend->probe(target_device))) {
+        LogWarn << "External backend device probe failed" << VAR(external_backend_id_) << VAR(target_device);
+        return false;
+    }
+
+    LogInfo << "Using external inference backend" << VAR(external_backend_id_) << VAR(target_device);
+    return inference_res_.use_external_backend(backend, target_device) && ocr_res_.use_external_backend(backend, target_device);
 }
 
 bool ResourceMgr::run_load(typename AsyncRunner<PostPathItem>::Id id, PostPathItem item)
