@@ -633,7 +633,7 @@ ActionResult Actuator::bind_target(const MAA_RES_NS::Action::BindTargetParam& pa
         .action = "BindTarget",
         .box = cv::Rect { },
         .success = ret,
-        .detail = param.to_json(),
+        .detail = json::value(param),
     };
 }
 

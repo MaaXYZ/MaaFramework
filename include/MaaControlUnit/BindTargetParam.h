@@ -3,7 +3,6 @@
 #include <cstdint>
 #include <optional>
 #include <string>
-#include <utility>
 
 #include <meojson/json.hpp>
 
@@ -30,7 +29,10 @@ struct BindTargetParam
         return has_filter ? method == Method::Window : method == Method::Desktop;
     }
 
-    json::value to_json() const
+    MEO_TOJSON(MEO_KEY("win32") win32_selector(), bind_timeout);
+
+private:
+    json::object win32_selector() const
     {
         json::object win32;
         if (method) {
@@ -42,7 +44,7 @@ struct BindTargetParam
         if (!window_regex.empty()) {
             win32["window_regex"] = window_regex;
         }
-        return json::object { { "win32", std::move(win32) }, { "bind_timeout", bind_timeout } };
+        return win32;
     }
 };
 
