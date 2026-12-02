@@ -363,7 +363,13 @@ cv::Mat ControllerAgent::screencap()
 bool ControllerAgent::bind_target(const MAA_CTRL_UNIT_NS::BindTargetParam& target)
 {
     auto id = post({ .type = Action::Type::bind_target, .param = target });
-    return wait(id) == MaaStatus_Succeeded;
+    if (id == MaaInvalidId) {
+        return false;
+    }
+
+    // Finish an in-flight target switch before returning control to the pipeline.
+    action_runner_->wait(id, true);
+    return status(id) == MaaStatus_Succeeded;
 }
 
 bool ControllerAgent::start_app(AppParam p)
