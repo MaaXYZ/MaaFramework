@@ -21,6 +21,11 @@ struct ControllerInstance
     decltype(&ReleaseCustomController) release = nullptr;
     std::shared_ptr<MAA_CTRL_UNIT_NS::CustomControlUnitAPI> unit;
 
+    explicit ControllerInstance(const std::filesystem::path& path)
+        : library(path)
+    {
+    }
+
     ~ControllerInstance()
     {
         unit.reset();
@@ -36,7 +41,7 @@ struct ControllerInstance
 
     bool create(const std::filesystem::path& path, const char* config)
     {
-        if (!library.load_library(path)) {
+        if (!library) {
             return false;
         }
         auto get_version = library.get_function<decltype(GetApiVersion)>("GetApiVersion");
@@ -82,8 +87,9 @@ std::shared_ptr<MAA_CTRL_UNIT_NS::CustomControlUnitAPI>
     }
 
     // Keep the library mapped while an exception from its factory is being handled.
-    auto instance = std::make_shared<ControllerInstance>();
+    std::shared_ptr<ControllerInstance> instance;
     try {
+        instance = std::make_shared<ControllerInstance>(library_path);
         if (!instance->create(library_path, config)) {
             return nullptr;
         }

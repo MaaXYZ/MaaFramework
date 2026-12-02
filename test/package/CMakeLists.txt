@@ -59,8 +59,8 @@ if(UNIX)
 endif()
 
 add_executable(MaaControllerLibraryTest controller_library.cpp)
-target_link_libraries(MaaControllerLibraryTest PRIVATE MaaFramework::MaaFramework)
-target_compile_features(MaaControllerLibraryTest PRIVATE cxx_std_17)
+target_link_libraries(MaaControllerLibraryTest PRIVATE MaaFramework::MaaFramework MaaFramework::MaaUtils ${CMAKE_DL_LIBS})
+target_compile_features(MaaControllerLibraryTest PRIVATE cxx_std_20)
 add_test(NAME MaaControllerLibraryTest COMMAND MaaControllerLibraryTest
     $<TARGET_FILE:MaaTestControllerPlugin> $<TARGET_FILE:MaaTestSecondControllerPlugin>
     $<TARGET_FILE:MaaTestIncompatibleControllerPlugin> $<TARGET_FILE:MaaFramework::MaaFramework> ${incomplete_fixtures})

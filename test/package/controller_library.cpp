@@ -1,9 +1,13 @@
 #include <MaaFramework/MaaAPI.h>
+#include <MaaPlugin/MaaCustomControllerPlugin.h>
+#include <MaaUtils/LibraryHolder.h>
 #include <meojson/json.hpp>
 
 #include <cstdint>
+#include <filesystem>
 #include <iostream>
 #include <string_view>
+#include <type_traits>
 
 #define CHECK(expr)                            \
     do {                                       \
@@ -12,6 +16,9 @@
             return 1;                          \
         }                                      \
     } while (false)
+
+using Module = MAA_NS::LibraryHolder<void>::Module;
+static_assert(!std::is_copy_assignable_v<Module> && !std::is_move_assignable_v<Module>);
 
 static bool connect(MaaController* controller)
 {
@@ -44,6 +51,22 @@ int main(int argc, char** argv)
 {
     CHECK(argc >= 7);
     const char* plugin = argv[1];
+#ifndef _WIN32
+    {
+        const auto path = std::filesystem::current_path() / "unlinked-controller-plugin";
+        std::filesystem::copy_file(plugin, path, std::filesystem::copy_options::overwrite_existing);
+        const Module first(path);
+        const auto renamed = path.parent_path() / "renamed-controller-plugin";
+        std::filesystem::rename(path, renamed);
+        const Module second(renamed);
+        CHECK(std::filesystem::remove(renamed));
+        for (const Module* module : { &first, &second }) {
+            CHECK(*module);
+            auto* version = module->get_function<decltype(GetApiVersion)>("GetApiVersion");
+            CHECK(version && version() == MAA_CUSTOM_CONTROLLER_PLUGIN_API_VERSION);
+        }
+    }
+#endif
     CHECK(!MaaCustomControllerCreateFromLibrary(nullptr, nullptr));
     CHECK(!MaaCustomControllerCreateFromLibrary(".", "{}"));
     CHECK(!MaaCustomControllerCreateFromLibrary("missing/controller.bin", "{}"));
