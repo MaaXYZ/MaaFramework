@@ -1,6 +1,6 @@
 #include <MaaFramework/MaaAPI.h>
+#include <meojson/json.hpp>
 
-#include <cstddef>
 #include <cstdint>
 #include <iostream>
 #include <string_view>
@@ -31,20 +31,25 @@ static bool check_pixel(MaaController* controller, MaaImageBuffer* image, uint8_
     return pixels && pixels[3] == expected; // Blue channel at (1, 0).
 }
 
-static void count_release(void* arg)
+static int release_count(MaaController* observer, MaaStringBuffer* text)
 {
-    ++*static_cast<int*>(arg);
+    if (!MaaControllerGetInfo(observer, text)) {
+        return -1;
+    }
+    auto info = json::parse(MaaStringBufferGet(text));
+    return info ? info->get("release_count", -1) : -1;
 }
 
 int main(int argc, char** argv)
 {
-    CHECK(argc == 5);
+    CHECK(argc >= 6);
     const char* plugin = argv[1];
     CHECK(!MaaCustomControllerCreateFromLibrary(nullptr, nullptr));
     CHECK(!MaaCustomControllerCreateFromLibrary(".", "{}"));
     CHECK(!MaaCustomControllerCreateFromLibrary("missing/controller.bin", "{}"));
-    CHECK(!MaaCustomControllerCreateFromLibrary(argv[3], "{}")); // No provider exports.
-    CHECK(!MaaCustomControllerCreateFromLibrary(argv[4], "{}")); // Correct ABI, missing factory.
+    for (int i = 3; i < argc; ++i) {
+        CHECK(!MaaCustomControllerCreateFromLibrary(argv[i], "{}"));
+    }
     CHECK(!MaaCustomControllerCreateFromLibrary(plugin, "{"));
     CHECK(!MaaCustomControllerCreateFromLibrary(plugin, "[]"));
     CHECK(!MaaCustomControllerCreateFromLibrary(plugin, R"({"reject":true})"));
@@ -57,10 +62,10 @@ int main(int argc, char** argv)
     CHECK(!MaaCustomControllerCreateFromLibrary(argv[2], "{}"));
     CHECK(connect(first));
     CHECK(connect(second));
-    auto* uuid = MaaStringBufferCreate();
-    CHECK(MaaControllerGetUuid(first, uuid) && std::string_view(MaaStringBufferGet(uuid)) == "{}");
-    CHECK(MaaControllerGetUuid(second, uuid) && std::string_view(MaaStringBufferGet(uuid)) == config);
-    MaaStringBufferDestroy(uuid);
+    auto* text = MaaStringBufferCreate();
+    CHECK(MaaControllerGetUuid(first, text) && std::string_view(MaaStringBufferGet(text)) == "{}");
+    CHECK(MaaControllerGetUuid(second, text) && std::string_view(MaaStringBufferGet(text)) == config);
+    CHECK(release_count(second, text) == 0);
 
     auto* image = MaaImageBufferCreate();
     CHECK(check_pixel(first, image, 0));
@@ -68,43 +73,37 @@ int main(int argc, char** argv)
     CHECK(check_pixel(first, image, 255));
     MaaControllerDestroy(first);
     CHECK(check_pixel(second, image, 0));
-    MaaControllerDestroy(second);
     MaaImageBufferDestroy(image);
 
-    int releases = 0;
-    MaaCustomControllerCallbacks callbacks {};
-    callbacks.connect = [](void*) -> MaaBool {
-        return true;
-    };
-    callbacks.connected = [](void*) -> MaaBool {
-        return false;
-    };
-    CHECK(!MaaCustomControllerCreateWithRelease(&callbacks, 0, &releases, count_release));
-    CHECK(!MaaCustomControllerCreateWithRelease(&callbacks, sizeof(callbacks.connect) - 1, &releases, count_release));
-    CHECK(releases == 0);
-    // Simulate a plugin built with a shorter table. The omitted connected callback defaults to true.
-    auto* inner =
-        MaaCustomControllerCreateWithRelease(&callbacks, offsetof(MaaCustomControllerCallbacks, connected), &releases, count_release);
+    int expected_releases = 1;
+    CHECK(release_count(second, text) == expected_releases);
+    for (const char* invalid : { R"({"table":"null"})", R"({"table":"empty"})", R"({"table":"partial-pointer"})" }) {
+        CHECK(!MaaCustomControllerCreateFromLibrary(plugin, invalid));
+        CHECK(release_count(second, text) == ++expected_releases);
+    }
+
+    auto* inner = MaaCustomControllerCreateFromLibrary(plugin, R"({"table":"short"})");
     CHECK(inner);
-    callbacks.connect = nullptr;
     CHECK(connect(inner));
-    CHECK(MaaControllerConnected(inner));
+    CHECK(MaaControllerConnected(inner)); // The omitted connected callback defaults to true.
     auto* wrapper = MaaRecordControllerCreate(inner, "./custom-controller.jsonl");
     CHECK(wrapper);
     MaaControllerDestroy(inner);
-    CHECK(releases == 0);
+    CHECK(release_count(second, text) == expected_releases);
     CHECK(connect(wrapper));
     MaaControllerDestroy(wrapper);
-    CHECK(releases == 1);
+    CHECK(release_count(second, text) == ++expected_releases);
 
-    struct ExtendedCallbacks
-    {
-        MaaCustomControllerCallbacks v1;
-        void (*new_operation)(void*);
-    } extended {};
-    auto* newer = MaaCustomControllerCreateWithRelease(&extended.v1, sizeof(extended), &releases, count_release);
+    auto* newer = MaaCustomControllerCreateFromLibrary(plugin, R"({"table":"long"})");
     CHECK(newer);
     MaaControllerDestroy(newer);
-    CHECK(releases == 2);
+    CHECK(release_count(second, text) == ++expected_releases);
+
+    auto* throwing = MaaCustomControllerCreateFromLibrary(plugin, R"({"release":"throw"})");
+    CHECK(throwing);
+    MaaControllerDestroy(throwing);
+    CHECK(release_count(second, text) == ++expected_releases);
+    MaaStringBufferDestroy(text);
+    MaaControllerDestroy(second);
     return 0;
 }

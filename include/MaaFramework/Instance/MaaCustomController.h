@@ -23,8 +23,7 @@ extern "C"
      * @brief The custom controller API.
      *
      * To create a custom controller, you need to implement this API.
-     * New callbacks must be appended to preserve the layout of shorter tables passed to
-     * MaaCustomControllerCreateWithRelease.
+     * Append new callbacks at the end to preserve the ABI of tables supplied by controller libraries.
      *
      * You do not have to implement all the functions in this API. Instead, just implement the
      * functions you need. Do note that if an unimplemented function is called, the framework will

@@ -1,6 +1,7 @@
 #pragma once
 
-#include <MaaFramework/MaaDef.h>
+#include <MaaFramework/Instance/MaaController.h>
+#include <MaaFramework/Instance/MaaCustomController.h>
 
 #include "MaaPluginPort.h"
 
@@ -11,16 +12,30 @@ extern "C"
 {
 #endif
 
-    /// Build the library with MAA_PLUGIN_EXPORTS and return MAA_CUSTOM_CONTROLLER_PLUGIN_API_VERSION.
+    typedef struct MaaCustomControllerPluginInstance
+    {
+        const MaaCustomControllerCallbacks* callbacks;
+        MaaSize callbacks_size;
+        void* controller_arg;
+    } MaaCustomControllerPluginInstance;
+
+    /// Build with MAA_PLUGIN_EXPORTS. All three exports must support concurrent calls and must not throw.
+    /// Return MAA_CUSTOM_CONTROLLER_PLUGIN_API_VERSION.
     MAA_PLUGIN_API uint32_t GetApiVersion(void);
 
     /**
-     * Create an independent, disconnected controller using the host's MaaFramework runtime.
-     * The UTF-8 JSON object string is borrowed for this call. Transfer the returned MaaController
-     * to the caller, which will use MaaControllerDestroy. Return NULL on failure.
-     * Both exports may be called concurrently and must not throw across the C ABI.
+     * Fill the zero-initialized output with a callback table, sizeof(*callbacks), and per-instance state.
+     * The host copies the table after this call returns. Use static storage or keep the table in the
+     * instance. The UTF-8 JSON configuration is valid for this call.
+     * Return true to transfer the instance to the host. On failure, clean up any partial state and return false.
      */
-    MAA_PLUGIN_API MaaController* CreateCustomController(const char* config_json);
+    MAA_PLUGIN_API MaaBool CreateCustomController(const char* config_json, MaaCustomControllerPluginInstance* instance);
+
+    /**
+     * Called exactly once for every successful CreateCustomController, including when the host cannot
+     * create a controller from the result. controller_arg may be NULL. Stateless providers implement a no-op.
+     */
+    MAA_PLUGIN_API void ReleaseCustomController(void* controller_arg);
 
 #ifdef __cplusplus
 }

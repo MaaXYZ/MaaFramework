@@ -1,17 +1,35 @@
 #include <MaaFramework/MaaAPI.h>
 #include <MaaPlugin/MaaCustomControllerPlugin.h>
 
+#include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
 
 namespace
 {
+std::atomic<int> release_count = 0;
+
+struct ExtendedCallbacks
+{
+    MaaCustomControllerCallbacks v1 {};
+    void (*future_operation)(void*) = nullptr;
+};
+
 struct Device
 {
     std::string config;
+    ExtendedCallbacks table;
     uint8_t frame[2][2][3] {};
 };
+
+MaaBool connect(void* arg)
+{
+    // A second connection still works only if the host copied the table.
+    static_cast<Device*>(arg)->table.v1.connect = nullptr;
+    return true;
+}
 
 MaaBool request_uuid(void* arg, MaaStringBuffer* buffer)
 {
@@ -32,9 +50,10 @@ MaaBool click(int32_t x, int32_t y, void* arg)
     return true;
 }
 
-void release(void* arg)
+MaaBool get_info(void*, MaaStringBuffer* buffer)
 {
-    delete static_cast<Device*>(arg);
+    auto info = R"({"release_count":)" + std::to_string(release_count.load()) + "}";
+    return MaaStringBufferSet(buffer, info.c_str());
 }
 } // namespace
 
@@ -47,27 +66,55 @@ uint32_t GetApiVersion(void)
 #endif
 }
 
-MaaController* CreateCustomController(const char* config_json)
+MaaBool CreateCustomController(const char* config_json, MaaCustomControllerPluginInstance* instance)
 {
+    if (!config_json || !instance || instance->callbacks || instance->callbacks_size || instance->controller_arg) {
+        return false;
+    }
     auto device = std::make_unique<Device>();
     device->config = config_json;
     if (device->config == R"({"reject":true})") {
-        return nullptr;
+        return false;
+    }
+    if (device->config == R"({"table":"null"})") {
+        return true;
     }
 
-    MaaCustomControllerCallbacks callbacks {};
-    callbacks.connect = [](void*) -> MaaBool {
-        return true;
-    };
+    auto& callbacks = device->table.v1;
+    callbacks.connect = connect;
     callbacks.request_uuid = request_uuid;
     callbacks.get_features = [](void*) -> MaaControllerFeature {
         return MaaControllerFeature_None;
     };
     callbacks.screencap = screencap;
     callbacks.click = click;
-    auto* controller = MaaCustomControllerCreateWithRelease(&callbacks, sizeof(callbacks), device.get(), release);
-    if (controller) {
-        device.release();
+    callbacks.get_info = get_info;
+    instance->callbacks = &callbacks;
+    instance->callbacks_size = sizeof(callbacks);
+    if (device->config == R"({"table":"short"})") {
+        instance->callbacks_size = offsetof(MaaCustomControllerCallbacks, connected);
+        callbacks.connected = [](void*) -> MaaBool {
+            return false;
+        };
     }
-    return controller;
+    else if (device->config == R"({"table":"long"})") {
+        instance->callbacks_size = sizeof(device->table);
+    }
+    else if (device->config == R"({"table":"partial-pointer"})") {
+        instance->callbacks_size = sizeof(callbacks.connect) - 1;
+    }
+    else if (device->config == R"({"table":"empty"})") {
+        instance->callbacks_size = 0;
+    }
+    instance->controller_arg = device.release();
+    return true;
+}
+
+void ReleaseCustomController(void* arg)
+{
+    std::unique_ptr<Device> device(static_cast<Device*>(arg));
+    ++release_count;
+    if (device && device->config == R"({"release":"throw"})") {
+        throw "release failure";
+    }
 }

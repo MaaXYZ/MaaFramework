@@ -169,14 +169,12 @@ export using ::MaaContextWaitFreezes;
 // Instance/MaaController.h
 
 export using ::MaaCustomControllerCallbacks;
-export using ::MaaCustomControllerReleaseCallback;
 export using ::MaaAdbControllerCreate;
 export using ::MaaIOSControllerCreate;
 export using ::MaaWin32ControllerCreate;
 export using ::MaaMacOSControllerCreate;
 export using ::MaaAndroidNativeControllerCreate;
 export using ::MaaCustomControllerCreate;
-export using ::MaaCustomControllerCreateWithRelease;
 export using ::MaaCustomControllerCreateFromLibrary;
 export using ::MaaDbgControllerCreate;
 export using ::MaaReplayControllerCreate;
