@@ -1,5 +1,9 @@
 declare global {
     namespace maa {
+        interface Global {
+            load_plugin(path: string): boolean
+        }
+
         class Client {
             constructor(identifier?: string)
 
@@ -23,7 +27,6 @@ declare global {
 
         class PluginController extends Controller {
             constructor(name: string, config_json?: string)
-            static load(path: string): boolean
             static get names(): string[] | null
         }
     }

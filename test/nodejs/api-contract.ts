@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { spawnSync } from 'node:child_process'
+import { fork, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
 import { setImmediate as nextTurn } from 'node:timers/promises'
 import './maa-client.ts'
 
@@ -318,6 +319,66 @@ export async function runApiContractTests() {
             assert.ok(resource.get_default_recognition_param('DirectHit'))
             assert.ok(resource.get_default_action_param('Click'))
             resource.override_pipeline({ Entry: { post_delay: 0 } })
+        })
+
+        await check('same-Agent synchronous controller getters', async () => {
+            const client = new maa.Client()
+            const peer = fork(new URL('./server.ts', import.meta.url), ['--controller-agent', client.identifier])
+            const remoteTasker = new maa.Tasker()
+            let device: maa.Controller | undefined
+            try {
+                await once(peer, 'message', { signal: AbortSignal.timeout(10000) })
+                client.timeout = '3000'
+                client.bind_resource(resource)
+                assert.ok(await client.connect())
+                device = client.create_custom_controller('Device')
+                assert.ok(await device.post_connection().wait().succeeded)
+                remoteTasker.resource = resource
+                remoteTasker.controller = device
+                const job = remoteTasker.post_action('Custom', { custom_action: 'QueryDevice' }, [0, 0, 1, 1])
+                assert.ok(await job.wait().succeeded)
+            } finally {
+                remoteTasker.destroy()
+                device?.destroy()
+                if (client.connected) {
+                    client.disconnect()
+                }
+                client.destroy()
+                peer.kill()
+            }
+        })
+
+        await check('controller callback shutdown and same-process Agent restart', async () => {
+            const first = new maa.Client()
+            const second = new maa.Client()
+            const peer = fork(new URL('./server.ts', import.meta.url), ['--shutdown-agent', first.identifier, second.identifier], {
+                env: { ...process.env, UV_THREADPOOL_SIZE: '1' }
+            })
+            const signal = AbortSignal.timeout(10000)
+            let device: maa.Controller | undefined
+            try {
+                await once(peer, 'message', { signal })
+                first.timeout = second.timeout = '1500'
+                assert.ok(await first.connect())
+                device = first.create_custom_controller('Device')
+                const restarted = once(peer, 'message', { signal })
+                assert.equal(await device.post_input_text('stop').wait().succeeded, false)
+                await restarted
+                device.destroy()
+                device = undefined
+                assert.ok(await second.connect())
+                assert.deepEqual(second.custom_controller_list, ['Device'])
+                device = second.create_custom_controller('Device')
+                assert.ok(await device.post_input_text('second').wait().succeeded)
+                const exited = once(peer, 'exit', { signal })
+                second.disconnect()
+                assert.deepEqual(await exited, [0, null])
+            } finally {
+                peer.kill()
+                device?.destroy()
+                first.destroy()
+                second.destroy()
+            }
         })
 
         await check('task details, task override, and cache', async () => {

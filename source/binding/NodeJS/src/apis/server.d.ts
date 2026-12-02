@@ -8,7 +8,7 @@ declare global {
             register_custom_recognition(name: string, func: CustomRecognitionCallback): void
             register_custom_action(name: string, func: CustomActionCallback): void
             /**
-             * Register before start_up. Proxies for the same name share this actor.
+             * Register for one server session before start_up. Proxies for the same name share this actor.
              * Keep this JavaScript environment alive until the server stops (normally await Server.join()).
              */
             register_custom_controller(name: string, actor: AgentControllerActor): void
@@ -23,6 +23,7 @@ declare global {
             ): void
 
             start_up(identifier: string): Promise<boolean>
+            /** Stop the server and wait for it to finish. Pending device callbacks fail their RPCs. */
             shut_down(): Promise<void>
             join(): Promise<void>
             detach(): void

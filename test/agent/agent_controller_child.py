@@ -3,6 +3,8 @@
 from pathlib import Path
 import sys
 import time
+import uuid
+import weakref
 
 
 def register_test_controller():
@@ -45,3 +47,14 @@ if __name__ == "__main__":
     signal_server_ready()
     AgentServer.join()
     AgentServer.shut_down()
+
+    # Reusing the same server process must release each session's Python device.
+    from recording_controller import RecordingController
+
+    device = RecordingController(raw_size=False)
+    ref = weakref.ref(device)
+    assert AgentServer.register_custom_controller("RecordingDevice", device)
+    del device
+    assert AgentServer.start_up(uuid.uuid4().hex)
+    AgentServer.shut_down()
+    assert ref() is None

@@ -32,36 +32,6 @@ Transceiver::~Transceiver()
     uninit_socket();
 }
 
-bool Transceiver::handle_image_header(const json::value& j)
-{
-    if (!j.is<ImageHeader>()) {
-        return false;
-    }
-
-    const ImageHeader& header = j.as<ImageHeader>();
-
-    LogTrace << VAR(header) << VAR(ipc_addr_);
-
-    handle_image(header);
-
-    return true;
-}
-
-bool Transceiver::handle_image_encoded_header(const json::value& j)
-{
-    if (!j.is<ImageEncodedHeader>()) {
-        return false;
-    }
-
-    const ImageEncodedHeader& header = j.as<ImageEncodedHeader>();
-
-    LogTrace << VAR(header) << VAR(ipc_addr_);
-
-    handle_image_encoded(header);
-
-    return true;
-}
-
 static std::string temp_directory()
 {
 #ifndef _WIN32
@@ -102,6 +72,7 @@ static std::optional<uint16_t> parse_port_string(std::string_view port_str)
 
 void Transceiver::create_pair_socket()
 {
+    pending_image_header_.reset();
     zmq_sock_ = zmq::socket_t(zmq_ctx_, zmq::socket_type::pair);
     if (is_bound_) {
         // The bound peer owns this endpoint. Set linger before any shutdown can interrupt the context.
@@ -423,12 +394,6 @@ std::optional<json::value> Transceiver::send_and_recv_impl(json::value req, bool
             // LogTrace << "response" << VAR(req_id) << VAR(loop_count);
             return std::move(msg);
         }
-        else if (msg.is<ImageHeader>()) {
-            handle_image(msg.as<ImageHeader>());
-        }
-        else if (msg.is<ImageEncodedHeader>()) {
-            handle_image_encoded(msg.as<ImageEncodedHeader>());
-        }
         else {
             // LogTrace << "inserted request" << VAR(req_id) << VAR(loop_count);
             dispatch_inserted_request(msg);
@@ -495,31 +460,55 @@ bool Transceiver::send_impl(const json::value& j)
 
 std::optional<json::value> Transceiver::recv()
 {
+    while (true) {
+        std::unique_lock lock(socket_mutex_);
+        if (!poll(zmq_pollitem_recv_)) {
+            LogError << "recv canceled";
+            return std::nullopt;
+        }
+
+        zmq::message_t msg;
+        if (!zmq_sock_.recv(msg, zmq::recv_flags::dontwait)) {
+            LogError << "failed to recv msg" << VAR(ipc_addr_);
+            return std::nullopt;
+        }
+        if (pending_image_header_) {
+            if (pending_image_header_->is<ImageHeader>()) {
+                handle_image(pending_image_header_->as<ImageHeader>(), msg);
+            }
+            else {
+                handle_image_encoded(pending_image_header_->as<ImageEncodedHeader>(), msg);
+            }
+            pending_image_header_.reset();
+            continue;
+        }
+
+        auto parsed = json::parse(msg.to_string_view());
+        if (!parsed) {
+            LogError << "failed to parse msg" << VAR(ipc_addr_);
+            return std::nullopt;
+        }
+        if (parsed->is<ImageHeader>() || parsed->is<ImageEncodedHeader>()) {
+            // Older peers send the payload separately. It may arrive during the next RPC.
+            pending_image_header_ = std::move(*parsed);
+            continue;
+        }
+        return parsed;
+    }
+}
+
+bool Transceiver::send_image_payload(const json::value& header, const void* data, size_t size)
+{
+    const auto serialized = header.dumps();
+    zmq::message_t payload(data, size);
     std::unique_lock lock(socket_mutex_);
-
-    if (!poll(zmq_pollitem_recv_)) {
-        LogError << "recv canceled";
-        return std::nullopt;
+    // The receiver still reads two frames. Multipart delivery keeps a header and its pixels together.
+    if (!poll(zmq_pollitem_send_) || !zmq_sock_.send(zmq::buffer(serialized), zmq::send_flags::sndmore | zmq::send_flags::dontwait)
+        || !zmq_sock_.send(payload, zmq::send_flags::dontwait)) {
+        LogError << "failed to send image" << VAR(ipc_addr_);
+        return false;
     }
-
-    zmq::message_t msg;
-
-    auto size_opt = zmq_sock_.recv(msg, zmq::recv_flags::dontwait);
-    if (!size_opt || *size_opt == 0) {
-        LogError << "failed to recv msg" << VAR(ipc_addr_);
-        return std::nullopt;
-    }
-
-    std::string_view init_str = msg.to_string_view();
-    auto jopt = json::parse(init_str);
-    if (!jopt) {
-        LogError << "failed to parse msg" << VAR(ipc_addr_);
-        return std::nullopt;
-    }
-    auto j = *std::move(jopt);
-    // LogTrace << VAR(j.to_string()) << VAR(ipc_addr_);
-
-    return j;
+    return true;
 }
 
 std::string Transceiver::send_image(const cv::Mat& mat)
@@ -531,8 +520,6 @@ std::string Transceiver::send_image(const cv::Mat& mat)
 
     // A cropped Mat can have padding between rows. The wire format stores packed pixels.
     const cv::Mat packed = mat.isContinuous() ? mat : mat.clone();
-    std::unique_lock lock(socket_mutex_);
-
     ImageHeader header {
         .uuid = make_uuid(),
         .rows = mat.rows,
@@ -541,27 +528,7 @@ std::string Transceiver::send_image(const cv::Mat& mat)
         .size = mat.total() * mat.elemSize(),
     };
 
-    // send header
-    if (!poll(zmq_pollitem_send_)) {
-        LogError << "send header canceled";
-        return { };
-    }
-    std::string jstr = json::value(header).dumps();
-    zmq::message_t header_msg(jstr.data(), jstr.size());
-    bool sent = zmq_sock_.send(std::move(header_msg), zmq::send_flags::dontwait).has_value();
-    if (!sent) {
-        LogError << "failed to send header" << VAR(header) << VAR(ipc_addr_);
-        return { };
-    }
-
-    // send image data
-    zmq::message_t img_msg(packed.data, header.size);
-    sent = poll(zmq_pollitem_send_) && zmq_sock_.send(img_msg, zmq::send_flags::dontwait).has_value();
-    if (!sent) {
-        LogError << "failed to send msg" << VAR(ipc_addr_);
-        return { };
-    }
-    return header.uuid;
+    return send_image_payload(header, packed.data, header.size) ? header.uuid : std::string {};
 }
 
 std::string Transceiver::send_image_encoded(const ImageEncodedBuffer& encoded_data)
@@ -571,34 +538,12 @@ std::string Transceiver::send_image_encoded(const ImageEncodedBuffer& encoded_da
         return { };
     }
 
-    std::unique_lock lock(socket_mutex_);
-
     ImageEncodedHeader header {
         .uuid = make_uuid(),
         .size = encoded_data.size(),
     };
 
-    // send header
-    if (!poll(zmq_pollitem_send_)) {
-        LogError << "send encoded header canceled";
-        return { };
-    }
-    std::string jstr = json::value(header).dumps();
-    zmq::message_t header_msg(jstr.data(), jstr.size());
-    bool sent = zmq_sock_.send(std::move(header_msg), zmq::send_flags::dontwait).has_value();
-    if (!sent) {
-        LogError << "failed to send encoded header" << VAR(header) << VAR(ipc_addr_);
-        return { };
-    }
-
-    // send encoded image data
-    zmq::message_t img_msg(encoded_data.data(), encoded_data.size());
-    sent = zmq_sock_.send(img_msg, zmq::send_flags::none).has_value();
-    if (!sent) {
-        LogError << "failed to send encoded image data" << VAR(ipc_addr_);
-        return { };
-    }
-    return header.uuid;
+    return send_image_payload(header, encoded_data.data(), header.size) ? header.uuid : std::string {};
 }
 
 cv::Mat Transceiver::get_image_cache(const std::string& uuid)
@@ -639,21 +584,9 @@ Transceiver::ImageEncodedBuffer Transceiver::get_image_encoded_cache(const std::
     return encoded_data;
 }
 
-void Transceiver::handle_image(const ImageHeader& header)
+void Transceiver::handle_image(const ImageHeader& header, zmq::message_t& msg)
 {
     LogFunc << VAR(header);
-
-    std::unique_lock lock(socket_mutex_);
-    if (!poll(zmq_pollitem_recv_)) {
-        LogError << "image payload timed out or peer disconnected" << VAR(ipc_addr_);
-        return;
-    }
-    zmq::message_t msg;
-    auto size_opt = zmq_sock_.recv(msg, zmq::recv_flags::dontwait);
-    if (!size_opt || *size_opt == 0) {
-        LogError << "failed to recv msg" << VAR(ipc_addr_);
-        return;
-    }
 
     if (header.size != msg.size() || header.rows <= 0 || header.cols <= 0 || header.type != CV_MAT_TYPE(header.type)) {
         LogError << "invalid image header" << VAR(header) << VAR(msg.size());
@@ -672,20 +605,11 @@ void Transceiver::handle_image(const ImageHeader& header)
     recved_images_.insert_or_assign(header.uuid, std::move(image));
 }
 
-void Transceiver::handle_image_encoded(const ImageEncodedHeader& header)
+void Transceiver::handle_image_encoded(const ImageEncodedHeader& header, zmq::message_t& msg)
 {
     LogFunc << VAR(header);
 
-    std::unique_lock lock(socket_mutex_);
-
-    zmq::message_t msg;
-    auto size_opt = zmq_sock_.recv(msg);
-    if (!size_opt || *size_opt == 0) {
-        LogError << "failed to recv encoded image data" << VAR(ipc_addr_);
-        return;
-    }
-
-    if (header.size != msg.size()) {
+    if (header.size == 0 || header.size != msg.size()) {
         LogError << "encoded size mismatch" << VAR(header.size) << VAR(msg.size());
         return;
     }

@@ -34,9 +34,7 @@ bool AgentServer::start_up(const std::string& identifier)
     if (msg_thread_.joinable()) {
         return false;
     }
-    if (!custom_controllers_.empty()) {
-        watch_peer_disconnect();
-    }
+    watch_peer_events(custom_controllers_.empty() ? 0 : ZMQ_EVENT_DISCONNECTED);
     try {
         // A previous joined session may already have closed its ZeroMQ context.
         if (zmq_sock_.handle() || !zmq_ctx_.handle()) {
@@ -177,13 +175,11 @@ bool AgentServer::handle_inserted_request(const json::value& j)
 {
     // LogInfo << VAR(j) << VAR(ipc_addr_);
 
-    if (handle_image_header(j)) {
-        return true;
+    if (j.is<CustomControllerRequest>()) {
+        const auto req = j.as<CustomControllerRequest>();
+        return send(controller_service_ ? controller_service_->invoke_nested_getter(req) : CustomControllerResponse {});
     }
-    else if (handle_image_encoded_header(j)) {
-        return true;
-    }
-    else if (handle_recognition_request(j)) {
+    if (handle_recognition_request(j)) {
         return true;
     }
     else if (handle_action_request(j)) {
@@ -333,7 +329,7 @@ bool AgentServer::handle_start_up_request(const json::value& j)
         .recognitions = { reco_names.begin(), reco_names.end() },
     };
 
-    if (req.protocol == kProtocolVersion && req.supports_controllers && !custom_controllers_.empty()) {
+    if (req.protocol == kProtocolVersion && req.supports_typed_controllers && !custom_controllers_.empty()) {
         controller_service_ = std::make_unique<ControllerService>(custom_controllers_);
         try {
             msg.controller_endpoint = controller_service_->start(is_tcp_);
@@ -454,6 +450,8 @@ void AgentServer::request_msg_loop()
         }
     }
     controller_service_.reset();
+    std::scoped_lock lock(state_mutex_);
+    custom_controllers_.clear();
     msg_loop_running_ = false;
     msg_loop_finished_ = true;
     msg_loop_finished_.notify_all();

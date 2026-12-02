@@ -1,5 +1,6 @@
 import ctypes
-from typing import TYPE_CHECKING, Callable
+import threading
+from typing import TYPE_CHECKING, Callable, Optional
 
 from ..define import *
 from ..event_sink import EventSink
@@ -151,19 +152,24 @@ class AgentServer:
 
         return success
 
+    _controller_lock = threading.Lock()
     _custom_controller_holder: dict[str, "CustomController"] = {}
+    _running_controllers: Optional[tuple[threading.Thread, dict[str, "CustomController"]]] = None
 
     @staticmethod
     def register_custom_controller(name: str, controller: "CustomController") -> bool:
         """注册一个具名控制器实例 / Register a named controller instance before starting the Agent."""
         AgentServer._set_api_properties()
-        success = bool(
-            Library.agent_server().MaaAgentServerRegisterCustomController(
-                name.encode(), controller.c_handle, controller.c_arg
+        with AgentServer._controller_lock:
+            success = bool(
+                Library.agent_server().MaaAgentServerRegisterCustomController(
+                    name.encode(), controller.c_handle, controller.c_arg
+                )
             )
-        )
-        if success:
-            AgentServer._custom_controller_holder[name] = controller
+            if success:
+                # Registration is possible only after the previous session drained.
+                AgentServer._running_controllers = None
+                AgentServer._custom_controller_holder[name] = controller
         return success
 
     @staticmethod
@@ -193,7 +199,23 @@ class AgentServer:
 
         AgentServer._set_api_properties()
 
-        return bool(Library.agent_server().MaaAgentServerStartUp(identifier.encode()))
+        with AgentServer._controller_lock:
+            if not Library.agent_server().MaaAgentServerStartUp(identifier.encode()):
+                return False
+            AgentServer._running_controllers = (threading.current_thread(), AgentServer._custom_controller_holder)
+            AgentServer._custom_controller_holder = {}
+            return True
+
+    @staticmethod
+    def _wait_for_server(wait: Callable[[], None]) -> None:
+        session = AgentServer._running_controllers
+        wait()
+        # A native callback can call join/shut_down without waiting for itself. The thread
+        # that started this session always waits for all callbacks before releasing their owners.
+        if session and session[0] is threading.current_thread():
+            with AgentServer._controller_lock:
+                if AgentServer._running_controllers is session:
+                    AgentServer._running_controllers = None
 
     @staticmethod
     def shut_down() -> None:
@@ -201,7 +223,7 @@ class AgentServer:
 
         AgentServer._set_api_properties()
 
-        Library.agent_server().MaaAgentServerShutDown()
+        AgentServer._wait_for_server(Library.agent_server().MaaAgentServerShutDown)
 
     @staticmethod
     def join() -> None:
@@ -213,7 +235,7 @@ class AgentServer:
 
         AgentServer._set_api_properties()
 
-        Library.agent_server().MaaAgentServerJoin()
+        AgentServer._wait_for_server(Library.agent_server().MaaAgentServerJoin)
 
     @staticmethod
     def detach() -> None:

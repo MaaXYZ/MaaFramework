@@ -275,7 +275,6 @@ struct PluginControllerImpl : public ControllerImpl
     constexpr static char name[] = "PluginController";
 
     static PluginControllerImpl* ctor(const maajs::CallbackInfo& info);
-    static bool load(std::string path);
     static std::optional<std::vector<std::string>> names();
     static void init_proto(maajs::ObjectType proto, maajs::FunctionType ctor);
 };

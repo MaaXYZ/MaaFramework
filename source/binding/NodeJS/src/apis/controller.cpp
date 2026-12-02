@@ -954,11 +954,6 @@ PluginControllerImpl* PluginControllerImpl::ctor(const maajs::CallbackInfo& info
     return new PluginControllerImpl(ctrl, true);
 }
 
-bool PluginControllerImpl::load(std::string path)
-{
-    return MaaGlobalLoadPlugin(path.c_str());
-}
-
 std::optional<std::vector<std::string>> PluginControllerImpl::names()
 {
     StringListBuffer buffer;
@@ -970,7 +965,6 @@ std::optional<std::vector<std::string>> PluginControllerImpl::names()
 
 void PluginControllerImpl::init_proto(maajs::ObjectType, maajs::FunctionType ctor)
 {
-    MAA_BIND_FUNC(ctor, "load", PluginControllerImpl::load);
     MAA_BIND_GETTER(ctor, "names", PluginControllerImpl::names);
 }
 

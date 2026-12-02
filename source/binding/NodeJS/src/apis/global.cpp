@@ -137,6 +137,13 @@ void set_capture_config(bool value)
     }
 }
 
+#ifdef MAA_JS_BUILD_CLIENT
+static bool load_native_plugin(std::string path)
+{
+    return MaaGlobalLoadPlugin(path.c_str());
+}
+#endif
+
 std::optional<std::vector<std::string>> get_plugin_list()
 {
     StringListBuffer buffer;
@@ -251,6 +258,9 @@ maajs::ObjectType load_global(maajs::EnvType env)
     MAA_BIND_SETTER(globalObject, "reco_image_draws", set_reco_image_draws);
     MAA_BIND_SETTER(globalObject, "reco_image_cache_bytes", set_reco_image_cache_bytes);
     MAA_BIND_SETTER(globalObject, "capture_config", set_capture_config);
+#ifdef MAA_JS_BUILD_CLIENT
+    MAA_BIND_FUNC(globalObject, "load_plugin", load_native_plugin);
+#endif
     MAA_BIND_FUNC(globalObject, "get_plugin_list", get_plugin_list);
     MAA_BIND_FUNC(globalObject, "flush_plugins", flush_plugins);
     MAA_BIND_FUNC(globalObject, "shutdown_plugins", shutdown_plugins);

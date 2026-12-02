@@ -3,7 +3,9 @@ declare global {
         type StdoutLevel = 'Off' | 'Fatal' | 'Error' | 'Warn' | 'Info' | 'Debug' | 'Trace' | 'All'
         type MacOSPermission = 'ScreenCapture' | 'Accessibility'
 
-        const Global: {
+        const Global: Global
+
+        interface Global {
             get version_from_macro(): string
             get version(): string
             set log_dir(value: string)

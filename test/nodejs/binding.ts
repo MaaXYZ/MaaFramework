@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { join } from 'path'
+import { join, resolve } from 'path'
 import { tmpdir } from 'node:os'
 import './maa-client.ts'
 import { expectRegistrationError } from './custom-registration.ts'
@@ -455,6 +455,13 @@ async function main() {
 
     maa.Global.config_init_option(binaryDir)
     maa.Global.log_dir = logDir
+
+    assert.ok(maa.Global.load_plugin(resolve(binaryDir, '..', 'test', 'plugins')))
+    assert.ok(maa.PluginController.names?.includes('PixelDevice'))
+    const pluginController = new maa.PluginController('PixelDevice', '{"device":"node"}')
+    assert.ok((await pluginController.post_connection().wait()).succeeded)
+    assert.equal(pluginController.uuid, '{"device":"node"}')
+    pluginController.destroy()
 
     await runApiContractTests()
     await api_test()

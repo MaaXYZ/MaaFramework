@@ -1,5 +1,6 @@
 #include "MaaAgentClient/MaaAgentClientAPI.h"
 #include "MaaFramework/MaaAPI.h"
+#include "MaaPlugin/MaaPluginAPI.h"
 #include "MaaToolkit/MaaToolkitAPI.h"
 #include "MaaUtils/Encoding.h"
 #include "MaaUtils/IOStream/BoostIO.hpp"

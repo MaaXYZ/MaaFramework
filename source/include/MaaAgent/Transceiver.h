@@ -45,10 +45,10 @@ public:
     ImageEncodedBuffer get_image_encoded_cache(const std::string& uuid);
 
 protected:
+    static Transceiver* current_request_peer() { return s_handling_requests_.empty() ? nullptr : s_handling_requests_.back().owner; }
+
     virtual bool handle_inserted_request(const json::value& j) = 0;
     bool dispatch_inserted_request(const json::value& j);
-    bool handle_image_header(const json::value& j);
-    bool handle_image_encoded_header(const json::value& j);
 
     void init_socket(const std::string& identifier, bool bind);
     void uninit_socket();
@@ -64,8 +64,9 @@ protected:
 private:
     void create_pair_socket();
     bool send_impl(const json::value& j);
-    void handle_image(const ImageHeader& header);
-    void handle_image_encoded(const ImageEncodedHeader& header);
+    bool send_image_payload(const json::value& header, const void* data, size_t size);
+    void handle_image(const ImageHeader& header, zmq::message_t& msg);
+    void handle_image_encoded(const ImageEncodedHeader& header, zmq::message_t& msg);
     bool poll(zmq::pollitem_t& pollitem);
 
     // is_untagged_response 只用于认领不带 _resp_id 的回包（老版本对端）
@@ -75,13 +76,7 @@ private:
     void stash_response(int64_t resp_id, json::value msg);
 
 protected:
-    void watch_peer_disconnect(bool peer_already_listening = false)
-    {
-        monitor_events_ = ZMQ_EVENT_DISCONNECTED;
-        if (peer_already_listening) {
-            monitor_events_ |= ZMQ_EVENT_CONNECT_RETRIED;
-        }
-    }
+    void watch_peer_events(int events) { monitor_events_ = events; }
 
     // 返回实际绑定的端口号，如果传入 0 则自动选择可用端口
     uint16_t init_tcp_socket(uint16_t port, bool bind);
@@ -113,7 +108,7 @@ private:
     // 本线程正在处理的对端请求（嵌套时压栈），栈顶所属实例发出的回包带上其编号
     struct HandlingRequest
     {
-        const Transceiver* owner = nullptr;
+        Transceiver* owner = nullptr;
         std::optional<int64_t> req_id;
     };
 
@@ -129,6 +124,7 @@ private:
     std::optional<zmq::socket_t> peer_monitor_;
 
     std::mutex socket_mutex_;
+    std::optional<json::value> pending_image_header_;
     zmq::pollitem_t zmq_pollitem_send_ { };
     zmq::pollitem_t zmq_pollitem_recv_ { };
     std::atomic<std::chrono::milliseconds> timeout_ { std::chrono::milliseconds::max() };

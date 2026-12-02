@@ -17,6 +17,7 @@ struct CallbackContext
     const char* name;
     Napi::FunctionReference owner_fn;
     const std::thread::id owner_thread;
+    std::function<PromiseType(PromiseType)> wrap_promise;
 
     CallbackContext(Napi::Function cb, const char* name)
         : fn(cb)
@@ -34,13 +35,25 @@ struct CallbackContext
     {
         if (std::this_thread::get_id() == owner_thread) {
             // A synchronous getter cannot queue a callback to the JavaScript thread it is blocking.
-            auto result = caller(owner_fn.Value());
-            if (result.IsPromise()) {
+            // Leave JS exceptions pending until the outer getter returns. Unwinding through
+            // the Agent transport would abandon its request before a response can be sent.
+            try {
+                auto result = caller(owner_fn.Value());
+                if (!result.IsPromise()) {
+                    return parser(result);
+                }
                 result.As<PromiseType>().Catch(
                     Napi::Function::New(result.Env(), [](const Napi::CallbackInfo& info) { return info.Env().Undefined(); }));
-                throw MaaError { "A synchronous API cannot wait for an asynchronous custom callback" };
+                auto error = Napi::TypeError::New(result.Env(), "A synchronous API cannot wait for an asynchronous custom callback");
+                error.ThrowAsJavaScriptException();
             }
-            return parser(result);
+            catch (const Napi::Error& error) {
+                error.ThrowAsJavaScriptException();
+            }
+            catch (const MaaError& error) {
+                Napi::TypeError::New(owner_fn.Env(), error.what()).ThrowAsJavaScriptException();
+            }
+            return Result();
         }
 
         std::promise<Result> promise;
@@ -68,14 +81,18 @@ struct CallbackContext
                 fail();
             }
         };
-        auto status = tsfn.BlockingCall([&caller, resolve, fail](Napi::Env env, Napi::Function fn) {
+        auto status = tsfn.BlockingCall([this, &caller, resolve, fail](Napi::Env env, Napi::Function fn) {
             try {
                 auto result = caller(fn);
                 if (!result.IsPromise()) {
                     resolve(result);
                     return;
                 }
-                result.As<PromiseType>().Then(
+                auto pending = result.As<PromiseType>();
+                if (wrap_promise) {
+                    pending = wrap_promise(pending);
+                }
+                pending.Then(
                     Napi::Function::New(env, [resolve](const Napi::CallbackInfo& info) { resolve(info[0]); }),
                     Napi::Function::New(env, [fail](const Napi::CallbackInfo&) { fail(); }));
             }

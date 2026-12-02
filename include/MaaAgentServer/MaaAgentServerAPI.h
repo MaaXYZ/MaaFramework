@@ -13,7 +13,10 @@ extern "C"
 
     MAA_AGENT_SERVER_API MaaBool MaaAgentServerRegisterCustomAction(const char* name, MaaCustomActionCallback action, void* trans_arg);
 
-    /// Publish a named device before startup. The table is copied. Keep trans_arg valid until the server exits.
+    /// Publish a named device for the next server session. The table is copied. Keep trans_arg valid until
+    /// the session ends. Register the device again before restarting the server.
+    /// When the registering thread queries its own device through an Agent context, connected, request_uuid and
+    /// get_info can run on that thread while another device callback is in progress.
     MAA_AGENT_SERVER_API MaaBool
         MaaAgentServerRegisterCustomController(const char* name, const struct MaaCustomControllerCallbacks* callbacks, void* trans_arg);
 

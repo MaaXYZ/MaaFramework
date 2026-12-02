@@ -2,6 +2,7 @@
 
 #include <array>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include <meojson/json.hpp>
@@ -21,10 +22,10 @@ struct StartUpRequest
     std::string version = MAA_VERSION;
     int protocol = kProtocolVersion;
 
-    bool supports_controllers = false;
+    bool supports_typed_controllers = false;
 
     MessageTypePlaceholder _StartUpRequest = 1;
-    MEO_JSONIZATION(version, protocol, MEO_OPT supports_controllers, _StartUpRequest);
+    MEO_JSONIZATION(version, protocol, MEO_OPT supports_typed_controllers, _StartUpRequest);
 };
 
 struct StartUpResponse
@@ -111,14 +112,171 @@ struct CustomActionResponse
 // synchronously wait for the controller worker to call back into the same Agent.
 struct CustomControllerRequest
 {
+    enum class Command
+    {
+        Connect,
+        Connected,
+        RequestUuid,
+        GetFeatures,
+        Screencap,
+        Inactive,
+        GetInfo,
+    };
+
+    struct StartApp
+    {
+        std::string intent;
+
+        MessageTypePlaceholder _StartApp = 1;
+        MEO_JSONIZATION(intent, _StartApp);
+    };
+
+    struct StopApp
+    {
+        std::string intent;
+
+        MessageTypePlaceholder _StopApp = 1;
+        MEO_JSONIZATION(intent, _StopApp);
+    };
+
+    struct Click
+    {
+        int32_t x = 0;
+        int32_t y = 0;
+
+        MessageTypePlaceholder _Click = 1;
+        MEO_JSONIZATION(x, y, _Click);
+    };
+
+    struct Swipe
+    {
+        int32_t x1 = 0;
+        int32_t y1 = 0;
+        int32_t x2 = 0;
+        int32_t y2 = 0;
+        int32_t duration = 0;
+
+        MessageTypePlaceholder _Swipe = 1;
+        MEO_JSONIZATION(x1, y1, x2, y2, duration, _Swipe);
+    };
+
+    struct TouchDown
+    {
+        int32_t contact = 0;
+        int32_t x = 0;
+        int32_t y = 0;
+        int32_t pressure = 0;
+
+        MessageTypePlaceholder _TouchDown = 1;
+        MEO_JSONIZATION(contact, x, y, pressure, _TouchDown);
+    };
+
+    struct TouchMove
+    {
+        int32_t contact = 0;
+        int32_t x = 0;
+        int32_t y = 0;
+        int32_t pressure = 0;
+
+        MessageTypePlaceholder _TouchMove = 1;
+        MEO_JSONIZATION(contact, x, y, pressure, _TouchMove);
+    };
+
+    struct TouchUp
+    {
+        int32_t contact = 0;
+
+        MessageTypePlaceholder _TouchUp = 1;
+        MEO_JSONIZATION(contact, _TouchUp);
+    };
+
+    struct ClickKey
+    {
+        int32_t keycode = 0;
+
+        MessageTypePlaceholder _ClickKey = 1;
+        MEO_JSONIZATION(keycode, _ClickKey);
+    };
+
+    struct InputText
+    {
+        std::string text;
+
+        MessageTypePlaceholder _InputText = 1;
+        MEO_JSONIZATION(text, _InputText);
+    };
+
+    struct KeyDown
+    {
+        int32_t keycode = 0;
+
+        MessageTypePlaceholder _KeyDown = 1;
+        MEO_JSONIZATION(keycode, _KeyDown);
+    };
+
+    struct KeyUp
+    {
+        int32_t keycode = 0;
+
+        MessageTypePlaceholder _KeyUp = 1;
+        MEO_JSONIZATION(keycode, _KeyUp);
+    };
+
+    struct Scroll
+    {
+        int32_t dx = 0;
+        int32_t dy = 0;
+
+        MessageTypePlaceholder _Scroll = 1;
+        MEO_JSONIZATION(dx, dy, _Scroll);
+    };
+
+    struct RelativeMove
+    {
+        int32_t dx = 0;
+        int32_t dy = 0;
+
+        MessageTypePlaceholder _RelativeMove = 1;
+        MEO_JSONIZATION(dx, dy, _RelativeMove);
+    };
+
+    struct Shell
+    {
+        std::string cmd;
+        int64_t timeout = 0;
+
+        MessageTypePlaceholder _Shell = 1;
+        MEO_JSONIZATION(cmd, timeout, _Shell);
+    };
+
+    using Operation = std::variant<
+        Command,
+        StartApp,
+        StopApp,
+        Click,
+        Swipe,
+        TouchDown,
+        TouchMove,
+        TouchUp,
+        ClickKey,
+        InputText,
+        KeyDown,
+        KeyUp,
+        Scroll,
+        RelativeMove,
+        Shell>;
+
     std::string name;
-    std::string method;
-    std::vector<int32_t> args;
-    std::string text;
-    int64_t timeout = 0;
+    Operation operation;
+
+    bool is_getter() const
+    {
+        const auto* command = std::get_if<Command>(&operation);
+        return command && (*command == Command::Connected || *command == Command::RequestUuid || *command == Command::GetInfo);
+    }
 
     MessageTypePlaceholder _CustomControllerRequest = 1;
-    MEO_JSONIZATION(name, method, args, text, timeout, _CustomControllerRequest);
+    MEO_JSONIZATION(name, operation, _CustomControllerRequest);
 };
 
 struct CustomControllerResponse
@@ -128,8 +286,9 @@ struct CustomControllerResponse
     std::string text;
     std::string image;
 
+    bool use_device_channel = false;
     MessageTypePlaceholder _CustomControllerResponse = 1;
-    MEO_JSONIZATION(success, features, text, image, _CustomControllerResponse);
+    MEO_JSONIZATION(success, features, text, image, use_device_channel, _CustomControllerResponse);
 };
 
 struct ResourceEventRequest

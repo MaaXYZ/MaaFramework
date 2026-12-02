@@ -7,7 +7,7 @@
 
 #include "../foundation/spec.h"
 #ifdef MAA_JS_BUILD_SERVER
-#include "controller.h"
+struct ServerControllerSession;
 #endif
 
 template <typename Handle>
@@ -114,7 +114,8 @@ struct ExtContext : public maajs::NativeClassBase
 
     std::vector<std::unique_ptr<maajs::CallbackContext>> globalCallbacks;
 #ifdef MAA_JS_BUILD_SERVER
-    std::vector<std::unique_ptr<CustomControllerContext>> controllerCallbacks;
+    std::shared_ptr<ServerControllerSession> controllerSession;
+    bool serverStarting = false;
 #endif
 
     void gc_mark(maajs::NativeMarkerFunc marker) override
@@ -150,11 +151,6 @@ struct ExtContext : public maajs::NativeClassBase
         controllers.gc_mark(marker);
         taskers.gc_mark(marker);
 
-#ifdef MAA_JS_BUILD_SERVER
-        for (const auto& ctx : controllerCallbacks) {
-            ctx->gc_mark(marker);
-        }
-#endif
         for (const auto& ptr : globalCallbacks) {
             marker(ptr->fn);
         }

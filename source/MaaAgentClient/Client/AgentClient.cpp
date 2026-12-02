@@ -172,7 +172,7 @@ bool AgentClient::connect()
     connected_ = false;
     remote_session_may_have_started_ = true;
 
-    auto resp_opt = send_and_recv<StartUpResponse>(StartUpRequest { .supports_controllers = true });
+    auto resp_opt = send_and_recv<StartUpResponse>(StartUpRequest { .supports_typed_controllers = true });
 
     if (!resp_opt) {
         LogError << "failed to send_and_recv";
@@ -210,7 +210,7 @@ bool AgentClient::connect()
     }
 
     if (!resp.controllers.empty()) {
-        auto channel = ControllerChannel::open(resp.controller_endpoint, is_tcp_, resp.controllers);
+        auto channel = ControllerChannel::open(*this, resp.controller_endpoint, is_tcp_, resp.controllers);
         if (!channel) {
             return abort_connect();
         }
@@ -318,8 +318,13 @@ std::vector<std::string> AgentClient::get_custom_controller_list() const
 
 MaaController* AgentClient::create_custom_controller(const std::string& name)
 {
-    std::scoped_lock lock(controller_channel_mutex_);
-    return controller_channel_ ? controller_channel_->create(name) : nullptr;
+    std::shared_ptr<ControllerChannel> channel;
+    {
+        std::scoped_lock lock(controller_channel_mutex_);
+        channel = controller_channel_;
+    }
+    // Creating a controller synchronously notifies plugins, which can reenter the client.
+    return channel ? channel->create(name) : nullptr;
 }
 
 std::vector<std::string> AgentClient::get_custom_recognition_list() const
@@ -336,14 +341,7 @@ bool AgentClient::handle_inserted_request(const json::value& j)
 {
     // LogFunc << VAR(j) << VAR(ipc_addr_);
 
-    if (handle_image_header(j)) {
-        return true;
-    }
-    else if (handle_image_encoded_header(j)) {
-        return true;
-    }
-
-    else if (handle_context_run_task(j)) {
+    if (handle_context_run_task(j)) {
         return true;
     }
     else if (handle_context_run_recognition(j)) {

@@ -13,6 +13,7 @@ struct ControllerRegistration
 {
     MaaCustomControllerCallbacks callbacks;
     void* arg = nullptr;
+    std::thread::id registering_thread = std::this_thread::get_id();
 };
 
 class ControllerService : public Transceiver
@@ -22,6 +23,7 @@ public:
     ~ControllerService() override;
 
     std::string start(bool tcp);
+    CustomControllerResponse invoke_nested_getter(const CustomControllerRequest& req);
 
 private:
     void run();
