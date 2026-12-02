@@ -10,6 +10,7 @@
 
 #include <opencv2/core/mat.hpp>
 
+#include "MaaControlUnit/BindTargetParam.h"
 #include "MaaControlUnit/MaaControlUnitDef.h"
 #include "MaaFramework/MaaDef.h"
 
@@ -60,7 +61,7 @@ public:
 
     virtual bool set_deferred_binding() = 0;
     virtual bool
-        bind_target(const json::object& target, const std::function<bool()>& cancelled, const std::function<void()>& before_switch) = 0;
+        bind_target(const BindTargetParam& target, const std::function<bool()>& cancelled, const std::function<void()>& before_switch) = 0;
     virtual bool target_available() const = 0;
 };
 

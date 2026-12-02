@@ -563,14 +563,12 @@ LRESULT CALLBACK MessageInput::MouseHookProc(int nCode, WPARAM wParam, LPARAM lP
     return 1;
 }
 
-void MessageInput::open_target_process()
+void MessageInput::open_target_process(DWORD pid)
 {
     if (target_process_handle_ || !hwnd_) {
         return;
     }
 
-    DWORD pid = 0;
-    GetWindowThreadProcessId(hwnd_, &pid);
     if (!pid) {
         LogWarn << "GetWindowThreadProcessId returned 0" << VAR(hwnd_) << VAR(GetLastError());
         return;
@@ -714,7 +712,9 @@ void MessageInput::tracking_thread_func()
     OnScopeLeave(cleanup_tracking_thread);
 
     // 预先打开目标进程句柄（用于挂起/恢复）
-    open_target_process();
+    DWORD target_pid = 0;
+    const DWORD target_tid = GetWindowThreadProcessId(hwnd_, &target_pid);
+    open_target_process(target_pid);
 
     HHOOK hHook = SetWindowsHookExW(WH_MOUSE_LL, MouseHookProc, GetModuleHandleW(NULL), 0);
     if (!hHook) {
@@ -771,6 +771,12 @@ void MessageInput::tracking_thread_func()
         }
 
         if (tracking_active_.load() && frame_ready) {
+            DWORD pid = 0;
+            if (!target_tid || GetWindowThreadProcessId(hwnd_, &pid) != target_tid || pid != target_pid) {
+                // A closed window must stop intercepting desktop mouse movement even before the next controller action.
+                stop_window_tracking();
+                continue;
+            }
             if (mouse_lock_follow_active_) {
                 // MouseLockFollow 模式：始终处理帧（即使没有新输入也要覆盖游戏的 SetCursorPos）
                 process_mouse_lock_follow_frame();

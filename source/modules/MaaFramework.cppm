@@ -196,7 +196,6 @@ export using ::MaaControllerPostClickKey;
 export using ::MaaControllerPostKeyDown;
 export using ::MaaControllerPostKeyUp;
 export using ::MaaControllerPostInputText;
-export using ::MaaControllerPostBindTarget;
 export using ::MaaControllerPostStartApp;
 export using ::MaaControllerPostStopApp;
 export using ::MaaControllerPostTouchDown;

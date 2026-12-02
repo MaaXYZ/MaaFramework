@@ -134,7 +134,7 @@ private:
     std::atomic_int last_mouse_y_ = 0;
 
     // 目标进程挂起/恢复
-    void open_target_process();
+    void open_target_process(DWORD pid);
     void close_target_process();
     void suspend_target_process();
     void resume_target_process();

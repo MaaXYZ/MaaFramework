@@ -71,11 +71,6 @@ MaaCtrlId ControllerAgent::post_connection()
     return post_notified({ .type = Action::Type::connect });
 }
 
-MaaCtrlId ControllerAgent::post_bind_target(const json::object& target)
-{
-    return post_notified({ .type = Action::Type::bind_target, .param = target });
-}
-
 MaaCtrlId ControllerAgent::post_click(int x, int y, int contact, int pressure)
 {
     ClickParam p { .point = { x, y }, .contact = contact, .pressure = pressure };
@@ -211,7 +206,7 @@ cv::Mat ControllerAgent::cached_image() const
         return { };
     }
     std::unique_lock lock(image_mutex_);
-    return image_.clone();
+    return switching_target_ ? cv::Mat { } : image_.clone();
 }
 
 std::string ControllerAgent::cached_shell_output() const
@@ -231,7 +226,7 @@ bool ControllerAgent::get_resolution(int32_t& width, int32_t& height) const
         return false;
     }
     std::scoped_lock lock(image_mutex_);
-    if (image_raw_width_ == 0 || image_raw_height_ == 0) {
+    if (switching_target_ || image_raw_width_ == 0 || image_raw_height_ == 0) {
         return false;
     }
 
@@ -365,7 +360,7 @@ cv::Mat ControllerAgent::screencap()
     return cached_image();
 }
 
-bool ControllerAgent::bind_target(const json::object& target)
+bool ControllerAgent::bind_target(const MAA_CTRL_UNIT_NS::BindTargetParam& target)
 {
     auto id = post({ .type = Action::Type::bind_target, .param = target });
     return wait(id) == MaaStatus_Succeeded;
@@ -446,26 +441,28 @@ bool ControllerAgent::handle_connect()
     return ret;
 }
 
-bool ControllerAgent::handle_bind_target(const json::object& target)
+bool ControllerAgent::handle_bind_target(const MAA_CTRL_UNIT_NS::BindTargetParam& target)
 {
     if (!bindable_unit_) {
         LogError << "Controller does not support BindTarget";
         return false;
     }
 
-    std::unique_lock image_lock(image_mutex_, std::defer_lock);
-    const auto before_switch = [&] {
+    const auto before_switch = [this] {
         release_pressed(true);
-        image_lock.lock();
+        std::scoped_lock lock(image_mutex_);
+        switching_target_ = true;
     };
     bool bound = bindable_unit_->bind_target(target, [this] { return need_to_stop_.load(); }, before_switch);
-    if (bound && image_lock.owns_lock()) {
-        // A same-target bind skips the switch and keeps its cached image.
+    // Window procedures can query the cache synchronously during backend cleanup.
+    std::scoped_lock lock(image_mutex_);
+    if (bound && switching_target_) {
         image_.release();
         image_raw_width_ = 0;
         image_raw_height_ = 0;
         clear_target_image_size();
     }
+    switching_target_ = false;
     return bound;
 }
 
@@ -1090,6 +1087,12 @@ bool ControllerAgent::release_key_if_held(int keycode)
 
 void ControllerAgent::auto_release_pressed()
 {
+    {
+        std::scoped_lock lock(pressed_mutex_);
+        if (held_contacts_.empty() && held_keys_.empty()) {
+            return;
+        }
+    }
     release_pressed(false);
 }
 
@@ -1148,7 +1151,7 @@ bool ControllerAgent::run_action(typename AsyncRunner<Action>::Id id, Action act
     bool ret = false;
     const bool notify = action.notify;
 
-    json::value cb_detail = {
+    const json::value cb_detail = {
         { "ctrl_id", id },
         { "uuid", get_uuid() },
         { "action", action.type },
@@ -1168,11 +1171,7 @@ bool ControllerAgent::run_action(typename AsyncRunner<Action>::Id id, Action act
         break;
 
     case Action::Type::bind_target:
-        ret = handle_bind_target(std::get<json::object>(action.param));
-        if (ret) {
-            cb_detail["uuid"] = read_uuid(true);
-            cb_detail["info"] = control_unit_->get_info();
-        }
+        ret = handle_bind_target(std::get<MAA_CTRL_UNIT_NS::BindTargetParam>(action.param));
         break;
 
     case Action::Type::click:

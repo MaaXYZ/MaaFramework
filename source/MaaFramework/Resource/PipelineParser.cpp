@@ -241,7 +241,8 @@ bool PipelineParser::parse_node(
     const json::value& input,
     PipelineData& output,
     const PipelineData& default_value,
-    const DefaultPipelineMgr& default_mgr)
+    const DefaultPipelineMgr& default_mgr,
+    bool is_default)
 {
     LogDebug << VAR(name);
 
@@ -295,6 +296,12 @@ bool PipelineParser::parse_node(
 
     if (!parse_action(input, data.action_type, data.action_param, default_value.action_type, default_value.action_param, default_mgr)) {
         LogError << "failed to parse_action" << VAR(input);
+        return false;
+    }
+
+    if (const auto* target = std::get_if<Action::BindTargetParam>(&data.action_param);
+        target && !is_default && !target->has_valid_selector()) {
+        LogError << "BindTarget requires Desktop or Window with a filter" << VAR(name);
         return false;
     }
 
@@ -1570,9 +1577,8 @@ bool PipelineParser::parse_bind_target(
     }
 
     auto selector = input.find("win32").value_or(json::object { });
-    if (!selector.is_object() || !get_and_check_value(selector, "method", output.method, default_value.method)
-        || (output.method != "Window" && output.method != "Desktop")) {
-        LogError << "Expected win32.method Window or Desktop" << VAR(input);
+    if (!selector.is_object()) {
+        LogError << "Expected win32 selector object" << VAR(input);
         return false;
     }
     for (const auto& [field, _] : selector.as_object()) {
@@ -1582,16 +1588,25 @@ bool PipelineParser::parse_bind_target(
         }
     }
 
-    // A method change replaces the selector; same-method overrides inherit individual filters.
-    const bool inherit = output.method == default_value.method;
+    using Method = Action::BindTargetParam::Method;
+    output.method = default_value.method;
+    if (auto method = selector.find("method")) {
+        if (!method->is_string() || !method->is<Method>()) {
+            LogError << "Expected win32.method Window or Desktop" << VAR(input);
+            return false;
+        }
+        output.method = method->as<Method>();
+    }
+
+    // Selecting a different method replaces the old filters. A default fragment may supply only filters.
+    const bool inherit = output.method == default_value.method || (!default_value.method && output.method == Method::Window);
     if (!get_and_check_value(selector, "class_regex", output.class_regex, inherit ? default_value.class_regex : std::string { })
         || !get_and_check_value(selector, "window_regex", output.window_regex, inherit ? default_value.window_regex : std::string { })) {
         return false;
     }
 
-    const bool has_filter = !output.class_regex.empty() || !output.window_regex.empty();
-    if (has_filter != (output.method == "Window")) {
-        LogError << "Window requires a filter; Desktop accepts no filters" << VAR(input);
+    if (output.method == Method::Desktop && !output.has_valid_selector()) {
+        LogError << "Desktop accepts no filters" << VAR(input);
         return false;
     }
     return (output.class_regex.empty() || regex_valid(to_u16(output.class_regex)))

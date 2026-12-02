@@ -17,6 +17,9 @@ public:
 
     virtual ~DesktopDupScreencap() override;
 
+    // A rebind may need this output before retiring the old target. The next capture reacquires it.
+    void drop_duplication();
+
 public: // from ScreencapBase
     virtual std::optional<cv::Mat> screencap() override;
 

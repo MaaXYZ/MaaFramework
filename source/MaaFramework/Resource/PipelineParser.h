@@ -23,7 +23,8 @@ public:
         const json::value& input,
         PipelineData& output,
         const PipelineData& parent_values,
-        const DefaultPipelineMgr& default_mgr);
+        const DefaultPipelineMgr& default_mgr,
+        bool is_default = false);
 
     static bool parse_recognition(
         const json::value& input,

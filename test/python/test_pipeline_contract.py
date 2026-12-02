@@ -822,6 +822,33 @@ class PipelineFileTest(unittest.TestCase):
     def test_missing_pipeline_file_fails(self):
         self.assertTrue(self.resource.post_pipeline(self.root / "missing.json").wait().failed)
 
+    def test_bind_target_defaults_can_supply_only_timeout(self):
+        self.write_json("default_pipeline.json", {"BindTarget": {"action": "BindTarget", "bind_timeout": 1000}})
+        self.write_json("pipeline/main.json", {
+            "Game": {"action": "BindTarget", "win32": {"method": "Window", "window_regex": "Game"}},
+            "Screen": {"action": {"type": "BindTarget", "param": {"win32": {"method": "Desktop"}}}},
+        })
+        self.assertTrue(self.resource.post_bundle(self.root).wait().succeeded)
+        self.assertEqual(self.resource.get_default_action_param(p.JActionType.BindTarget), p.JBindTarget({}, 1000))
+        self.assertEqual(
+            self.resource.get_node_object("Game").action.param,
+            p.JBindTarget({"method": "Window", "window_regex": "Game"}, 1000),
+        )
+        self.assertEqual(self.resource.get_node_object("Screen").action.param, p.JBindTarget({"method": "Desktop"}, 1000))
+        self.assertFalse(self.resource.override_pipeline({"MissingTarget": {"action": "BindTarget"}}))
+
+    def test_bind_target_inherits_filters_from_default_node(self):
+        self.write_json("default_pipeline.json", {
+            "Default": {"action": "BindTarget", "win32": {"class_regex": "Fixture"}}
+        })
+        self.write_json("pipeline/main.json", {
+            "Game": {"win32": {"method": "Window"}},
+            "Screen": {"win32": {"method": "Desktop"}},
+        })
+        self.assertTrue(self.resource.post_bundle(self.root).wait().succeeded)
+        self.assertEqual(self.resource.get_node_object("Game").action.param.win32, {"method": "Window", "class_regex": "Fixture"})
+        self.assertEqual(self.resource.get_node_object("Screen").action.param.win32, {"method": "Desktop"})
+
     def test_default_pipeline_and_algorithm_parameters(self):
         self.write_json(
             "default_pipeline.json",

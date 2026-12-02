@@ -140,7 +140,7 @@ using Param = std::variant<
     ScrollParam,
     ShellParam,
     RelativeMoveParam,
-    json::object>;
+    MAA_CTRL_UNIT_NS::BindTargetParam>;
 
 struct Action
 {
@@ -187,7 +187,6 @@ public: // MaaController
     virtual bool set_option(MaaCtrlOption key, MaaOptionValue value, MaaOptionValueSize val_size) override;
 
     virtual MaaCtrlId post_connection() override;
-    virtual MaaCtrlId post_bind_target(const json::object& target) override;
     virtual MaaCtrlId post_click(int x, int y, int contact, int pressure) override;
     virtual MaaCtrlId post_swipe(int x1, int y1, int x2, int y2, int duration, int contact, int pressure) override;
     virtual MaaCtrlId post_click_key(int keycode) override;
@@ -252,7 +251,7 @@ public: // for Actuator
     bool input_text(InputTextParam p);
     cv::Mat screencap();
 
-    bool bind_target(const json::object& target);
+    bool bind_target(const MAA_CTRL_UNIT_NS::BindTargetParam& target);
     bool start_app(AppParam p);
     bool stop_app(AppParam p);
 
@@ -263,7 +262,7 @@ public: // for Actuator
 
 private:
     bool handle_connect();
-    bool handle_bind_target(const json::object& target);
+    bool handle_bind_target(const MAA_CTRL_UNIT_NS::BindTargetParam& target);
     void release_pressed(bool all);
     bool handle_click(const ClickParam& param);
     bool handle_long_press(const LongPressParam& param);
@@ -331,6 +330,7 @@ private:
 
     mutable std::mutex image_mutex_;
     cv::Mat image_;
+    bool switching_target_ = false;
     mutable std::mutex shell_output_mutex_;
     std::string shell_output_;
 

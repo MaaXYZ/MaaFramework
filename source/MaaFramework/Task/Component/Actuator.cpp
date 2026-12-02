@@ -626,15 +626,14 @@ ActionResult Actuator::bind_target(const MAA_RES_NS::Action::BindTargetParam& pa
         return { };
     }
 
-    auto target = param.to_json();
-    bool ret = controller()->bind_target(target.as_object());
+    bool ret = controller()->bind_target(param);
     return ActionResult {
         .action_id = action_id_,
         .name = name,
         .action = "BindTarget",
         .box = cv::Rect { },
         .success = ret,
-        .detail = std::move(target),
+        .detail = param.to_json(),
     };
 }
 

@@ -265,9 +265,6 @@ extern "C"
 
     MAA_FRAMEWORK_API MaaCtrlId MaaControllerPostInputText(MaaController* ctrl, const char* text);
 
-    /** Queue a target change using the same JSON object as the BindTarget action's parameters. */
-    MAA_FRAMEWORK_API MaaCtrlId MaaControllerPostBindTarget(MaaController* ctrl, const char* target_json);
-
     MAA_FRAMEWORK_API MaaCtrlId MaaControllerPostStartApp(MaaController* ctrl, const char* intent);
 
     MAA_FRAMEWORK_API MaaCtrlId MaaControllerPostStopApp(MaaController* ctrl, const char* intent);

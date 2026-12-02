@@ -194,12 +194,6 @@ maajs::ValueType ControllerImpl::post_input_text(maajs::ValueType self, maajs::E
     return maajs::CallCtorHelper(ExtContext::get(env)->jobCtor, self, id);
 }
 
-maajs::ValueType ControllerImpl::post_bind_target(maajs::ValueType self, maajs::EnvType, maajs::ObjectType target)
-{
-    auto id = MaaControllerPostBindTarget(controller, maajs::JsonStringify(env, target).c_str());
-    return maajs::CallCtorHelper(ExtContext::get(env)->jobCtor, self, id);
-}
-
 maajs::ValueType ControllerImpl::post_start_app(maajs::ValueType self, maajs::EnvType, std::string intent)
 {
     auto id = MaaControllerPostStartApp(controller, intent.c_str());
@@ -397,7 +391,6 @@ void ControllerImpl::init_proto(maajs::ObjectType proto, maajs::FunctionType)
     MAA_BIND_FUNC(proto, "post_swipe", ControllerImpl::post_swipe);
     MAA_BIND_FUNC(proto, "post_click_key", ControllerImpl::post_click_key);
     MAA_BIND_FUNC(proto, "post_input_text", ControllerImpl::post_input_text);
-    MAA_BIND_FUNC(proto, "post_bind_target", ControllerImpl::post_bind_target);
     MAA_BIND_FUNC(proto, "post_start_app", ControllerImpl::post_start_app);
     MAA_BIND_FUNC(proto, "post_stop_app", ControllerImpl::post_stop_app);
     MAA_BIND_FUNC(proto, "post_touch_down", ControllerImpl::post_touch_down);

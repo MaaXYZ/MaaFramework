@@ -1,5 +1,7 @@
 #pragma once
 
+#include <atomic>
+#include <memory>
 #include <mutex>
 #include <unordered_map>
 #include <unordered_set>
@@ -32,7 +34,7 @@ public: // from ControlUnitAPI
     virtual bool connected() const override;
 
     bool set_deferred_binding() override;
-    bool bind_target(const json::object& target, const std::function<bool()>& cancelled, const std::function<void()>& before_switch)
+    bool bind_target(const BindTargetParam& target, const std::function<bool()>& cancelled, const std::function<void()>& before_switch)
         override;
     bool target_available() const override;
 
@@ -86,10 +88,11 @@ private:
         DWORD process_id = 0;
         DWORD thread_id = 0;
         bool ready = false;
-        mutable bool lost = false;
+        mutable std::atomic_bool lost = false;
         std::shared_ptr<InputBase> mouse;
         std::shared_ptr<InputBase> keyboard;
         std::shared_ptr<ScreencapBase> screencap;
+        ScreencapMethod capture_method = ScreencapMethod::UnknownYet;
         std::shared_ptr<BackgroundManagedKeyInput> background_keyboard;
 
         HeldInput contacts;
@@ -104,13 +107,14 @@ private:
         void inactive();
     };
 
+    bool can_reuse_target() const;
     bool prepare_target(Target& target, bool explicit_bind, const std::function<bool()>& cancelled = { }) const;
     std::unordered_map<ScreencapMethod, std::shared_ptr<ScreencapBase>>
         build_screencap_units(HWND hwnd, MaaWin32ScreencapMethod methods) const;
     bool init_screencap(Target& target, MaaWin32ScreencapMethod methods, const std::function<bool()>& cancelled) const;
     std::shared_ptr<InputBase> make_input(HWND hwnd, MaaWin32InputMethod method) const;
 
-    std::shared_ptr<ScreencapBase> speed_test(
+    ScreencapMethod speed_test(
         const std::unordered_map<ScreencapMethod, std::shared_ptr<ScreencapBase>>& units,
         const std::function<bool()>& cancelled) const;
 
@@ -119,10 +123,12 @@ private:
     const MaaWin32InputMethod mouse_method_;
     const MaaWin32InputMethod keyboard_method_;
 
-    // Queries and option setters can also be called outside the controller queue.
-    mutable std::mutex mutex_;
+    // Win32 backends can dispatch synchronous messages to a window that queries this controller.
+    // Only take state_mutex_ to publish or read the current target and connection state.
+    mutable std::mutex state_mutex_;
+    std::mutex mutex_;
     std::mutex connection_mutex_;
-    Target target_;
+    std::unique_ptr<Target> target_ = std::make_unique<Target>();
     bool connected_ = false;
     bool independent_connection_ = false;
     std::string session_uuid_;

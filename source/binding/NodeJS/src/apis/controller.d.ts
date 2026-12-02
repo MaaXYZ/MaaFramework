@@ -203,7 +203,6 @@ declare global {
             ): Job<CtrlId, Controller>
             post_click_key(keycode: number): Job<CtrlId, Controller>
             post_input_text(text: string): Job<CtrlId, Controller>
-            post_bind_target(target: BindTargetParam): Job<CtrlId, Controller>
             post_start_app(intent: string): Job<CtrlId, Controller>
             post_stop_app(intent: string): Job<CtrlId, Controller>
             post_touch_down(

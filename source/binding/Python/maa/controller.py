@@ -173,11 +173,6 @@ class Controller:
         ctrl_id = Library.framework().MaaControllerPostInputText(self._handle, text.encode())
         return self._gen_ctrl_job(ctrl_id)
 
-    def post_bind_target(self, target: dict[str, Any]) -> Job:
-        """绑定截图与输入目标，参数与 BindTarget 动作相同 / Bind a target using BindTarget action parameters."""
-        ctrl_id = Library.framework().MaaControllerPostBindTarget(self._handle, json.dumps(target).encode())
-        return self._gen_ctrl_job(ctrl_id)
-
     def post_start_app(self, intent: str) -> Job:
         """启动应用 / Start app
 
@@ -717,12 +712,6 @@ class Controller:
         Library.framework().MaaControllerPostScreencap.restype = MaaCtrlId
         Library.framework().MaaControllerPostScreencap.argtypes = [
             MaaControllerHandle,
-        ]
-
-        Library.framework().MaaControllerPostBindTarget.restype = MaaCtrlId
-        Library.framework().MaaControllerPostBindTarget.argtypes = [
-            MaaControllerHandle,
-            ctypes.c_char_p,
         ]
 
         Library.framework().MaaControllerPostStartApp.restype = MaaCtrlId

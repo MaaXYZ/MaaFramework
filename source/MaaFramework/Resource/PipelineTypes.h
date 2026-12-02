@@ -12,6 +12,7 @@
 #include <meojson/json.hpp>
 
 #include "Common/Conf.h"
+#include "MaaControlUnit/BindTargetParam.h"
 #include "MaaUtils/NoWarningCVMat.hpp"
 #include "Vision/VisionTypes.h"
 
@@ -222,28 +223,7 @@ struct AppParam
     std::string package;
 };
 
-struct BindTargetParam
-{
-    std::string method;
-    std::string class_regex;
-    std::string window_regex;
-    int32_t bind_timeout = 20000;
-
-    json::value to_json() const
-    {
-        json::object win32;
-        if (!method.empty()) {
-            win32["method"] = method;
-        }
-        if (!class_regex.empty()) {
-            win32["class_regex"] = class_regex;
-        }
-        if (!window_regex.empty()) {
-            win32["window_regex"] = window_regex;
-        }
-        return json::object { { "win32", std::move(win32) }, { "bind_timeout", bind_timeout } };
-    }
-};
+using MAA_CTRL_UNIT_NS::BindTargetParam;
 
 struct ScrollParam
 {
