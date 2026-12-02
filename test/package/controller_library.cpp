@@ -42,12 +42,12 @@ static int release_count(MaaController* observer, MaaStringBuffer* text)
 
 int main(int argc, char** argv)
 {
-    CHECK(argc >= 6);
+    CHECK(argc >= 7);
     const char* plugin = argv[1];
     CHECK(!MaaCustomControllerCreateFromLibrary(nullptr, nullptr));
     CHECK(!MaaCustomControllerCreateFromLibrary(".", "{}"));
     CHECK(!MaaCustomControllerCreateFromLibrary("missing/controller.bin", "{}"));
-    for (int i = 3; i < argc; ++i) {
+    for (int i = 4; i < argc; ++i) {
         CHECK(!MaaCustomControllerCreateFromLibrary(argv[i], "{}"));
     }
     CHECK(!MaaCustomControllerCreateFromLibrary(plugin, "{"));
@@ -58,8 +58,10 @@ int main(int argc, char** argv)
     auto* first = MaaCustomControllerCreateFromLibrary(plugin, nullptr);
     auto* second = MaaCustomControllerCreateFromLibrary(plugin, config);
     CHECK(first && second && first != second);
-    // Same filename in another project, but with an incompatible provider ABI.
-    CHECK(!MaaCustomControllerCreateFromLibrary(argv[2], "{}"));
+    // All three libraries have the same filename in different project directories.
+    auto* other = MaaCustomControllerCreateFromLibrary(argv[2], nullptr);
+    CHECK(other && connect(other));
+    CHECK(!MaaCustomControllerCreateFromLibrary(argv[3], "{}"));
     CHECK(connect(first));
     CHECK(connect(second));
     auto* text = MaaStringBufferCreate();
@@ -76,6 +78,13 @@ int main(int argc, char** argv)
     MaaImageBufferDestroy(image);
 
     int expected_releases = 1;
+    CHECK(release_count(second, text) == expected_releases);
+    CHECK(release_count(other, text) == 0);
+    auto* other_recording = MaaRecordControllerCreate(other, "./other-controller.jsonl");
+    CHECK(other_recording);
+    MaaControllerDestroy(other);
+    CHECK(connect(other_recording)); // The recording now holds the only reference to this library.
+    MaaControllerDestroy(other_recording);
     CHECK(release_count(second, text) == expected_releases);
     for (const char* invalid : { R"({"table":"null"})", R"({"table":"empty"})", R"({"table":"partial-pointer"})" }) {
         CHECK(!MaaCustomControllerCreateFromLibrary(plugin, invalid));

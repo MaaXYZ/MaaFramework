@@ -140,6 +140,8 @@ class InterfaceSchemaTest(unittest.TestCase):
         document["controller"] = [entry]
         self.assertFalse(self.interface.is_valid(document))
         self.config.validate({"controller": entry, "resource": "Default", "task": []})
+        document["controller"] = [dict(entry, type="Adb", custom={"library": "device.dll"})]
+        self.interface.validate(document)
 
     def test_each_required_interface_field(self):
         for field in ("interface_version", "name", "controller", "resource"):

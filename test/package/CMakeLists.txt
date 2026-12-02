@@ -27,18 +27,20 @@ foreach(backend IN LISTS control_unit_components)
     add_test(NAME ${backend}PackageTest COMMAND ${backend}PackageTest)
 endforeach()
 
-foreach(plugin MaaTestControllerPlugin MaaTestIncompatibleControllerPlugin)
+foreach(plugin MaaTestControllerPlugin MaaTestSecondControllerPlugin MaaTestIncompatibleControllerPlugin)
     add_library(${plugin} SHARED controller_plugin.cpp)
     target_link_libraries(${plugin} PRIVATE MaaFramework::MaaFramework)
     target_compile_definitions(${plugin} PRIVATE MAA_PLUGIN_EXPORTS)
     target_compile_features(${plugin} PRIVATE cxx_std_17)
 endforeach()
 target_compile_definitions(MaaTestIncompatibleControllerPlugin PRIVATE TEST_INCOMPATIBLE_ABI)
-set_target_properties(MaaTestIncompatibleControllerPlugin PROPERTIES
-    OUTPUT_NAME MaaTestControllerPlugin
-    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/incompatible"
-    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/incompatible"
-    ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/incompatible")
+foreach(plugin MaaTestSecondControllerPlugin MaaTestIncompatibleControllerPlugin)
+    set_target_properties(${plugin} PROPERTIES
+        OUTPUT_NAME MaaTestControllerPlugin
+        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/plugins/${plugin}"
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/plugins/${plugin}"
+        ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/plugins/${plugin}")
+endforeach()
 
 set(incomplete_plugins MaaTestMissingFactoryPlugin MaaTestMissingReleasePlugin)
 if(UNIX)
@@ -60,5 +62,5 @@ add_executable(MaaControllerLibraryTest controller_library.cpp)
 target_link_libraries(MaaControllerLibraryTest PRIVATE MaaFramework::MaaFramework)
 target_compile_features(MaaControllerLibraryTest PRIVATE cxx_std_17)
 add_test(NAME MaaControllerLibraryTest COMMAND MaaControllerLibraryTest
-    $<TARGET_FILE:MaaTestControllerPlugin> $<TARGET_FILE:MaaTestIncompatibleControllerPlugin>
-    $<TARGET_FILE:MaaFramework::MaaFramework> ${incomplete_fixtures})
+    $<TARGET_FILE:MaaTestControllerPlugin> $<TARGET_FILE:MaaTestSecondControllerPlugin>
+    $<TARGET_FILE:MaaTestIncompatibleControllerPlugin> $<TARGET_FILE:MaaFramework::MaaFramework> ${incomplete_fixtures})

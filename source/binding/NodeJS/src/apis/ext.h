@@ -91,7 +91,6 @@ struct ExtContext : public maajs::NativeClassBase
     maajs::FunctionRefType win32ControllerCtor;
     maajs::FunctionRefType macosControllerCtor;
     maajs::FunctionRefType playcoverControllerCtor;
-    maajs::FunctionRefType libraryControllerCtor;
     maajs::FunctionRefType dbgControllerCtor;
     maajs::FunctionRefType replayControllerCtor;
     maajs::FunctionRefType recordControllerCtor;
@@ -123,7 +122,6 @@ struct ExtContext : public maajs::NativeClassBase
         marker(win32ControllerCtor.Value());
         marker(macosControllerCtor.Value());
         marker(playcoverControllerCtor.Value());
-        marker(libraryControllerCtor.Value());
         marker(dbgControllerCtor.Value());
         marker(replayControllerCtor.Value());
         marker(recordControllerCtor.Value());

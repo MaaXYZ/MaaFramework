@@ -173,18 +173,6 @@ struct PlayCoverControllerImpl : public ControllerImpl
     static void init_proto(maajs::ObjectType proto, maajs::FunctionType ctor);
 };
 
-using LibraryControllerCtorParam = std::tuple<std::string, maajs::OptionalParam<std::string>>;
-
-struct LibraryControllerImpl : public ControllerImpl
-{
-    using ControllerImpl::ControllerImpl;
-
-    constexpr static char name[] = "LibraryController";
-
-    static LibraryControllerImpl* ctor(const maajs::CallbackInfo&);
-    static void init_proto(maajs::ObjectType proto, maajs::FunctionType ctor);
-};
-
 using DbgControllerCtorParam = std::tuple<std::string>;
 
 struct DbgControllerImpl : public ControllerImpl

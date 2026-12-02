@@ -32,12 +32,11 @@ __all__ = [
     "AndroidNativeController",
     "IOSController",
     "CustomController",
-    "LibraryController",
 ]
 
 
 class Controller:
-    _handle: MaaControllerHandle
+    _handle: MaaControllerHandle = MaaControllerHandle()
     _own: bool
 
     def __init__(
@@ -1435,26 +1434,26 @@ class GamepadController(Controller):
         ]
 
 
-class LibraryController(Controller):
-    """从动态库创建自定义控制器 / Create a custom controller from a native library."""
+class CustomController(Controller):
+    _callbacks: MaaCustomControllerCallbacks
 
-    def __init__(self, library_path: Union[str, Path], config: Optional[dict[str, Any]] = None):
-        self._handle = MaaControllerHandle()
-        super().__init__()
+    @staticmethod
+    def from_library(library_path: Union[str, Path], config: Optional[dict[str, Any]] = None) -> Controller:
+        """从原生动态库创建控制器 / Create a controller backed by a native library."""
         path = str(library_path)
         if "\0" in path:
             raise ValueError("library_path contains a NUL character")
+        path_bytes = path.encode()
+        config_json = json.dumps(config if config is not None else {}, ensure_ascii=False, allow_nan=False).encode()
+
+        controller = Controller()
         create = Library.framework().MaaCustomControllerCreateFromLibrary
         create.restype = MaaControllerHandle
         create.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
-        config_json = json.dumps(config if config is not None else {}, ensure_ascii=False, allow_nan=False)
-        self._handle = create(path.encode(), config_json.encode())
-        if not self._handle:
+        controller._handle = create(path_bytes, config_json)
+        if not controller._handle:
             raise RuntimeError(f"Failed to create custom controller from library: {path}")
-
-
-class CustomController(Controller):
-    _callbacks: MaaCustomControllerCallbacks
+        return controller
 
     def __init__(self):
         super().__init__()

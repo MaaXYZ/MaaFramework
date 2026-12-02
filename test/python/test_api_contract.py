@@ -13,7 +13,7 @@ import numpy
 
 from maa.buffer import ImageBuffer, ImageListBuffer, RectBuffer, StringBuffer, StringListBuffer
 from maa.context import ContextEventSink
-from maa.controller import Controller, ControllerEventSink, CustomController, LibraryController
+from maa.controller import Controller, ControllerEventSink, CustomController
 from maa.custom_action import CustomAction
 from maa.custom_recognition import CustomRecognition
 from maa.define import MaaStatusEnum, Rect
@@ -580,15 +580,15 @@ class ResourceContractTest(unittest.TestCase):
         self.assertEqual([len(sink.events) for sink in sinks], [2, 2])
 
 
-class LibraryControllerTest(unittest.TestCase):
+class CustomControllerLibraryTest(unittest.TestCase):
     def test_missing_library_raises(self):
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaisesRegex(RuntimeError, "missing-library"):
-                LibraryController(Path(directory) / "missing-library", {"device": "测试"})
+                CustomController.from_library(Path(directory) / "missing-library", {"device": "测试"})
 
     def test_path_with_embedded_nul_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "NUL"):
-            LibraryController("plugin\0suffix")
+            CustomController.from_library("plugin\0suffix")
 
 
 class ControllerContractTest(unittest.TestCase):

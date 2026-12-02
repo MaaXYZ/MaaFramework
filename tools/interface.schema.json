@@ -858,7 +858,6 @@
             ],
             "if": { "properties": { "type": { "const": "Custom" } } },
             "then": { "required": ["custom"] },
-            "else": { "not": { "required": ["custom"] } },
             "additionalProperties": false
         },
         "resourceItem": {
