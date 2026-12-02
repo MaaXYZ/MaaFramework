@@ -14,6 +14,18 @@
 
 MAA_CTRL_NS_BEGIN
 
+namespace
+{
+constexpr auto kSwipeInterval = std::chrono::milliseconds(10);
+
+cv::Point
+    interpolate_swipe_point(cv::Point begin, cv::Point end, std::chrono::steady_clock::duration elapsed, std::chrono::milliseconds duration)
+{
+    const double progress = std::chrono::duration<double, std::milli>(elapsed).count() / duration.count();
+    return { static_cast<int>(std::lerp(begin.x, end.x, progress)), static_cast<int>(std::lerp(begin.y, end.y, progress)) };
+}
+} // namespace
+
 ControllerAgent::ControllerAgent(std::shared_ptr<MAA_CTRL_UNIT_NS::ControlUnitAPI> control_unit)
     : control_unit_(std::move(control_unit))
 {
@@ -498,10 +510,8 @@ bool ControllerAgent::handle_swipe(const SwipeParam& param)
         ret &= dispatch_touch_down(param.contact, begin, param.pressure, true);
     }
 
-    bool stopped = false;
     for (size_t i = 0; i < param.end.size(); ++i) {
         if (need_to_stop_) {
-            stopped = true;
             break;
         }
 
@@ -514,42 +524,23 @@ bool ControllerAgent::handle_swipe(const SwipeParam& param)
                 return false;
             }
 
-            constexpr double kInterval = 10; // ms
-            const std::chrono::milliseconds delay(static_cast<int>(kInterval));
-
-            const double total_step = duration / kInterval;
-
-            auto now = std::chrono::steady_clock::now();
-
-            for (int step = 1; step < total_step; ++step) {
-                std::this_thread::sleep_until(now + delay);
-                if (need_to_stop_) {
-                    stopped = true;
+            using Clock = std::chrono::steady_clock;
+            const auto segment_duration = std::chrono::milliseconds(duration);
+            const auto start = Clock::now();
+            const auto deadline = start + segment_duration;
+            for (auto now = start; now < deadline && !need_to_stop_; now = Clock::now()) {
+                std::this_thread::sleep_until(std::min(now + kSwipeInterval, deadline));
+                now = Clock::now();
+                if (now >= deadline || need_to_stop_) {
                     break;
                 }
-
-                const double progress = step / total_step;
-                int mx = static_cast<int>(std::lerp(begin.x, end.x, progress));
-                int my = static_cast<int>(std::lerp(begin.y, end.y, progress));
-
-                now = std::chrono::steady_clock::now();
-                ret &= control_unit_->touch_move(param.contact, mx, my, param.pressure);
+                const auto point = interpolate_swipe_point(begin, end, now - start, segment_duration);
+                ret &= control_unit_->touch_move(param.contact, point.x, point.y, param.pressure);
             }
-
-            if (stopped) {
-                break;
-            }
-
-            std::this_thread::sleep_until(now + delay);
             if (need_to_stop_) {
-                stopped = true;
                 break;
             }
-
-            now = std::chrono::steady_clock::now();
             ret &= control_unit_->touch_move(param.contact, end.x, end.y, param.pressure);
-
-            std::this_thread::sleep_until(now + delay);
         }
         else {
             ret &= control_unit_->swipe(begin.x, begin.y, end.x, end.y, duration);
@@ -557,7 +548,6 @@ bool ControllerAgent::handle_swipe(const SwipeParam& param)
 
         std::this_thread::sleep_for(std::chrono::milliseconds(end_hold));
         if (need_to_stop_) {
-            stopped = true;
             break;
         }
 
@@ -584,7 +574,6 @@ bool ControllerAgent::handle_multi_swipe(const MultiSwipeParam& param)
     }
 
     using Clock = std::chrono::steady_clock;
-    constexpr auto kInterval = std::chrono::milliseconds(10);
 
     struct Segment
     {
@@ -699,7 +688,7 @@ bool ControllerAgent::handle_multi_swipe(const MultiSwipeParam& param)
                 }
                 state.phase = Phase::Moving;
                 state.segment_start = Clock::now();
-                state.next_event = state.segment_start + std::min(kInterval, segment.duration);
+                state.next_event = state.segment_start + std::min(kSwipeInterval, segment.duration);
             }
             else if (state.phase == Phase::Holding) {
                 if (++state.segment_index == state.segments.size()) {
@@ -711,7 +700,7 @@ bool ControllerAgent::handle_multi_swipe(const MultiSwipeParam& param)
                 }
                 state.phase = Phase::Moving;
                 state.segment_start = state.next_event;
-                state.next_event += std::min(kInterval, state.segments[state.segment_index].duration);
+                state.next_event += std::min(kSwipeInterval, state.segments[state.segment_index].duration);
             }
             else if (now >= state.segment_start + segment.duration) {
                 ret &= control_unit_->touch_move(contact, segment.end.x, segment.end.y, s.pressure);
@@ -719,19 +708,16 @@ bool ControllerAgent::handle_multi_swipe(const MultiSwipeParam& param)
                 state.next_event = Clock::now() + segment.end_hold;
             }
             else {
-                const auto elapsed = std::chrono::duration<double, std::milli>(now - state.segment_start);
-                const double progress = elapsed.count() / segment.duration.count();
-                int mx = static_cast<int>(std::lerp(segment.begin.x, segment.end.x, progress));
-                int my = static_cast<int>(std::lerp(segment.begin.y, segment.end.y, progress));
-                ret &= control_unit_->touch_move(contact, mx, my, s.pressure);
-                state.next_event = std::min(now + kInterval, state.segment_start + segment.duration);
+                const auto point = interpolate_swipe_point(segment.begin, segment.end, now - state.segment_start, segment.duration);
+                ret &= control_unit_->touch_move(contact, point.x, point.y, s.pressure);
+                state.next_event = std::min(now + kSwipeInterval, state.segment_start + segment.duration);
             }
             wake_at = std::min(wake_at, state.next_event);
         }
         if (need_to_stop_ || wake_at == Clock::time_point::max()) {
             break;
         }
-        std::this_thread::sleep_until(std::min(wake_at, Clock::now() + kInterval));
+        std::this_thread::sleep_until(std::min(wake_at, Clock::now() + kSwipeInterval));
     }
 
     if (need_to_stop_) {
