@@ -698,8 +698,8 @@ bool ControllerAgent::handle_multi_swipe(const MultiSwipeParam& param)
                     ret &= dispatch_touch_down(contact, segment.begin, s.pressure, true);
                 }
                 state.phase = Phase::Moving;
-                state.segment_start = now;
-                state.next_event = now + std::min(kInterval, segment.duration);
+                state.segment_start = Clock::now();
+                state.next_event = state.segment_start + std::min(kInterval, segment.duration);
             }
             else if (state.phase == Phase::Holding) {
                 if (++state.segment_index == state.segments.size()) {

@@ -18,7 +18,7 @@ import json
 import io
 import tempfile
 from threading import Event, Timer
-from time import monotonic
+from time import monotonic, sleep
 import unittest
 from unittest.mock import patch
 
@@ -1896,6 +1896,21 @@ class DirectHitTargetTest(unittest.TestCase):
         self.assertLess(times[second[-1]], times[first[2]])
         self.assertGreaterEqual(times[first[2]] - times[first[1]], 0.48)
         self.assertGreaterEqual(times[first[3]] - times[first[2]], 0.10)
+
+    def test_multi_swipe_duration_starts_after_touch_down(self):
+        self.controller.use_touch = True
+        down = self.controller.touch_down
+
+        def delayed_down(contact, x, y, pressure):
+            sleep(0.08)
+            return down(contact, x, y, pressure)
+
+        with patch.object(self.controller, "touch_down", delayed_down):
+            self.run_node({"action": "MultiSwipe", "swipes": [
+                {"begin": [1, 2], "end": [30, 40], "duration": 40},
+            ]})
+        times = {event: timestamp for timestamp, event in self.controller.touch_events}
+        self.assertGreaterEqual(times[("move", 0, 30, 40, 1)] - times[("down", 0, 1, 2, 1)], 0.025)
 
     def test_swipe_rejects_empty_path(self):
         for node in [
