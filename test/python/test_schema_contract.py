@@ -126,6 +126,21 @@ class InterfaceSchemaTest(unittest.TestCase):
         )
         self.interface.validate(base)
 
+    def test_custom_controller_library(self):
+        entry = {"name": "Device", "type": "Custom"}
+        document = interface_base()
+        for custom in ({"library": "device.dll"}, {"library": "libdevice.so", "config": {"device": 1}}):
+            with self.subTest(custom=custom):
+                document["controller"] = [dict(entry, custom=custom)]
+                self.interface.validate(document)
+        for custom in ({}, {"library": ""}, {"library": {"linux": "libdevice.so"}}, {"library": "device.dll", "config": []}):
+            with self.subTest(custom=custom):
+                document["controller"] = [dict(entry, custom=custom)]
+                self.assertFalse(self.interface.is_valid(document))
+        document["controller"] = [entry]
+        self.assertFalse(self.interface.is_valid(document))
+        self.config.validate({"controller": entry, "resource": "Default", "task": []})
+
     def test_each_required_interface_field(self):
         for field in ("interface_version", "name", "controller", "resource"):
             value = interface_base()

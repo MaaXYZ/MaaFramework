@@ -104,6 +104,12 @@ export async function runApiContractTests() {
     controller.screenshot_use_raw_size = true
 
     try {
+        await check('native controller library creation errors', () => {
+            assert.throws(() => new maa.LibraryController(join(directory, 'missing-library')), /LibraryController/)
+            assert.throws(() => new maa.LibraryController('plugin\0suffix'), /NUL/)
+            assert.throws(() => new maa.LibraryController('plugin', '{}\0suffix'), /NUL/)
+        })
+
         await check('Job status transitions and 64-bit string IDs', async () => {
             for (const terminal of [maa.Status.Succeeded, maa.Status.Failed]) {
                 let state = maa.Status.Pending

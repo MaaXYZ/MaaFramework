@@ -694,6 +694,29 @@ maajs::ValueType load_playcover_controller(maajs::EnvType env)
     return ctor;
 }
 
+LibraryControllerImpl* LibraryControllerImpl::ctor(const maajs::CallbackInfo& info)
+{
+    auto [path, config] = maajs::UnWrapArgs<LibraryControllerCtorParam, void>(info);
+    auto json = config.value_or("{}");
+    if (path.find('\0') != std::string::npos || json.find('\0') != std::string::npos) {
+        throw maajs::MaaError { "library_path and config must not contain a NUL character" };
+    }
+    auto ctrl = MaaCustomControllerCreateFromLibrary(path.c_str(), json.c_str());
+    return ctrl ? new LibraryControllerImpl(ctrl, true) : nullptr;
+}
+
+void LibraryControllerImpl::init_proto(maajs::ObjectType, maajs::FunctionType)
+{
+}
+
+maajs::ValueType load_library_controller(maajs::EnvType env)
+{
+    maajs::FunctionType ctor;
+    maajs::NativeClass<LibraryControllerImpl>::init<ControllerImpl>(env, ctor, &ExtContext::get(env)->controllerCtor);
+    ExtContext::get(env)->libraryControllerCtor = maajs::PersistentFunction(ctor);
+    return ctor;
+}
+
 DbgControllerImpl* DbgControllerImpl::ctor(const maajs::CallbackInfo& info)
 {
     auto [read_path] = maajs::UnWrapArgs<DbgControllerCtorParam, void>(info);

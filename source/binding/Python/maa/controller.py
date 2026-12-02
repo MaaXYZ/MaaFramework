@@ -32,6 +32,7 @@ __all__ = [
     "AndroidNativeController",
     "IOSController",
     "CustomController",
+    "LibraryController",
 ]
 
 
@@ -1432,6 +1433,24 @@ class GamepadController(Controller):
             MaaGamepadType,
             MaaWin32ScreencapMethod,
         ]
+
+
+class LibraryController(Controller):
+    """从动态库创建自定义控制器 / Create a custom controller from a native library."""
+
+    def __init__(self, library_path: Union[str, Path], config: Optional[dict[str, Any]] = None):
+        self._handle = MaaControllerHandle()
+        super().__init__()
+        path = str(library_path)
+        if "\0" in path:
+            raise ValueError("library_path contains a NUL character")
+        create = Library.framework().MaaCustomControllerCreateFromLibrary
+        create.restype = MaaControllerHandle
+        create.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
+        config_json = json.dumps(config if config is not None else {}, ensure_ascii=False, allow_nan=False)
+        self._handle = create(path.encode(), config_json.encode())
+        if not self._handle:
+            raise RuntimeError(f"Failed to create custom controller from library: {path}")
 
 
 class CustomController(Controller):

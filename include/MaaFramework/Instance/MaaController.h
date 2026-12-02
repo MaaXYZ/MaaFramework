@@ -20,6 +20,7 @@ extern "C"
 #endif
 
     typedef struct MaaCustomControllerCallbacks MaaCustomControllerCallbacks;
+    typedef void (*MaaCustomControllerReleaseCallback)(void* controller_arg);
 
     MAA_FRAMEWORK_API MaaController* MaaAdbControllerCreate(
         const char* adb_path,
@@ -89,6 +90,25 @@ extern "C"
     MAA_FRAMEWORK_API MaaController* MaaAndroidNativeControllerCreate(const char* config_json);
 
     MAA_FRAMEWORK_API MaaController* MaaCustomControllerCreate(MaaCustomControllerCallbacks* controller, void* controller_arg);
+
+    /**
+     * Copy the callback table and create a controller. Pass sizeof(*callbacks) from the caller's SDK.
+     * A shorter table must end on a callback boundary; missing trailing callbacks default to NULL.
+     * On success, release(controller_arg), if provided, runs once after the last use of the underlying
+     * control unit, including by a recording controller. On failure the caller retains controller_arg.
+     */
+    MAA_FRAMEWORK_API MaaController* MaaCustomControllerCreateWithRelease(
+        const MaaCustomControllerCallbacks* callbacks,
+        MaaSize callbacks_size,
+        void* controller_arg,
+        MaaCustomControllerReleaseCallback release);
+
+    /**
+     * Load an exact UTF-8 library path and call its native controller factory.
+     * config_json is a UTF-8 JSON object string. Pass NULL to use "{}".
+     * Returns a new controller to connect and destroy, or NULL on failure (see the log).
+     */
+    MAA_FRAMEWORK_API MaaController* MaaCustomControllerCreateFromLibrary(const char* library_path, const char* config_json);
 
     /**
      * @brief Create a debug controller that serves images from a directory.

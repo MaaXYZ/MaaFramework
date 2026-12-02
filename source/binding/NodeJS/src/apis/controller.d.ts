@@ -299,6 +299,11 @@ declare global {
             constructor(address: string, uuid: string)
         }
 
+        /** Load a native custom controller. The optional config is a JSON object encoded as a string. */
+        class LibraryController extends Controller {
+            constructor(library_path: string, config?: string)
+        }
+
         class DbgController extends Controller {
             constructor(read_path: string)
         }

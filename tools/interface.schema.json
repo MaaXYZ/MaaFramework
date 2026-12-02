@@ -544,7 +544,8 @@
                         "MacOS",
                         "PlayCover",
                         "Gamepad",
-                        "Linux"
+                        "Linux",
+                        "Custom"
                     ]
                 },
                 "display_short_side": {
@@ -829,12 +830,35 @@
                         }
                     },
                     "additionalProperties": false
+                },
+                "custom": {
+                    "type": "object",
+                    "title": "自定义控制器配置",
+                    "properties": {
+                        "library": {
+                            "type": "string",
+                            "minLength": 1,
+                            "title": "控制器动态库",
+                            "description": "相对于入口 interface.json 所在目录的动态库文件路径，包含文件名和平台扩展名"
+                        },
+                        "config": {
+                            "type": "object",
+                            "title": "控制器初始化参数",
+                            "description": "创建控制器时作为 JSON 对象传给动态库，字段由项目定义",
+                            "default": {}
+                        }
+                    },
+                    "required": ["library"],
+                    "additionalProperties": false
                 }
             },
             "required": [
                 "name",
                 "type"
             ],
+            "if": { "properties": { "type": { "const": "Custom" } } },
+            "then": { "required": ["custom"] },
+            "else": { "not": { "required": ["custom"] } },
             "additionalProperties": false
         },
         "resourceItem": {

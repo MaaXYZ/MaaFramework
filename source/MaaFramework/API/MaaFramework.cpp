@@ -1,5 +1,9 @@
 #include "MaaFramework/MaaAPI.h"
 
+#include <algorithm>
+#include <cstring>
+#include <exception>
+
 #include "Controller/ControllerAgent.h"
 #include "Global/OptionMgr.h"
 #include "Global/PluginMgr.h"
@@ -165,6 +169,58 @@ MaaController* MaaCustomControllerCreate(MaaCustomControllerCallbacks* controlle
     }
 
     return new MAA_CTRL_NS::ControllerAgent(std::move(control_unit));
+}
+
+MaaController* MaaCustomControllerCreateWithRelease(
+    const MaaCustomControllerCallbacks* callbacks,
+    MaaSize callbacks_size,
+    void* controller_arg,
+    MaaCustomControllerReleaseCallback release)
+{
+    LogFunc << VAR(callbacks) << VAR(callbacks_size);
+
+    const auto copy_size = static_cast<size_t>(std::min<MaaSize>(sizeof(*callbacks), callbacks_size));
+    if (!callbacks || !copy_size || copy_size % sizeof(callbacks->connect) != 0) {
+        LogError << "Invalid custom controller callback table" << VAR(callbacks_size);
+        return nullptr;
+    }
+
+    struct Instance
+    {
+        MaaCustomControllerCallbacks callbacks {};
+        std::shared_ptr<MAA_CTRL_UNIT_NS::CustomControlUnitAPI> unit;
+        void* arg = nullptr;
+        MaaCustomControllerReleaseCallback release = nullptr;
+
+        ~Instance()
+        {
+            unit.reset();
+            if (release) {
+                release(arg);
+            }
+        }
+    };
+
+    try {
+        auto instance = std::make_shared<Instance>();
+        std::memcpy(&instance->callbacks, callbacks, copy_size);
+        instance->unit = MAA_NS::CustomControlUnitLibraryHolder::create_control_unit(&instance->callbacks, controller_arg);
+        if (!instance->unit) {
+            LogError << "Failed to create custom control unit";
+            return nullptr;
+        }
+
+        // Recording controllers retain the unit directly, so its shared owner must also own the table and state.
+        std::shared_ptr<MAA_CTRL_UNIT_NS::ControlUnitAPI> unit(instance, instance->unit.get());
+        auto* controller = new MAA_CTRL_NS::ControllerAgent(std::move(unit));
+        instance->arg = controller_arg;
+        instance->release = release;
+        return controller;
+    }
+    catch (const std::exception& e) {
+        LogError << "Failed to create custom controller" << e.what();
+        return nullptr;
+    }
 }
 
 MaaController* MaaDbgControllerCreate(const char* read_path)
