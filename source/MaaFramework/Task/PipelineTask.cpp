@@ -357,6 +357,12 @@ RecoResult PipelineTask::recognize_list(const cv::Mat& image, const std::vector<
             break;
         }
 
+        if (node.anchor && !context_->get_anchor(node.name)) {
+            // 锚点未设置或已被清除属于正常情况，直接跳过该候选
+            LogDebug << "anchor not set, skip" << VAR(node);
+            continue;
+        }
+
         auto node_opt = context_->get_pipeline_data(node);
         if (!node_opt) {
             LogError << "get_pipeline_data failed, node not exist" << VAR(node);
