@@ -321,6 +321,16 @@ def test_resource_api():
     assert r_ext_missing.loaded
     assert r_ext_missing.use_cpu()
 
+    # 若安装了 openvino 扩展，验证 OpenVINO external backend 切换锁与 clear() 行为
+    r_ov = Resource()
+    assert r_ov.use_openvino()
+    r_ov.post_bundle(install_dir / "test" / "PipelineSmoking" / "resource").wait()
+    assert r_ov.loaded
+    if (install_dir / "bin" / "extensions" / "openvino" / "manifest.json").is_file():
+        assert not r_ov.use_cpu()
+        assert r_ov.clear()
+    assert r_ov.use_cpu()
+
     # 测试 loaded 属性
     print(f"  r2.loaded (after invalid path): {r2.loaded}")
 
