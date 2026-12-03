@@ -141,7 +141,10 @@ MaaResId ResourceMgr::post_path(PostPathType type, const std::filesystem::path& 
     inference_locked_ = true;
 
     valid_ = false;
-    hash_cache_.clear();
+    {
+        std::scoped_lock hash_lock(hash_mutex_);
+        hash_cache_.clear();
+    }
 
     if (!res_loader_) {
         LogError << "res_loader_ is nullptr";
@@ -200,6 +203,7 @@ std::optional<json::object> ResourceMgr::get_load_detail(MaaResId res_id) const
 
 std::string ResourceMgr::get_hash() const
 {
+    std::scoped_lock lock(hash_mutex_);
     return hash_cache_;
 }
 
@@ -284,10 +288,14 @@ std::string ResourceMgr::calc_hash()
 
     std::stringstream ss;
     ss << std::hex << hash;
-    hash_cache_ = std::move(ss).str();
+    std::string result = std::move(ss).str();
+    {
+        std::scoped_lock lock(hash_mutex_);
+        hash_cache_ = result;
+    }
 
-    LogInfo << VAR(hash_cache_);
-    return hash_cache_;
+    LogInfo << VAR(result);
+    return result;
 }
 
 bool ResourceMgr::running() const
@@ -316,7 +324,10 @@ bool ResourceMgr::clear()
     inference_res_.clear();
     template_res_.clear();
     paths_.clear();
-    hash_cache_.clear();
+    {
+        std::scoped_lock hash_lock(hash_mutex_);
+        hash_cache_.clear();
+    }
 
     inference_locked_ = false;
     inference_device_setted_ = false;

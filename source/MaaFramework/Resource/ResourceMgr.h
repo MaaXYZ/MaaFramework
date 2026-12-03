@@ -160,7 +160,13 @@ private:
     std::vector<std::filesystem::path> paths_;
     mutable std::mutex load_details_mutex_;
     std::unordered_map<MaaResId, json::object> load_details_;
-    mutable std::string hash_cache_;
+    // guards hash_cache_ only, held short and never across a file walk or an external call.
+    // It does not order publication against a newer post_path/clear: a queued recomputation may
+    // still publish the hash of the path set it walked. Consumers (MaaResourceGetHash, agent RPC,
+    // tasker details) treat the value as informational, so the worst case is a temporarily stale
+    // string rather than a torn read.
+    mutable std::mutex hash_mutex_;
+    std::string hash_cache_;
     std::atomic_bool valid_ = true;
 
     std::unique_ptr<AsyncRunner<PostPathItem>> res_loader_ = nullptr;
