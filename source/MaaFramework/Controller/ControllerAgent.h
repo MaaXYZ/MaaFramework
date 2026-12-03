@@ -284,7 +284,7 @@ private:
     bool handle_shell(const ShellParam& param);
     bool handle_inactive();
 
-    void remember_touch_down(int contact, bool auto_up);
+    bool dispatch_touch_down(int contact, const cv::Point& point, int pressure, bool auto_up);
     bool take_touch(int contact);
     bool release_touch_if_held(int contact);
     void remember_key_down(int keycode, bool auto_up);

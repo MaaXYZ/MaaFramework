@@ -1007,6 +1007,18 @@ void CustomControllerImpl::gc_mark(maajs::NativeMarkerFunc marker)
 
 CustomControllerImpl* CustomControllerImpl::ctor(const maajs::CallbackInfo& info)
 {
+    if (info.Length() > 0 && info[0].IsString()) {
+        using LibraryArgs = std::tuple<std::string, maajs::OptionalParam<std::string>>;
+        auto [path, config] = maajs::UnWrapArgs<LibraryArgs, void>(info);
+        auto json = config.value_or("{}");
+        if (path.find('\0') != std::string::npos || json.find('\0') != std::string::npos) {
+            throw maajs::MaaError { "library_path and config must not contain a NUL character" };
+        }
+
+        auto ctrl = MaaCustomControllerCreateFromLibrary(path.c_str(), json.c_str());
+        return ctrl ? new CustomControllerImpl(ctrl, true) : nullptr;
+    }
+
     if (info.Length() != 1) {
         return nullptr;
     }
@@ -1064,6 +1076,6 @@ maajs::ValueType load_custom_controller(maajs::EnvType env)
 {
     maajs::FunctionType ctor;
     maajs::NativeClass<CustomControllerImpl>::init<ControllerImpl>(env, ctor, &ExtContext::get(env)->controllerCtor);
-    ExtContext::get(env)->win32ControllerCtor = maajs::PersistentFunction(ctor);
+    ExtContext::get(env)->customControllerCtor = maajs::PersistentFunction(ctor);
     return ctor;
 }

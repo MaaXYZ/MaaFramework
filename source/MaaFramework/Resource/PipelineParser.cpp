@@ -1390,6 +1390,10 @@ bool PipelineParser::parse_swipe(const json::value& input, Action::SwipeParam& o
         LogError << "failed to parse_action_target end" << VAR(input);
         return false;
     }
+    if (output.end.empty()) {
+        LogError << "swipe end must contain at least one target" << VAR(input);
+        return false;
+    }
 
     if (!parse_action_target_offset_or_list(input, "end_offset", output.end_offset, default_value.end_offset)) {
         LogError << "failed to parse_action_target end" << VAR(input);

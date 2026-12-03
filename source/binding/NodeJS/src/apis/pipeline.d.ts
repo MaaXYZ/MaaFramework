@@ -231,6 +231,7 @@ declare global {
             target_method?: PointMethod
             duration?: number
             contact?: number
+            pressure?: number
         }
 
         type ActionSwipe<Mode = ModeFragment> = {
@@ -244,6 +245,7 @@ declare global {
             end_hold?: number | number[]
             only_hover?: boolean
             contact?: number
+            pressure?: number
         }
 
         type ActionMultiSwipe<Mode> = RequiredIfStrict<

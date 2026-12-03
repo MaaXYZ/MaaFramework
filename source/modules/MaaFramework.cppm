@@ -176,6 +176,7 @@ export using ::MaaWin32ControllerCreateDeferred;
 export using ::MaaMacOSControllerCreate;
 export using ::MaaAndroidNativeControllerCreate;
 export using ::MaaCustomControllerCreate;
+export using ::MaaCustomControllerCreateFromLibrary;
 export using ::MaaDbgControllerCreate;
 export using ::MaaReplayControllerCreate;
 export using ::MaaRecordControllerCreate;

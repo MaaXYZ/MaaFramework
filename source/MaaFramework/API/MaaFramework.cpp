@@ -188,6 +188,23 @@ MaaController* MaaCustomControllerCreate(MaaCustomControllerCallbacks* controlle
     return new MAA_CTRL_NS::ControllerAgent(std::move(control_unit));
 }
 
+MaaController* MaaCustomControllerCreateFromLibrary(const char* library_path, const char* config_json)
+{
+    if (!library_path || !*library_path) {
+        LogError << "Custom controller library path is required";
+        return nullptr;
+    }
+    LogFunc << VAR(library_path);
+
+    auto control_unit = MAA_NS::CustomControlUnitLibraryHolder::create_control_unit_from_library(
+        MAA_NS::path(library_path), config_json ? config_json : "{}");
+    if (!control_unit) {
+        return nullptr;
+    }
+
+    return new MAA_CTRL_NS::ControllerAgent(std::move(control_unit));
+}
+
 MaaController* MaaDbgControllerCreate(const char* read_path)
 {
     LogFunc << VAR(read_path);
