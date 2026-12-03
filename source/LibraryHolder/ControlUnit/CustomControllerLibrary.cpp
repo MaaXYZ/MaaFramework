@@ -16,7 +16,7 @@ namespace
 struct ControllerInstance
 {
     CustomControlUnitLibraryHolder::Module library;
-    MaaCustomControllerCallbacks callbacks {};
+    MaaCustomControllerCallbacks callbacks { };
     void* arg = nullptr;
     decltype(&ReleaseCustomController) release = nullptr;
     std::shared_ptr<MAA_CTRL_UNIT_NS::CustomControlUnitAPI> unit;
@@ -57,7 +57,7 @@ struct ControllerInstance
             return false;
         }
 
-        MaaCustomControllerPluginInstance result {};
+        MaaCustomControllerPluginInstance result { };
         if (!factory(config, &result)) {
             LogError << "Custom controller CreateCustomController failed" << VAR(path);
             return false;

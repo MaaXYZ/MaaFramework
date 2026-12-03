@@ -42,9 +42,10 @@ void apply_inverse_transform(cv::Mat& image, uint32_t transform)
     case WL_OUTPUT_TRANSFORM_FLIPPED_270:
         // Self-inverse: flip around a vertical axis, then rotate (CCW).
         cv::flip(image, transformed, 1);
-        cv::rotate(transformed, image,
-                   transform == WL_OUTPUT_TRANSFORM_FLIPPED_90 ? cv::ROTATE_90_COUNTERCLOCKWISE
-                                                               : cv::ROTATE_90_CLOCKWISE);
+        cv::rotate(
+            transformed,
+            image,
+            transform == WL_OUTPUT_TRANSFORM_FLIPPED_90 ? cv::ROTATE_90_COUNTERCLOCKWISE : cv::ROTATE_90_CLOCKWISE);
         return;
     default:
         LogWarn << "Unknown capture transform" << VAR(transform) << ", keeping buffer orientation";
@@ -154,8 +155,7 @@ bool ExtImageScreencap::screencap(cv::Mat& image)
         }
     }
 
-    std::unique_ptr<ext_image_copy_capture_frame_v1> frame(
-        ext_image_copy_capture_session_v1_create_frame(session.get()));
+    std::unique_ptr<ext_image_copy_capture_frame_v1> frame(ext_image_copy_capture_session_v1_create_frame(session.get()));
     if (!frame) {
         LogError << "Failed to create capture frame";
         return false;

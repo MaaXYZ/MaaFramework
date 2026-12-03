@@ -59,8 +59,14 @@ bool DefaultPipelineMgr::parse_recognition(const json::value& input)
         Param parsed_param;
         auto previous = recognition_param_.find(type);
         const bool inherit = previous != recognition_param_.end();
-        bool ret = opt->is_object() && PipelineParser::parse_recognition(
-            *opt, parsed_type, parsed_param, inherit ? type : Type::Invalid, inherit ? previous->second : Param { }, { });
+        bool ret = opt->is_object()
+                   && PipelineParser::parse_recognition(
+                       *opt,
+                       parsed_type,
+                       parsed_param,
+                       inherit ? type : Type::Invalid,
+                       inherit ? previous->second : Param { },
+                       { });
         if (!ret) {
             LogError << "parse_recognition failed" << VAR(name);
             return false;
@@ -89,8 +95,14 @@ bool DefaultPipelineMgr::parse_action(const json::value& input)
         Param parsed_param;
         auto previous = action_param_.find(type);
         const bool inherit = previous != action_param_.end();
-        bool ret = opt->is_object() && PipelineParser::parse_action(
-            *opt, parsed_type, parsed_param, inherit ? type : Type::Invalid, inherit ? previous->second : Param { }, { });
+        bool ret = opt->is_object()
+                   && PipelineParser::parse_action(
+                       *opt,
+                       parsed_type,
+                       parsed_param,
+                       inherit ? type : Type::Invalid,
+                       inherit ? previous->second : Param { },
+                       { });
         if (!ret) {
             LogError << "parse_action failed" << VAR(name);
             return false;

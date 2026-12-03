@@ -52,8 +52,8 @@ int main(int argc, char** argv)
 
     auto client = std::make_shared<MaaNS::CtrlUnitNs::WaylandClient>();
     const uint32_t requirements = MaaNS::CtrlUnitNs::WlProtocolRequirement_ExtImageCapture
-                                | MaaNS::CtrlUnitNs::WlProtocolRequirement_VirtualKeyboard
-                                | MaaNS::CtrlUnitNs::WlProtocolRequirement_VirtualPointer;
+                                  | MaaNS::CtrlUnitNs::WlProtocolRequirement_VirtualKeyboard
+                                  | MaaNS::CtrlUnitNs::WlProtocolRequirement_VirtualPointer;
     if (!client->connect(socket, requirements)) {
         return fail("wayland connect");
     }

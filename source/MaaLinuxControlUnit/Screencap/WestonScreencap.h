@@ -23,7 +23,7 @@ public:
 
 private:
     bool init() override;
-    bool prepare_buffer();    // Drops the capture source and buffer so the next capture rediscovers the
+    bool prepare_buffer(); // Drops the capture source and buffer so the next capture rediscovers the
     // output layout; used after failures, as the source may be unusable.
     void reset();
 

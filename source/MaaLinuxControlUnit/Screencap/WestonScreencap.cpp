@@ -64,14 +64,8 @@ bool WestonScreencap::init()
                 self->capture_width_ = width;
                 self->capture_height_ = height;
             },
-        .complete =
-            [](void* data, weston_capture_source_v1*) {
-                static_cast<WestonScreencap*>(data)->result_ = CaptureResult::complete;
-            },
-        .retry =
-            [](void* data, weston_capture_source_v1*) {
-                static_cast<WestonScreencap*>(data)->result_ = CaptureResult::retry;
-            },
+        .complete = [](void* data, weston_capture_source_v1*) { static_cast<WestonScreencap*>(data)->result_ = CaptureResult::complete; },
+        .retry = [](void* data, weston_capture_source_v1*) { static_cast<WestonScreencap*>(data)->result_ = CaptureResult::retry; },
         .failed =
             [](void* data, weston_capture_source_v1*, const char* message) {
                 LogError << "Weston capture failed:" << (message ? message : "no reason provided");
@@ -98,8 +92,7 @@ bool WestonScreencap::init()
     const bool v2 = source_is_v2(source_.get());
     if (!wait_until(*client_, kConstraintsTimeoutSec, [this, v2] {
             return capture_width_ > 0 && capture_height_ > 0 && !capture_formats_.empty() && (!v2 || formats_done_);
-        }))
-    {
+        })) {
         LogError << "Weston did not advertise a capture buffer layout";
         reset();
         return false;

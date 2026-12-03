@@ -13,7 +13,7 @@ std::atomic<int> release_count = 0;
 
 struct ExtendedCallbacks
 {
-    MaaCustomControllerCallbacks v1 {};
+    MaaCustomControllerCallbacks v1 { };
     void (*future_operation)(void*) = nullptr;
 };
 
@@ -21,7 +21,7 @@ struct Device
 {
     std::string config;
     ExtendedCallbacks table;
-    uint8_t frame[2][2][3] {};
+    uint8_t frame[2][2][3] { };
 };
 
 MaaBool connect(void* arg)

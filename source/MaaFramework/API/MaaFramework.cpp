@@ -176,7 +176,8 @@ MaaController* MaaCustomControllerCreateFromLibrary(const char* library_path, co
     LogFunc << VAR(library_path);
 
     auto control_unit = MAA_NS::CustomControlUnitLibraryHolder::create_control_unit_from_library(
-        MAA_NS::path(library_path), config_json ? config_json : "{}");
+        MAA_NS::path(library_path),
+        config_json ? config_json : "{}");
     if (!control_unit) {
         return nullptr;
     }

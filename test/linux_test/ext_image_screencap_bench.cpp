@@ -142,12 +142,8 @@ void session_stopped(void* data, ext_image_copy_capture_session_v1*)
     static_cast<State*>(data)->session_stopped = true;
 }
 
-constexpr ext_image_copy_capture_session_v1_listener session_listener = { session_buffer_size,
-                                                                          session_shm_format,
-                                                                          session_dmabuf_device,
-                                                                          session_dmabuf_format,
-                                                                          session_done,
-                                                                          session_stopped };
+constexpr ext_image_copy_capture_session_v1_listener session_listener = { session_buffer_size,   session_shm_format, session_dmabuf_device,
+                                                                          session_dmabuf_format, session_done,       session_stopped };
 
 void frame_transform(void*, ext_image_copy_capture_frame_v1*, uint32_t)
 {
@@ -234,8 +230,7 @@ bool make_buffer(State* state)
         std::cerr << std::format("no supported shm format ({} offered)", state->shm_formats.size()) << std::endl;
         return false;
     }
-    if (state->buffer && state->buffer_format == picked && state->buffer_width == state->width
-        && state->buffer_height == state->height) {
+    if (state->buffer && state->buffer_format == picked && state->buffer_width == state->width && state->buffer_height == state->height) {
         return true;
     }
 
@@ -266,9 +261,13 @@ bool make_buffer(State* state)
         return false;
     }
     state->pool = wl_shm_create_pool(state->shm, state->memfd, static_cast<int32_t>(state->mem_size));
-    state->buffer = wl_shm_pool_create_buffer(state->pool, 0, static_cast<int32_t>(state->width),
-                                               static_cast<int32_t>(state->height), static_cast<int32_t>(stride),
-                                               picked);
+    state->buffer = wl_shm_pool_create_buffer(
+        state->pool,
+        0,
+        static_cast<int32_t>(state->width),
+        static_cast<int32_t>(state->height),
+        static_cast<int32_t>(stride),
+        picked);
     state->buffer_format = picked;
     state->buffer_width = state->width;
     state->buffer_height = state->height;
@@ -316,8 +315,7 @@ bool capture_fresh_session(State* state, int timeout_ms)
     auto* frame = ext_image_copy_capture_session_v1_create_frame(session);
     ext_image_copy_capture_frame_v1_add_listener(frame, &frame_listener, state);
     ext_image_copy_capture_frame_v1_attach_buffer(frame, state->buffer);
-    ext_image_copy_capture_frame_v1_damage_buffer(frame, 0, 0, static_cast<int32_t>(state->width),
-                                                   static_cast<int32_t>(state->height));
+    ext_image_copy_capture_frame_v1_damage_buffer(frame, 0, 0, static_cast<int32_t>(state->width), static_cast<int32_t>(state->height));
     ext_image_copy_capture_frame_v1_capture(frame);
 
     bool ok = wait_until(state, [&] { return state->capture_done; }, timeout_ms) == 0 && state->capture_ok;
@@ -335,8 +333,12 @@ bool capture_persistent_session(State* state, ext_image_copy_capture_session_v1*
     auto* frame = ext_image_copy_capture_session_v1_create_frame(session);
     ext_image_copy_capture_frame_v1_add_listener(frame, &frame_listener, state);
     ext_image_copy_capture_frame_v1_attach_buffer(frame, state->buffer);
-    ext_image_copy_capture_frame_v1_damage_buffer(frame, 0, 0, static_cast<int32_t>(state->buffer_width),
-                                                   static_cast<int32_t>(state->buffer_height));
+    ext_image_copy_capture_frame_v1_damage_buffer(
+        frame,
+        0,
+        0,
+        static_cast<int32_t>(state->buffer_width),
+        static_cast<int32_t>(state->buffer_height));
     ext_image_copy_capture_frame_v1_capture(frame);
     bool ok = wait_until(state, [&] { return state->capture_done; }, timeout_ms) == 0 && state->capture_ok;
     destroy_frame(frame);
@@ -369,8 +371,13 @@ Stats run(const char* label, int iterations, Fn fn, State* state, int timeout_ms
         stats.max_ms = std::max(stats.max_ms, ms);
     }
     stats.avg_ms = total / iterations;
-    std::cout << std::format("{:<28} avg {:8.3f} ms  min {:8.3f}  max {:8.3f}  failures {}", label, stats.avg_ms,
-                             stats.min_ms, stats.max_ms, stats.failures)
+    std::cout << std::format(
+        "{:<28} avg {:8.3f} ms  min {:8.3f}  max {:8.3f}  failures {}",
+        label,
+        stats.avg_ms,
+        stats.min_ms,
+        stats.max_ms,
+        stats.failures)
               << std::endl;
     return stats;
 }
@@ -399,21 +406,21 @@ int main(int argc, char** argv)
     state.registry = wl_display_get_registry(state.display);
     wl_registry_add_listener(state.registry, &registry_listener, nullptr);
     wl_registry_set_user_data(state.registry, &state);
-    if (wl_display_roundtrip(state.display) < 0 || !state.output || !state.shm || !state.source_manager
-        || !state.capture_manager) {
-        std::cerr << std::format("missing globals, compositor must support ext_image_capture_source_v1 and "
-                                 "ext_image_copy_capture_v1 (output={} shm={} source_manager={} capture_manager={})",
-                                 static_cast<void*>(state.output), static_cast<void*>(state.shm),
-                                 static_cast<void*>(state.source_manager), static_cast<void*>(state.capture_manager))
+    if (wl_display_roundtrip(state.display) < 0 || !state.output || !state.shm || !state.source_manager || !state.capture_manager) {
+        std::cerr << std::format(
+            "missing globals, compositor must support ext_image_capture_source_v1 and "
+            "ext_image_copy_capture_v1 (output={} shm={} source_manager={} capture_manager={})",
+            static_cast<void*>(state.output),
+            static_cast<void*>(state.shm),
+            static_cast<void*>(state.source_manager),
+            static_cast<void*>(state.capture_manager))
                   << std::endl;
         return 1;
     }
     std::cout << std::format("connected to {}, {} iterations per strategy", socket, iterations) << std::endl;
 
     run("A: fresh session/capture", iterations, capture_fresh_session, &state, 5000);
-    std::cout << std::format("  screen {}x{}, {} bytes per frame", state.buffer_width, state.buffer_height,
-                             state.mem_size)
-              << std::endl;
+    std::cout << std::format("  screen {}x{}, {} bytes per frame", state.buffer_width, state.buffer_height, state.mem_size) << std::endl;
 
     // Strategy B: persistent session
     state.constraints_done = false;
@@ -421,14 +428,22 @@ int main(int argc, char** argv)
     auto* source = ext_output_image_capture_source_manager_v1_create_source(state.source_manager, state.output);
     auto* session = ext_image_copy_capture_manager_v1_create_session(state.capture_manager, source, 0);
     ext_image_copy_capture_session_v1_add_listener(session, &session_listener, &state);
-    if (wait_until(&state, [&] { return state.constraints_done || state.session_stopped; }, 5000) != 0
+    if (wait_until(
+            &state,
+            [&] { return state.constraints_done || state.session_stopped; },
+            5000)
+            != 0
         || state.session_stopped || !make_buffer(&state)) {
         std::cerr << "persistent session setup failed" << std::endl;
         return 1;
     }
 
-    run("B: persistent session", iterations,
-        [&](State* s, int timeout_ms) { return capture_persistent_session(s, session, timeout_ms); }, &state, 5000);
+    run(
+        "B: persistent session",
+        iterations,
+        [&](State* s, int timeout_ms) { return capture_persistent_session(s, session, timeout_ms); },
+        &state,
+        5000);
 
     // Strategy C: let the screen settle, then check whether B still returns.
     std::cout << "C: static screen, waiting 3s for the screen to settle..." << std::endl;

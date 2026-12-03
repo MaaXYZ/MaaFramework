@@ -102,8 +102,7 @@ bool wait_until(const WaylandClient& client, int timeout_sec, Pred pred)
         if (remain <= std::chrono::steady_clock::duration::zero()) {
             return false;
         }
-        const auto remain_ms =
-            std::max(1, static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(remain).count()));
+        const auto remain_ms = std::max(1, static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(remain).count()));
         if (!client.process_requests(remain_ms)) {
             return false;
         }

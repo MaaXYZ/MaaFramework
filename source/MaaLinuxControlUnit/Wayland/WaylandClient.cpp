@@ -227,8 +227,7 @@ bool WaylandClient::process_requests(int timeout_ms) const
             events &= ~POLLOUT;
         }
 
-        const auto remain_ms =
-            std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()).count();
+        const auto remain_ms = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()).count();
         if (remain_ms <= 0) {
             wl_display_cancel_read(display_.get());
             return false; // timed out
@@ -281,7 +280,9 @@ bool WaylandClient::sync(int timeout_sec) const
         return false;
     }
     wl_callback_listener listener = { };
-    listener.done = [](void* data, wl_callback*, uint32_t) { *static_cast<bool*>(data) = true; };
+    listener.done = [](void* data, wl_callback*, uint32_t) {
+        *static_cast<bool*>(data) = true;
+    };
     wl_callback_add_listener(callback.get(), &listener, &done);
 
     if (!wait_until(*this, timeout_sec, [&done] { return done; })) {
