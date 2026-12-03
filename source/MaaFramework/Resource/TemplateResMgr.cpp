@@ -7,32 +7,27 @@
 
 MAA_RES_NS_BEGIN
 
-bool TemplateResMgr::lazy_load(const std::filesystem::path& path)
+void TemplateResMgr::add_root(const std::filesystem::path& path)
 {
     LogFunc << VAR(path);
 
     roots_.emplace_back(path);
-    return true;
 }
 
-bool TemplateResMgr::load_file(const std::filesystem::path& path)
+cv::Mat TemplateResMgr::read_file(const std::filesystem::path& path)
 {
     LogFunc << VAR(path);
 
-    if (!std::filesystem::exists(path) || !std::filesystem::is_regular_file(path)) {
+    if (!std::filesystem::is_regular_file(path)) {
         LogError << "path not exists or not a file" << VAR(path);
-        return false;
+        return { };
     }
 
     cv::Mat image = MAA_NS::imread(path);
     if (image.empty()) {
         LogError << "Failed to load image:" << path;
-        return false;
     }
-
-    auto name = path_to_utf8_string(path.filename());
-    image_cache_[name] = { std::move(image) };
-    return true;
+    return image;
 }
 
 void TemplateResMgr::clear()
@@ -66,22 +61,6 @@ std::vector<cv::Mat> TemplateResMgr::load(const std::string& name)
 {
     LogFunc << VAR(name) << VAR(roots_);
 
-    auto load_regular_image = [&](const std::filesystem::path& path) -> cv::Mat {
-        if (!std::filesystem::exists(path)) {
-            LogError << "File does not exist:" << path;
-            return { };
-        }
-        LogDebug << VAR(path);
-
-        cv::Mat image = MAA_NS::imread(path);
-
-        if (image.empty()) {
-            LogError << "Failed to load image:" << path;
-            return { };
-        }
-        return image;
-    };
-
     std::vector<cv::Mat> results;
     // Later loaded bundles override earlier ones: a file only takes the last loaded one,
     // while directories are merged by relative path and later files take precedence.
@@ -99,7 +78,7 @@ std::vector<cv::Mat> TemplateResMgr::load(const std::string& name)
             if (!overridden_relatives.empty()) {
                 continue;
             }
-            cv::Mat image = load_regular_image(path);
+            cv::Mat image = read_file(path);
             if (image.empty()) {
                 return { };
             }
@@ -113,7 +92,7 @@ std::vector<cv::Mat> TemplateResMgr::load(const std::string& name)
                 if (!overridden_relatives.emplace(entry.path().lexically_relative(path)).second) {
                     continue;
                 }
-                cv::Mat image = load_regular_image(entry.path());
+                cv::Mat image = read_file(entry.path());
                 if (image.empty()) {
                     continue;
                 }

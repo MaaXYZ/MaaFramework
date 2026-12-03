@@ -9,12 +9,11 @@
 
 #include "Common/Conf.h"
 #include "DefaultPipelineMgr.h"
-#include "MaaUtils/NonCopyable.hpp"
 #include "PipelineTypes.h"
 
 MAA_RES_NS_BEGIN
 
-class PipelineResMgr : public NonCopyable
+class PipelineResMgr
 {
 public:
     inline static constexpr std::string_view kFilePrefix_Ignore = ".";

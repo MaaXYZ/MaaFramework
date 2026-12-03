@@ -3,6 +3,7 @@
 #include <atomic>
 #include <memory>
 #include <meojson/json.hpp>
+#include <mutex>
 
 #include "Common/Conf.h"
 #include "Common/MaaTypes.h"
@@ -35,7 +36,6 @@ public:
 
     Context(MaaTaskId id, Tasker* tasker, PrivateArg);
     Context(const Context& other);
-    Context(Context&& other) = default;
 
     virtual ~Context() override = default;
 
@@ -95,8 +95,8 @@ public:
     void increment_hit_count(const std::string& node_name);
 
 private:
-    bool override_pipeline_once(const json::object& pipeline_override, const MAA_RES_NS::DefaultPipelineMgr& default_mgr);
-    bool check_pipeline() const;
+    static bool override_pipeline_once(const json::object& input, PipelineDataMap& overrides, const MAA_RES_NS::ResourceMgr& resource);
+    bool commit_pipeline_override(PipelineDataMap overrides, const PipelineDataMap& resource_nodes);
 
     inline static std::atomic<MaaId> next_context_id_ = 0;
     const MaaId context_id_ = ++next_context_id_;
@@ -108,6 +108,7 @@ private:
     Tasker* tasker_ = nullptr;
 
     // context level
+    mutable std::mutex pipeline_mutex_;
     PipelineDataMap pipeline_override_;
     std::unordered_map<std::string, cv::Mat> image_override_;
 

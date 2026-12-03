@@ -1,7 +1,5 @@
 #include "ResourceMgr.h"
 
-#include <tuple>
-
 #include "Global/PluginMgr.h"
 #include "MLProvider.h"
 #include "MaaFramework/MaaMsg.h"
@@ -135,14 +133,13 @@ MaaResId ResourceMgr::post_path(PostPathType type, const std::filesystem::path& 
     std::unique_lock lock(inference_mutex_);
     inference_locked_ = true;
 
-    valid_ = false;
-    hash_cache_.clear();
-
     if (!res_loader_) {
         LogError << "res_loader_ is nullptr";
         return MaaInvalidId;
     }
 
+    auto empty = ResourceState::Empty;
+    state_.compare_exchange_strong(empty, ResourceState::Unavailable);
     return res_loader_->post(PostPathItem { .type = type, .path = path });
 }
 
@@ -167,7 +164,7 @@ MaaStatus ResourceMgr::wait(MaaResId res_id) const
 
 bool ResourceMgr::valid() const
 {
-    return valid_;
+    return state_ != ResourceState::Unavailable;
 }
 
 // https://stackoverflow.com/questions/20511347/a-good-hash-function-for-a-vector
@@ -195,11 +192,13 @@ std::optional<json::object> ResourceMgr::get_load_detail(MaaResId res_id) const
 
 std::string ResourceMgr::get_hash() const
 {
+    auto lock = lock_resources();
     return hash_cache_;
 }
 
 std::vector<std::string> ResourceMgr::get_node_list() const
 {
+    auto lock = lock_resources();
     return pipeline_res_.get_node_list();
 }
 
@@ -249,10 +248,10 @@ void ResourceMgr::post_stop()
     }
 }
 
-std::string ResourceMgr::calc_hash()
+static std::string calc_hash(const std::vector<std::filesystem::path>& paths)
 {
     std::vector<size_t> filesizes;
-    for (const auto& p : paths_) {
+    for (const auto& p : paths) {
         if (!std::filesystem::exists(p)) {
             LogError << "path not exists" << VAR(p);
             continue;
@@ -279,10 +278,7 @@ std::string ResourceMgr::calc_hash()
 
     std::stringstream ss;
     ss << std::hex << hash;
-    hash_cache_ = std::move(ss).str();
-
-    LogInfo << VAR(hash_cache_);
-    return hash_cache_;
+    return std::move(ss).str();
 }
 
 bool ResourceMgr::running() const
@@ -306,6 +302,8 @@ bool ResourceMgr::clear()
         std::scoped_lock details_lock(load_details_mutex_);
         load_details_.clear();
     }
+    // With posts excluded and the loader idle, only synchronous overrides can hold update_mutex_.
+    std::scoped_lock resource_lock(update_mutex_, resources_mutex_);
     pipeline_res_.clear();
     ocr_res_.clear();
     inference_res_.clear();
@@ -316,7 +314,7 @@ bool ResourceMgr::clear()
     inference_locked_ = false;
     inference_device_setted_ = false;
 
-    valid_ = true;
+    state_ = ResourceState::Empty;
 
     return true;
 }
@@ -326,19 +324,34 @@ bool ResourceMgr::override_pipeline(const json::value& pipeline_override)
     LogInfo << VAR(pipeline_override);
 
     std::set<std::string> existing_keys;
-    return pipeline_res_.parse_and_override(pipeline_override, existing_keys, default_pipeline_);
+    std::unique_lock update_lock(update_mutex_);
+    auto candidate = pipeline_res_;
+    if (!candidate.parse_and_override(pipeline_override, existing_keys, default_pipeline_)) {
+        return false;
+    }
+
+    std::unique_lock lock(resources_mutex_);
+    std::swap(pipeline_res_, candidate);
+    if (!pipeline_res_.get_pipeline_data_map().empty()) {
+        state_ = ResourceState::Ready;
+    }
+    return true;
 }
 
 bool ResourceMgr::override_next(const std::string& node_name, const std::vector<std::string>& next)
 {
     LogInfo << VAR(node_name) << VAR(next);
 
-    pipeline_res_.clear_field_source(node_name, "next");
-    if (!PipelineParser::parse_next(next, pipeline_res_.get_pipeline_data_map()[node_name].next)) {
+    std::vector<NodeAttr> parsed;
+    if (!PipelineParser::parse_next(next, parsed)) {
         LogError << "failed to parse_next" << VAR(next);
         return false;
     }
 
+    std::scoped_lock lock(update_mutex_, resources_mutex_);
+    pipeline_res_.get_pipeline_data_map()[node_name].next = std::move(parsed);
+    pipeline_res_.clear_field_source(node_name, "next");
+    state_ = ResourceState::Ready;
     return true;
 }
 
@@ -346,12 +359,15 @@ bool ResourceMgr::override_image(const std::string& image_name, const cv::Mat& i
 {
     LogInfo << VAR(image_name) << VAR(image);
 
+    std::unique_lock lock(resources_mutex_);
     template_res_.set_image(image_name, image);
+    state_ = ResourceState::Ready;
     return true;
 }
 
 std::optional<json::object> ResourceMgr::get_node_data(const std::string& node_name) const
 {
+    auto lock = lock_resources();
     const auto& pp_map = pipeline_res_.get_pipeline_data_map();
     auto it = pp_map.find(node_name);
     if (it == pp_map.end()) {
@@ -359,6 +375,37 @@ std::optional<json::object> ResourceMgr::get_node_data(const std::string& node_n
     }
 
     return PipelineDumper::dump(it->second);
+}
+
+std::vector<std::filesystem::path> ResourceMgr::paths() const
+{
+    auto lock = lock_resources();
+    return paths_;
+}
+
+std::vector<cv::Mat> ResourceMgr::get_image(const std::string& name)
+{
+    // The template cache is populated on first use.
+    std::unique_lock lock(resources_mutex_);
+    return template_res_.get_image(name);
+}
+
+MAA_VISION_NS::OCRSessionPtr ResourceMgr::ocr_session(const std::string& name, const std::string& engine)
+{
+    auto lock = lock_resources();
+    return ocr_res_.session(name, engine);
+}
+
+MAA_VISION_NS::InferenceSessionPtr ResourceMgr::classifier(const std::string& name)
+{
+    auto lock = lock_resources();
+    return inference_res_.classifier(name);
+}
+
+MAA_VISION_NS::InferenceSessionPtr ResourceMgr::detector(const std::string& name)
+{
+    auto lock = lock_resources();
+    return inference_res_.detector(name);
 }
 
 bool ResourceMgr::register_custom_recognition(const std::string& name, MaaCustomRecognitionCallback recognition, void* trans_arg)
@@ -558,8 +605,6 @@ bool ResourceMgr::set_inference_execution_provider(MaaOptionValue value, MaaOpti
 
 bool ResourceMgr::check_and_set_inference_device()
 {
-    std::unique_lock lock(inference_mutex_);
-
     if (inference_device_setted_) {
         return true;
     }
@@ -799,35 +844,21 @@ bool ResourceMgr::run_load(typename AsyncRunner<PostPathItem>::Id id, PostPathIt
     json::array errors;
     bool success = false;
 
-    if (!check_and_set_inference_device()) {
-        // loading on would leave the models to a stale backend, i.e. a silent fallback from NCNN
-        errors.emplace_back(json::object { { "code", "inference_backend_unavailable" } });
-        LogError << "no usable inference backend, skip loading" << VAR(item.path);
-        success = false;
+    try {
+        success = load_and_commit(item, errors);
     }
-    else {
-        switch (item.type) {
-        case PostPathType::Bundle:
-            success = load_bundle(item.path, errors);
-            break;
-        case PostPathType::OcrModel:
-            success = load_ocr_model(item.path);
-            break;
-        case PostPathType::Pipeline:
-            success = load_pipeline(item.path, errors);
-            break;
-        case PostPathType::Image:
-            success = load_image(item.path);
-            break;
-        default:
-            LogError << "Unknown PostPathType" << VAR(static_cast<int>(item.type));
-            success = false;
-            break;
-        }
+    catch (const std::filesystem::filesystem_error& e) {
+        LogError << e.what();
+    }
+    catch (const cv::Exception& e) {
+        LogError << e.what();
+    }
+    catch (const Ort::Exception& e) {
+        LogError << e.what();
+        errors.emplace_back(json::object { { "code", "inference_backend_unavailable" } });
     }
 
-    valid_ = success;
-    cb_detail["hash"] = calc_hash();
+    cb_detail["hash"] = get_hash();
     if (!success && errors.empty()) {
         std::error_code ec;
         bool exists = std::filesystem::exists(item.path, ec);
@@ -849,109 +880,140 @@ bool ResourceMgr::run_load(typename AsyncRunner<PostPathItem>::Id id, PostPathIt
     return success;
 }
 
-bool ResourceMgr::load_bundle(const std::filesystem::path& path, json::array& errors)
+namespace
 {
-    LogFunc << VAR(path);
+struct LoadPaths
+{
+    std::filesystem::path defaults;
+    std::filesystem::path pipeline;
+    std::filesystem::path ocr;
+    std::filesystem::path classifier;
+    std::filesystem::path detector;
+    std::filesystem::path image;
+};
 
-    if (!std::filesystem::exists(path) || !std::filesystem::is_directory(path)) {
-        LogError << "path not exists or not a directory" << VAR(path);
+std::filesystem::path existing_path(const std::filesystem::path& path)
+{
+    return std::filesystem::exists(path) ? path : std::filesystem::path();
+}
+
+bool resolve_load_paths(const PostPathItem& item, LoadPaths& paths)
+{
+    const auto& path = item.path;
+    if (!std::filesystem::exists(path)) {
+        LogError << "path not found" << VAR(path);
         return false;
     }
-
-    if (!check_and_set_inference_device()) {
-        LogError << "no usable inference backend" << VAR(path);
-        return false;
-    }
-
-    paths_.emplace_back(path);
 
     using namespace path_literals;
+    switch (item.type) {
+    case PostPathType::Bundle:
+        if (!std::filesystem::is_directory(path)) {
+            LogError << "bundle is not a directory" << VAR(path);
+            return false;
+        }
+        paths.defaults = existing_path(path / "default_pipeline.jsonc"_path);
+        if (paths.defaults.empty()) {
+            paths.defaults = existing_path(path / "default_pipeline.json"_path);
+        }
+        paths.pipeline = existing_path(path / "pipeline"_path);
+        paths.ocr = existing_path(path / "model"_path / "ocr"_path);
+        paths.classifier = existing_path(path / "model"_path / "classify"_path);
+        paths.detector = existing_path(path / "model"_path / "detect"_path);
+        paths.image = existing_path(path / "image"_path);
+        return !paths.defaults.empty() || !paths.pipeline.empty() || !paths.ocr.empty() || !paths.classifier.empty()
+               || !paths.detector.empty() || !paths.image.empty();
 
-    bool to_load = false;
-    bool ret = true;
-    if (auto jc_path = path / "default_pipeline.jsonc"_path; std::filesystem::exists(jc_path)) {
-        to_load = true;
-        ret &= default_pipeline_.load(jc_path);
+    case PostPathType::Pipeline:
+        paths.pipeline = path;
+        return true;
+    case PostPathType::OcrModel:
+        paths.ocr = path;
+        return true;
+    case PostPathType::Image:
+        paths.image = path;
+        return true;
+    default:
+        LogError << "Unknown PostPathType" << VAR(static_cast<int>(item.type));
+        return false;
     }
-    else if (auto j_path = path / "default_pipeline.json"_path; std::filesystem::exists(j_path)) {
-        to_load = true;
-        ret &= default_pipeline_.load(j_path);
-    }
-
-    if (auto p = path / "pipeline"_path; std::filesystem::exists(p)) {
-        to_load = true;
-        ret &= pipeline_res_.load(p, default_pipeline_, &errors);
-    }
-    if (auto p = path / "model"_path / "ocr"_path; std::filesystem::exists(p)) {
-        to_load = true;
-        ret &= ocr_res_.lazy_load(p);
-    }
-    if (auto p = path / "model"_path / "classify"_path; std::filesystem::exists(p)) {
-        to_load = true;
-        ret &= inference_res_.lazy_load_classifier(p);
-    }
-    if (auto p = path / "model"_path / "detect"_path; std::filesystem::exists(p)) {
-        to_load = true;
-        ret &= inference_res_.lazy_load_detector(p);
-    }
-    if (auto p = path / "image"_path; std::filesystem::exists(p)) {
-        to_load = true;
-        ret &= template_res_.lazy_load(p);
-    }
-
-    LogInfo << VAR(path) << VAR(ret) << VAR(to_load);
-
-    return to_load && ret;
 }
+} // namespace
 
-bool ResourceMgr::load_ocr_model(const std::filesystem::path& path)
+bool ResourceMgr::load_and_commit(const PostPathItem& item, json::array& errors)
 {
-    LogFunc << VAR(path);
-
-    if (!std::filesystem::exists(path) || !std::filesystem::is_directory(path)) {
-        LogError << "path not exists or not a directory" << VAR(path);
+    LoadPaths paths;
+    if (!resolve_load_paths(item, paths)) {
         return false;
     }
 
-    paths_.emplace_back(path);
-
-    return ocr_res_.lazy_load(path);
-}
-
-bool ResourceMgr::load_pipeline(const std::filesystem::path& path, json::array& errors)
-{
-    LogFunc << VAR(path);
-
-    if (!std::filesystem::exists(path)) {
-        LogError << "path not exists" << VAR(path);
+    std::unique_lock update_lock(update_mutex_);
+    std::optional<DefaultPipelineMgr> defaults;
+    bool valid = true;
+    if (!paths.defaults.empty()) {
+        defaults.emplace(default_pipeline_);
+        valid = defaults->load(paths.defaults);
+    }
+    std::optional<PipelineResMgr> pipeline;
+    if (!paths.pipeline.empty()) {
+        pipeline.emplace(pipeline_res_);
+        const auto& default_mgr = defaults ? *defaults : default_pipeline_;
+        if (item.type == PostPathType::Bundle || std::filesystem::is_directory(paths.pipeline)) {
+            valid &= pipeline->load(paths.pipeline, default_mgr, &errors);
+        }
+        else {
+            valid &= pipeline->load_file(paths.pipeline, default_mgr, &errors);
+        }
+    }
+    if (!valid || (!paths.ocr.empty() && !OCRResMgr::valid_root(paths.ocr))) {
         return false;
     }
 
-    paths_.emplace_back(path);
-
-    if (std::filesystem::is_directory(path)) {
-        return pipeline_res_.load(path, default_pipeline_, &errors);
+    cv::Mat image;
+    std::string image_name;
+    if (item.type == PostPathType::Image && !std::filesystem::is_directory(paths.image)) {
+        image = TemplateResMgr::read_file(paths.image);
+        if (image.empty()) {
+            return false;
+        }
+        image_name = path_to_utf8_string(paths.image.filename());
     }
 
-    return pipeline_res_.load_file(path, default_pipeline_, &errors);
-}
+    auto loaded_paths = paths_;
+    loaded_paths.emplace_back(item.path);
+    auto hash = calc_hash(loaded_paths);
 
-bool ResourceMgr::load_image(const std::filesystem::path& path)
-{
-    LogFunc << VAR(path);
-
-    if (!std::filesystem::exists(path)) {
-        LogError << "path not exists" << VAR(path);
+    std::scoped_lock lock(inference_mutex_, resources_mutex_);
+    if (!check_and_set_inference_device()) {
+        errors.emplace_back(json::object { { "code", "inference_backend_unavailable" } });
+        LogError << "no usable inference backend" << VAR(item.path);
         return false;
     }
-
-    paths_.emplace_back(path);
-
-    if (std::filesystem::is_directory(path)) {
-        return template_res_.lazy_load(path);
+    if (defaults) {
+        std::swap(default_pipeline_, *defaults);
     }
-
-    return template_res_.load_file(path);
+    if (pipeline) {
+        std::swap(pipeline_res_, *pipeline);
+    }
+    if (!paths.ocr.empty()) {
+        ocr_res_.add_root(paths.ocr);
+    }
+    if (!paths.classifier.empty()) {
+        inference_res_.add_classifier_root(paths.classifier);
+    }
+    if (!paths.detector.empty()) {
+        inference_res_.add_detector_root(paths.detector);
+    }
+    if (!image.empty()) {
+        template_res_.set_image(image_name, image);
+    }
+    else if (!paths.image.empty()) {
+        template_res_.add_root(paths.image);
+    }
+    paths_ = std::move(loaded_paths);
+    hash_cache_ = std::move(hash);
+    state_ = ResourceState::Ready;
+    return true;
 }
 
 bool ResourceMgr::check_stop()
@@ -971,6 +1033,7 @@ bool ResourceMgr::check_stop()
 
 std::optional<json::object> ResourceMgr::get_default_recognition_param(const std::string& reco_type) const
 {
+    auto lock = lock_resources();
     using namespace MAA_RES_NS::Recognition;
 
     auto type_iter = kTypeMap.find(reco_type);
@@ -1024,6 +1087,7 @@ std::optional<json::object> ResourceMgr::get_default_recognition_param(const std
 
 std::optional<json::object> ResourceMgr::get_default_action_param(const std::string& action_type) const
 {
+    auto lock = lock_resources();
     using namespace MAA_RES_NS::Action;
 
     auto type_iter = kTypeMap.find(action_type);

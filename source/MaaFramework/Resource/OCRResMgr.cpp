@@ -92,7 +92,7 @@ bool OCRResMgr::use_coreml(uint32_t coreml_flag)
     return use_cpu();
 }
 
-bool OCRResMgr::lazy_load(const std::filesystem::path& path)
+bool OCRResMgr::valid_root(const std::filesystem::path& path)
 {
     LogFunc << VAR(path);
 
@@ -101,7 +101,6 @@ bool OCRResMgr::lazy_load(const std::filesystem::path& path)
         return false;
     }
 
-    bool has_file = false;
     for (auto& entry : std::filesystem::recursive_directory_iterator(path)) {
         auto& entry_path = entry.path();
         if (entry.is_directory()) {
@@ -110,20 +109,18 @@ bool OCRResMgr::lazy_load(const std::filesystem::path& path)
 
         auto filename = entry_path.filename();
         if (filename == kDetModelFilename || filename == kRecModelFilename || filename == kKeysFilename) {
-            has_file = true;
-            break;
+            return true;
         }
     }
 
-    if (!has_file) {
-        LogError << "model file not found" << VAR(path) << VAR(kDetModelFilename) << VAR(kRecModelFilename) << VAR(kKeysFilename);
-        return false;
-    }
+    LogError << "model file not found" << VAR(path) << VAR(kDetModelFilename) << VAR(kRecModelFilename) << VAR(kKeysFilename);
+    return false;
+}
 
+void OCRResMgr::add_root(const std::filesystem::path& path)
+{
     std::unique_lock lock(session_mutex_);
     roots_.emplace_back(path);
-
-    return true;
 }
 
 void OCRResMgr::clear()

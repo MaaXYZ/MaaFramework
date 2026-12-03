@@ -612,6 +612,27 @@ class PipelineContractTest(unittest.TestCase):
                 self.assertFalse(self.resource.override_pipeline(pipeline))
                 self.assertEqual(self.resource.node_list, [])
 
+    def test_resource_override_commits_only_a_complete_batch(self):
+        self.assertTrue(self.resource.override_pipeline({"A": {"post_delay": 100}}))
+        before = self.resource.get_node_data("A")
+        self.assertFalse(self.resource.override_pipeline({"A": {"post_delay": 200}, "Added": {}, "Z": 42}))
+        self.assertEqual(self.resource.get_node_data("A"), before)
+        self.assertEqual(self.resource.node_list, ["A"])
+
+        # Building a resource can introduce a reference and define its target in a later call.
+        self.assertTrue(self.resource.override_pipeline({"A": {"post_delay": 200, "next": ["Later"]}}))
+        self.assertTrue(self.resource.override_pipeline({"Later": {}}))
+        self.assertEqual(self.resource.get_node_data("A")["post_delay"], 200)
+        self.assertEqual(self.resource.get_node_data("A")["next"][0]["name"], "Later")
+
+    def test_invalid_override_next_preserves_existing_and_absent_nodes(self):
+        self.assertTrue(self.resource.override_pipeline({"A": {"next": ["Target"]}, "Target": {}}))
+        for name in ("A", "New"):
+            with self.subTest(name=name):
+                before = self.resource.get_node_data(name)
+                self.assertFalse(self.resource.override_next(name, ["Other", "[JumpBack]"]))
+                self.assertEqual(self.resource.get_node_data(name), before)
+
     def test_node_attribute_string_normalization(self):
         dumped = self.assert_roundtrip(
             {
@@ -780,6 +801,70 @@ class PipelineFileTest(unittest.TestCase):
         self.assertEqual(self.resource.get_node_object("Node").timeout, 1234)
         self.assertEqual(set(self.resource.node_list), {"Node", "New"})
 
+    def test_failed_pipeline_load_preserves_last_commit_and_error_detail(self):
+        source = self.root / "nodes.json"
+        invalid = {"A": {"post_delay": 200, "next": ["Missing"]}, "Added": {}}
+        for path in (source, source.parent):
+            with self.subTest(path=path):
+                resource = Resource()
+                clean = Resource()
+                source.write_text(json.dumps({"A": {"post_delay": 100}}), encoding="utf-8")
+                self.assertTrue(resource.post_pipeline(path).wait().succeeded)
+                self.assertTrue(clean.post_pipeline(path).wait().succeeded)
+                before = resource.get_node_data("A")
+                previous_hash = resource.hash
+                source.write_text(json.dumps(invalid), encoding="utf-8")
+                job = resource.post_pipeline(path).wait()
+                self.assertTrue(job.failed)
+                detail = resource.get_load_detail(job.job_id)
+                error = detail["errors"][0]
+                self.assertEqual((error["code"], error["target"]), ("node_reference_not_found", "Missing"))
+                self.assertEqual(Path(error["file"]), source)
+                self.assertEqual(detail["hash"], previous_hash)
+                self.assertEqual(resource.hash, previous_hash)
+                self.assertTrue(resource.loaded)
+                self.assertEqual(resource.node_list, ["A"])
+                self.assertEqual(resource.get_node_data("A"), before)
+
+                source.write_text(json.dumps({**invalid, "Missing": {}}), encoding="utf-8")
+                self.assertTrue(resource.post_pipeline(path).wait().succeeded)
+                self.assertTrue(clean.post_pipeline(path).wait().succeeded)
+                self.assertEqual(resource.hash, clean.hash)
+                self.assertEqual(resource.get_node_data("A")["post_delay"], 200)
+                self.assertEqual(set(resource.node_list), {"A", "Added", "Missing"})
+                self.assertEqual(resource.get_load_detail(job.job_id), detail)
+
+    def test_bundle_rolls_back_nodes_and_defaults_if_model_load_fails(self):
+        base = self.root / "base"
+        overlay = self.root / "overlay"
+        for bundle, delay in (("base", 100), ("overlay", 200)):
+            self.write_json(
+                f"{bundle}/default_pipeline.json",
+                {"Default": {"post_delay": delay}, "Click": {"action": "Click", "pressure": delay // 10}},
+            )
+        self.write_json("base/pipeline/main.json", {"A": {}})
+        self.write_json("overlay/pipeline/main.json", {"A": {"post_delay": 200}, "Added": {}})
+        invalid_model = self.write_json("overlay/model/ocr", {})
+
+        self.assertTrue(self.resource.post_bundle(base).wait().succeeded)
+        before = self.resource.get_node_data("A")
+        previous_hash = self.resource.hash
+        job = self.resource.post_bundle(overlay).wait()
+        self.assertTrue(job.failed)
+        self.assertTrue(self.resource.get_load_detail(job.job_id)["errors"])
+        self.assertTrue(self.resource.loaded)
+        self.assertEqual(self.resource.hash, previous_hash)
+        self.assertEqual(self.resource.get_node_data("A"), before)
+        self.assertIsNone(self.resource.get_node_data("Added"))
+        self.assertTrue(self.resource.override_pipeline({"Probe": {}}))
+        self.assertEqual(self.resource.get_node_data("Probe")["post_delay"], 100)
+        self.assertEqual(self.resource.get_default_action_param(p.JActionType.Click).pressure, 10)
+
+        invalid_model.unlink()
+        self.assertTrue(self.resource.post_bundle(overlay).wait().succeeded)
+        self.assertEqual(self.resource.get_node_data("Added")["post_delay"], 200)
+        self.assertEqual(self.resource.get_default_action_param(p.JActionType.Click).pressure, 20)
+
     def test_post_pipeline_file_and_jsonc(self):
         path = self.root / "配置.jsonc"
         path.write_text(
@@ -811,8 +896,11 @@ class PipelineFileTest(unittest.TestCase):
         path = self.write_json("invalid.json", [1, 2, 3])
         self.assertTrue(self.resource.post_pipeline(path).wait().failed)
 
-    def test_missing_pipeline_file_fails(self):
+    def test_missing_pipeline_file_preserves_a_resource_built_with_overrides(self):
+        self.assertTrue(self.resource.override_pipeline({"A": {"post_delay": 100}}))
         self.assertTrue(self.resource.post_pipeline(self.root / "missing.json").wait().failed)
+        self.assertTrue(self.resource.loaded)
+        self.assertEqual(self.resource.get_node_data("A")["post_delay"], 100)
 
     def test_default_pipeline_and_algorithm_parameters(self):
         self.write_json(

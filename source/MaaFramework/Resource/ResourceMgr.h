@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <mutex>
+#include <shared_mutex>
 
 #include "Base/AsyncRunner.hpp"
 #include "Common/MaaTypes.h"
@@ -90,27 +91,18 @@ public: // MaaResource
 
 public:
     void post_stop();
-    std::string calc_hash();
+
+    // Hold this lock while reading the pipeline and its defaults together.
+    [[nodiscard]] auto lock_resources() const { return std::shared_lock(resources_mutex_); }
 
     const auto& pipeline_res() const { return pipeline_res_; }
-
-    auto& pipeline_res() { return pipeline_res_; }
-
-    const auto& ocr_res() const { return ocr_res_; }
-
-    auto& ocr_res() { return ocr_res_; }
-
-    const auto& inference_res() const { return inference_res_; }
-
-    auto& inference_res() { return inference_res_; }
-
-    const auto& template_res() const { return template_res_; }
-
-    auto& template_res() { return template_res_; }
-
     const auto& default_pipeline() const { return default_pipeline_; }
 
-    const std::vector<std::filesystem::path>& paths() const { return paths_; }
+    std::vector<std::filesystem::path> paths() const;
+    std::vector<cv::Mat> get_image(const std::string& name);
+    MAA_VISION_NS::OCRSessionPtr ocr_session(const std::string& name, const std::string& engine);
+    MAA_VISION_NS::InferenceSessionPtr classifier(const std::string& name);
+    MAA_VISION_NS::InferenceSessionPtr detector(const std::string& name);
 
     CustomRecognitionSession custom_recognition(const std::string& name) const;
     CustomActionSession custom_action(const std::string& name) const;
@@ -135,16 +127,16 @@ private:
     MaaResId post_path(PostPathType type, const std::filesystem::path& path);
 
     bool run_load(typename AsyncRunner<PostPathItem>::Id id, PostPathItem item);
-    bool load_bundle(const std::filesystem::path& path, json::array& errors);
-    bool load_ocr_model(const std::filesystem::path& path);
-    bool load_pipeline(const std::filesystem::path& path, json::array& errors);
-    bool load_image(const std::filesystem::path& path);
+    bool load_and_commit(const PostPathItem& item, json::array& errors);
     bool check_stop();
 
 private:
     bool need_to_stop_ = false;
 
 private:
+    // Serialize writers while candidates are prepared. Readers only need the committed resources.
+    std::mutex update_mutex_;
+    mutable std::shared_mutex resources_mutex_;
     DefaultPipelineMgr default_pipeline_;
     PipelineResMgr pipeline_res_;
     OCRResMgr ocr_res_;
@@ -158,8 +150,16 @@ private:
     std::vector<std::filesystem::path> paths_;
     mutable std::mutex load_details_mutex_;
     std::unordered_map<MaaResId, json::object> load_details_;
-    mutable std::string hash_cache_;
-    std::atomic_bool valid_ = true;
+    std::string hash_cache_;
+    // An empty resource can run tasks supplied entirely by an override. The first post
+    // needs to succeed before it becomes usable again, unless a resource was already built.
+    enum class ResourceState
+    {
+        Empty,
+        Unavailable,
+        Ready,
+    };
+    std::atomic<ResourceState> state_ = ResourceState::Empty;
 
     std::unique_ptr<AsyncRunner<PostPathItem>> res_loader_ = nullptr;
     EventDispatcher notifier_;

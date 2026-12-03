@@ -279,14 +279,7 @@ RecoResult Recognizer::ocr(const MAA_VISION_NS::OCRerParam& param, const std::st
     return build_result(
         name,
         "OCR",
-        OCRer(
-            image_,
-            rois,
-            param,
-            resource()->ocr_res().session(param.model, param.engine),
-            name,
-            std::move(color_filter),
-            ocr_cache_.get()));
+        OCRer(image_, rois, param, resource()->ocr_session(param.model, param.engine), name, std::move(color_filter), ocr_cache_.get()));
 }
 
 RecoResult Recognizer::nn_classify(const MAA_VISION_NS::NeuralNetworkClassifierParam& param, const std::string& name)
@@ -309,12 +302,10 @@ RecoResult Recognizer::nn_classify(const MAA_VISION_NS::NeuralNetworkClassifierP
         return { };
     }
 
-    auto& inference_res = resource()->inference_res();
-
     return build_result(
         name,
         "NeuralNetworkClassify",
-        NeuralNetworkClassifier(image_, rois, param, inference_res.classifier(param.model), name, &nn_cache_->classifiers));
+        NeuralNetworkClassifier(image_, rois, param, resource()->classifier(param.model), name, &nn_cache_->classifiers));
 }
 
 RecoResult Recognizer::nn_detect(const MAA_VISION_NS::NeuralNetworkDetectorParam& param, const std::string& name)
@@ -337,12 +328,10 @@ RecoResult Recognizer::nn_detect(const MAA_VISION_NS::NeuralNetworkDetectorParam
         return { };
     }
 
-    auto& inference_res = resource()->inference_res();
-
     return build_result(
         name,
         "NeuralNetworkDetect",
-        NeuralNetworkDetector(image_, rois, param, inference_res.detector(param.model), name, &nn_cache_->detectors));
+        NeuralNetworkDetector(image_, rois, param, resource()->detector(param.model), name, &nn_cache_->detectors));
 }
 
 RecoResult Recognizer::custom_recognize(const MAA_VISION_NS::CustomRecognitionParam& param, const std::string& name)
@@ -680,7 +669,7 @@ void Recognizer::prefetch_batch_ocr(const std::vector<MAA_VISION_NS::OCRerParam>
         if (rois.size() < OCRBatcher::kBatchSize) {
             continue;
         }
-        auto session = resource()->ocr_res().session(model, "Default");
+        auto session = resource()->ocr_session(model, "Default");
         if (!session || !session->supports_cache()) {
             continue;
         }

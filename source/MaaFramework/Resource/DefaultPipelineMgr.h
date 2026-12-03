@@ -8,12 +8,11 @@
 #include <meojson/json.hpp>
 
 #include "Common/Conf.h"
-#include "MaaUtils/NonCopyable.hpp"
 #include "PipelineTypes.h"
 
 MAA_RES_NS_BEGIN
 
-class DefaultPipelineMgr : public NonCopyable
+class DefaultPipelineMgr
 {
 public:
     bool load(const std::filesystem::path& path);

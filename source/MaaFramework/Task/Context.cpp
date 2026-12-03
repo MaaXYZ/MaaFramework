@@ -16,6 +16,20 @@
 
 MAA_TASK_NS_BEGIN
 
+namespace
+{
+const PipelineData* find_node(const std::string& name, const PipelineDataMap& overrides, const PipelineDataMap& resource_nodes)
+{
+    if (auto it = overrides.find(name); it != overrides.end()) {
+        return &it->second;
+    }
+    if (auto it = resource_nodes.find(name); it != resource_nodes.end()) {
+        return &it->second;
+    }
+    return nullptr;
+}
+} // namespace
+
 std::shared_ptr<Context> Context::create(MaaTaskId id, Tasker* tasker)
 {
     LogDebug << VAR(id) << VAR_VOIDP(tasker);
@@ -56,12 +70,13 @@ Context::Context(const Context& other)
     , operation_(other.operation_)
     , task_id_(other.task_id_)
     , tasker_(other.tasker_)
-    , pipeline_override_(other.pipeline_override_)
     , image_override_(other.image_override_)
     , task_state_(other.task_state_)
     , need_to_stop_(other.need_to_stop_)
 // don't copy clone_holder_
 {
+    std::lock_guard lock(other.pipeline_mutex_);
+    pipeline_override_ = other.pipeline_override_;
     LogDebug << VAR(other.getptr());
 }
 
@@ -211,7 +226,11 @@ bool Context::wait_freezes(std::chrono::milliseconds time, const cv::Rect& box, 
     }
 
     // 从 DefaultPipelineMgr 获取默认值
-    const auto& default_param = resource->default_pipeline().get_pipeline().pre_wait_freezes;
+    MAA_RES_NS::WaitFreezesParam default_param;
+    {
+        auto lock = resource->lock_resources();
+        default_param = resource->default_pipeline().get_pipeline().pre_wait_freezes;
+    }
 
     // 解析 wait_freezes_param
     MAA_RES_NS::WaitFreezesParam param;
@@ -254,20 +273,23 @@ bool Context::override_pipeline(const json::value& pipeline_override)
         LogError << "resource not bound";
         return false;
     }
-    auto& default_mgr = resource->default_pipeline();
-
-    bool ret = false;
+    std::lock_guard lock(pipeline_mutex_);
+    auto resource_lock = resource->lock_resources();
+    auto overrides = pipeline_override_;
     if (pipeline_override.is_object()) {
-        ret = override_pipeline_once(pipeline_override.as_object(), default_mgr);
+        if (!override_pipeline_once(pipeline_override.as_object(), overrides, *resource)) {
+            return false;
+        }
     }
     else if (pipeline_override.is_array()) {
-        ret = true;
         for (const auto& val : pipeline_override.as_array()) {
             if (!val.is_object()) {
                 LogError << "input is not json array of object" << VAR(pipeline_override);
                 return false;
             }
-            ret &= override_pipeline_once(val.as_object(), default_mgr);
+            if (!override_pipeline_once(val.as_object(), overrides, *resource)) {
+                return false;
+            }
         }
     }
     else {
@@ -275,27 +297,36 @@ bool Context::override_pipeline(const json::value& pipeline_override)
         return false;
     }
 
-    return ret && check_pipeline();
+    return commit_pipeline_override(std::move(overrides), resource->pipeline_res().get_pipeline_data_map());
 }
 
 bool Context::override_next(const std::string& node_name, const std::vector<std::string>& next)
 {
     LogTrace << VAR(getptr()) << VAR(node_name) << VAR(next);
 
-    auto data_opt = get_pipeline_data(node_name);
-    if (!data_opt) {
+    auto* resource = tasker_ ? tasker_->resource() : nullptr;
+    if (!resource) {
+        LogError << "resource not bound";
+        return false;
+    }
+    std::lock_guard lock(pipeline_mutex_);
+    auto resource_lock = resource->lock_resources();
+    const auto& nodes = resource->pipeline_res().get_pipeline_data_map();
+    const auto* previous = find_node(node_name, pipeline_override_, nodes);
+    if (!previous) {
         LogError << "get_pipeline_data failed, task not exist" << VAR(node_name);
         return false;
     }
 
-    if (!MAA_RES_NS::PipelineParser::parse_next(next, data_opt->next)) {
+    auto node = *previous;
+    if (!MAA_RES_NS::PipelineParser::parse_next(next, node.next)) {
         LogError << "failed to parse_next" << VAR(next);
         return false;
     }
 
-    pipeline_override_.insert_or_assign(node_name, std::move(*data_opt));
-
-    return check_pipeline();
+    auto overrides = pipeline_override_;
+    overrides.insert_or_assign(node_name, std::move(node));
+    return commit_pipeline_override(std::move(overrides), nodes);
 }
 
 bool Context::override_image(const std::string& image_name, const cv::Mat& image)
@@ -370,6 +401,7 @@ std::optional<std::string> Context::get_anchor(const std::string& anchor_name) c
 
 std::optional<PipelineData> Context::get_pipeline_data(const std::string& node_name) const
 {
+    std::lock_guard lock(pipeline_mutex_);
     auto override_it = pipeline_override_.find(node_name);
     if (override_it != pipeline_override_.end()) {
         LogDebug << "found in override" << VAR(node_name);
@@ -386,6 +418,7 @@ std::optional<PipelineData> Context::get_pipeline_data(const std::string& node_n
         return std::nullopt;
     }
 
+    auto resource_lock = resource->lock_resources();
     const auto& raw_pp_map = resource->pipeline_res().get_pipeline_data_map();
     auto raw_it = raw_pp_map.find(node_name);
     if (raw_it != raw_pp_map.end()) {
@@ -432,7 +465,7 @@ std::vector<cv::Mat> Context::get_images(const std::vector<std::string>& names)
             continue;
         }
 
-        auto imgs = resource->template_res().get_image(name);
+        auto imgs = resource->get_image(name);
         results.insert(results.end(), std::make_move_iterator(imgs.begin()), std::make_move_iterator(imgs.end()));
     }
 
@@ -459,42 +492,33 @@ void Context::increment_hit_count(const std::string& node_name)
     task_state_->hit_count[node_name]++;
 }
 
-bool Context::override_pipeline_once(const json::object& pipeline_override, const MAA_RES_NS::DefaultPipelineMgr& default_mgr)
+bool Context::override_pipeline_once(const json::object& input, PipelineDataMap& overrides, const MAA_RES_NS::ResourceMgr& resource)
 {
-    // LogTrace << VAR(getptr()) << VAR(pipeline_override);
-
-    for (const auto& [key, value] : pipeline_override) {
+    const auto& default_mgr = resource.default_pipeline();
+    const auto& nodes = resource.pipeline_res().get_pipeline_data_map();
+    for (const auto& [name, value] : input) {
+        const auto* previous = find_node(name, overrides, nodes);
         PipelineData result;
-        auto default_result = get_pipeline_data(key).value_or(default_mgr.get_pipeline());
-        bool ret = MAA_RES_NS::PipelineParser::parse_node(key, value, result, default_result, default_mgr);
-        if (!ret) {
-            LogError << "parse_task failed" << VAR(key) << VAR(value);
+        if (!MAA_RES_NS::PipelineParser::parse_node(name, value, result, previous ? *previous : default_mgr.get_pipeline(), default_mgr)) {
+            LogError << "parse_task failed" << VAR(name) << VAR(value);
             return false;
         }
-
-        pipeline_override_.insert_or_assign(key, std::move(result));
+        overrides.insert_or_assign(name, std::move(result));
     }
-
     return true;
 }
 
-bool Context::check_pipeline() const
+bool Context::commit_pipeline_override(PipelineDataMap overrides, const PipelineDataMap& resource_nodes)
 {
-    if (!tasker_) {
-        LogError << "tasker is null";
+    auto all = resource_nodes;
+    for (const auto& [name, node] : overrides) {
+        all.insert_or_assign(name, node);
+    }
+    if (!MAA_RES_NS::PipelineChecker::check_all_validity(all)) {
         return false;
     }
-    auto* resource = tasker_->resource();
-    if (!resource) {
-        LogError << "resource not bound";
-        return false;
-    }
-
-    auto raw = resource->pipeline_res().get_pipeline_data_map();
-    auto all = pipeline_override_;
-    all.merge(raw);
-
-    return MAA_RES_NS::PipelineChecker::check_all_validity(all);
+    pipeline_override_.swap(overrides);
+    return true;
 }
 
 MAA_TASK_NS_END

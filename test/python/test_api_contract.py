@@ -396,6 +396,10 @@ class ResourceContractTest(unittest.TestCase):
                 try:
                     first.wait()
                     self.assertTrue(entered.wait(10), "queued load did not start")
+                    first_hash = resource.get_load_detail(first.job_id)["hash"]
+                    self.assertTrue(first_hash)
+                    self.assertEqual(resource.hash, first_hash)
+                    self.assertTrue(resource.loaded)
                     self.assertFalse(resource.clear())
                 finally:
                     release.set()
@@ -415,6 +419,15 @@ class ResourceContractTest(unittest.TestCase):
     def test_load_diagnostics_do_not_attribute_runtime_overrides_to_files(self):
         self.assertTrue(self.resource.post_bundle(self.bundle).wait().succeeded)
         self.assertTrue(self.resource.override_next("Entry", ["Missing"]))
+        overlay = self.bundle / "overlay.json"
+        overlay.write_text('{"Entry": {"next": ["OtherMissing"]}}', encoding="utf-8")
+        rejected = self.resource.post_pipeline(overlay).wait()
+        self.assertTrue(rejected.failed)
+        rejected_error = self.resource.get_load_detail(rejected.job_id)["errors"][0]
+        self.assertEqual(rejected_error["target"], "OtherMissing")
+        self.assertEqual(Path(rejected_error["file"]), overlay)
+        self.assertEqual(rejected_error["pointer"], "/Entry/next")
+
         addition = self.bundle / "addition.json"
         addition.write_text('{"Other": {}}', encoding="utf-8")
         job = self.resource.post_pipeline(addition).wait()
@@ -501,6 +514,24 @@ class ResourceContractTest(unittest.TestCase):
         image_path = self.bundle / "template.png"
         write_png(image_path, image)
         self.assertTrue(self.resource.post_image(image_path).wait().succeeded)
+        self.assert_template_recognized(image)
+
+    def test_failed_bundle_keeps_previous_template_search_path(self):
+        image = numpy.random.default_rng(2026).integers(0, 256, (24, 32, 3), dtype=numpy.uint8)
+        (self.bundle / "image").mkdir()
+        write_png(self.bundle / "image" / "template.png", image)
+        self.assertTrue(self.resource.post_bundle(self.bundle).wait().succeeded)
+
+        overlay = self.bundle / "overlay"
+        (overlay / "image").mkdir(parents=True)
+        write_png(overlay / "image" / "template.png", 255 - image)
+        (overlay / "pipeline").mkdir()
+        (overlay / "pipeline" / "invalid.json").write_text('{"Bad": {"next": ["Missing"]}}', encoding="utf-8")
+        self.assertTrue(self.resource.post_bundle(overlay).wait().failed)
+        # First lookup after the failed load exercises the roots, bypassing any earlier cache hit.
+        self.assert_template_recognized(image)
+
+    def assert_template_recognized(self, image):
         controller = RecordingController()
         controller.image = image
         self.assertTrue(controller.post_connection().wait().succeeded)
@@ -810,6 +841,8 @@ class TaskerContractTest(unittest.TestCase):
             self.assertTrue(job.running)
             self.assertTrue(self.tasker.running)
             self.assertTrue(job.override_pipeline({"Entry": {"next": []}}))
+            self.assertFalse(job.override_pipeline([{"Entry": {"next": ["Finish"]}}, {"New": {"next": ["Missing"]}}]))
+            self.assertTrue(job.override_pipeline([{"New": {"next": ["Finish"]}}, {"New": {"post_delay": 0}}]))
         finally:
             release.set()
             job.wait()
@@ -988,6 +1021,25 @@ class TaskerContractTest(unittest.TestCase):
             self.assertIsNone(clone.get_anchor("checkpoint"))
             self.assertEqual(context.get_task_job().job_id, argv.task_detail.task_id)
             self.assertEqual(context.tasker.controller.uuid, self.controller.uuid)
+
+        self.run_context_probe(probe)
+
+    def test_context_failed_overrides_preserve_previous_nodes(self):
+        def probe(context, argv):
+            self.assertTrue(context.override_pipeline({"Entry": {"post_delay": 100}}))
+            previous = context.get_node_data("Entry")
+            for invalid in ({"post_delay": "invalid"}, {"next": ["Missing"]}):
+                self.assertFalse(context.override_pipeline({"Entry": {"post_delay": 200}, "New": invalid}))
+                self.assertEqual(context.get_node_data("Entry"), previous)
+                self.assertIsNone(context.get_node_data("New"))
+            self.assertFalse(context.override_next("Entry", ["Missing"]))
+            self.assertEqual(context.get_node_data("Entry"), previous)
+
+            self.assertTrue(context.override_pipeline({"Entry": {"next": ["New"], "post_delay": 200}, "New": {}}))
+            entry = context.get_node_object("Entry")
+            self.assertEqual(entry.post_delay, 200)
+            self.assertEqual([item.name for item in entry.next], ["New"])
+            self.assertIsNotNone(context.get_node_data("New"))
 
         self.run_context_probe(probe)
 

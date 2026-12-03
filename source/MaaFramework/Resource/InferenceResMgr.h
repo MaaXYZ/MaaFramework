@@ -35,8 +35,8 @@ public:
     // returns false if MaaFW is built without NCNN
     bool use_ncnn();
 
-    bool lazy_load_classifier(const std::filesystem::path& path);
-    bool lazy_load_detector(const std::filesystem::path& path);
+    void add_classifier_root(const std::filesystem::path& path);
+    void add_detector_root(const std::filesystem::path& path);
     void clear();
 
 public:

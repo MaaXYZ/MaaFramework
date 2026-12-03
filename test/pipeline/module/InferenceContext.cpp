@@ -196,7 +196,7 @@ bool test_provider_context(const std::filesystem::path& testset_dir)
         return false;
     }
 
-    manager.lazy_load_classifier(testset_dir / "NeuralNetworkCache");
+    manager.add_classifier_root(testset_dir / "NeuralNetworkCache");
     if (!completes_while_locked([&] { return manager.classifier("classifier.onnx") != nullptr; })) {
         std::cerr << "CPU model loading was blocked after a failed or reset GPU provider\n";
         return false;

@@ -36,7 +36,8 @@ public:
     // returns false if MaaFW is built without NCNN
     bool use_ncnn();
 
-    bool lazy_load(const std::filesystem::path& path);
+    static bool valid_root(const std::filesystem::path& path);
+    void add_root(const std::filesystem::path& path);
     void clear();
     bool configure_wechat(const json::value& config);
 
