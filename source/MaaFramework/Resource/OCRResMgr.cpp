@@ -26,6 +26,12 @@ OCRResMgr::OCRResMgr()
 
 bool OCRResMgr::use_cpu()
 {
+    std::lock_guard lock(session_mutex_);
+    return use_cpu_locked();
+}
+
+bool OCRResMgr::use_cpu_locked()
+{
     LogInfo;
 
     use_ncnn_ = false;
@@ -43,6 +49,8 @@ bool OCRResMgr::use_cpu()
 
 bool OCRResMgr::use_cuda(int device_id)
 {
+    std::lock_guard lock(session_mutex_);
+
     LogInfo << VAR(device_id);
 
     use_ncnn_ = false;
@@ -57,6 +65,8 @@ bool OCRResMgr::use_cuda(int device_id)
 
 bool OCRResMgr::use_directml(int device_id)
 {
+    std::lock_guard lock(session_mutex_);
+
     LogInfo << VAR(device_id);
 
     use_ncnn_ = false;
@@ -71,6 +81,8 @@ bool OCRResMgr::use_directml(int device_id)
 
 bool OCRResMgr::use_webgpu(int device_id)
 {
+    std::lock_guard lock(session_mutex_);
+
     LogInfo << VAR(device_id);
 
     use_ncnn_ = false;
@@ -84,6 +96,12 @@ bool OCRResMgr::use_webgpu(int device_id)
 }
 
 bool OCRResMgr::use_ncnn()
+{
+    std::lock_guard lock(session_mutex_);
+    return use_ncnn_locked();
+}
+
+bool OCRResMgr::use_ncnn_locked()
 {
     LogInfo;
 
@@ -107,6 +125,9 @@ bool OCRResMgr::use_external_backend(std::shared_ptr<BackendPlugin> backend, std
         LogError << "External backend is not ready for OCR";
         return false;
     }
+
+    std::lock_guard lock(session_mutex_);
+
     if (!sessions_.empty() && !use_external_backend_) {
         LogError << "OCR sessions of another engine already loaded, ignore external backend switch";
         return false;
@@ -124,7 +145,8 @@ bool OCRResMgr::use_coreml(uint32_t coreml_flag)
 {
     LogWarn << "CoreML is deprecated and no longer shipped. OCR falls back to CPU; use WebGPU instead" << VAR(coreml_flag);
 
-    return use_cpu();
+    std::lock_guard lock(session_mutex_);
+    return use_cpu_locked();
 }
 
 bool OCRResMgr::lazy_load(const std::filesystem::path& path)
@@ -253,23 +275,32 @@ MAA_VISION_NS::OCRSessionPtr OCRResMgr::load_external_session(const std::string&
         if (session) {
             return session;
         }
-        LogWarn << "External backend OCR failed, falling back to FastDeploy CPU" << VAR(dir);
+        LogWarn << "External backend OCR failed, falling back to FastDeploy CPU for this model" << VAR(dir);
         break;
     }
 
-    use_external_backend_ = false;
-    external_backend_.reset();
-    det_option_.UseCpu();
-    rec_option_.UseCpu();
-    det_option_.SetCpuThreadNum(4);
-    rec_option_.SetCpuThreadNum(4);
+    // Only this model leaves the external backend. Clearing use_external_backend_ here would take the accelerator
+    // away from every OCR resource in the manager, including the ones not loaded yet and the ones that would have
+    // compiled fine, because one rec.onnx can fail on an op this device cannot lower. session() caches what this
+    // call returns, so the retried model keeps the CPU session it fell back to without affecting the others.
+    return load_fastdeploy_cpu_session(name);
+}
 
-    auto rec = recer(name);
+MAA_VISION_NS::OCRSessionPtr OCRResMgr::load_fastdeploy_cpu_session(const std::string& name)
+{
+    fastdeploy::RuntimeOption det_option = det_option_;
+    fastdeploy::RuntimeOption rec_option = rec_option_;
+    det_option.UseCpu();
+    rec_option.UseCpu();
+    det_option.SetCpuThreadNum(4);
+    rec_option.SetCpuThreadNum(4);
+
+    auto rec = load_recer(name, &rec_option);
     if (!rec) {
         return nullptr;
     }
-    auto det = deter(name);
-    auto ocr = det ? ocrer(name) : nullptr;
+    auto det = load_deter(name, &det_option);
+    auto ocr = det ? ocrer_from(det, rec, name) : nullptr;
     return std::make_shared<FastDeployOCRSession>(std::move(det), std::move(rec), std::move(ocr));
 }
 
@@ -341,84 +372,21 @@ std::shared_ptr<fastdeploy::pipeline::PPOCRv4> OCRResMgr::ocrer(const std::strin
         return iter->second;
     }
 
-    auto ocrer = load_ocrer(name);
-    if (ocrer) {
-        ocrers_.emplace(name, ocrer);
-    }
-
-    return ocrer;
-}
-
-std::shared_ptr<fastdeploy::vision::ocr::DBDetector> OCRResMgr::load_deter(const std::string& name)
-{
-    using namespace path_literals;
-
-    LogFunc << VAR(name) << VAR(roots_);
-
-    for (const auto& root : roots_ | std::views::reverse) {
-        const auto dir = root / MAA_NS::path(name);
-        const auto model_path = dir / kDetModelFilename;
-        if (!std::filesystem::exists(model_path)) {
-            continue;
-        }
-        LogDebug << VAR(model_path);
-
-        const InferenceContext context(det_option_.device != fastdeploy::Device::CPU);
-        auto det = context.make_shared<fastdeploy::vision::ocr::DBDetector>(
-            path_to_utf8_string(model_path),
-            std::string(),
-            det_option_,
-            fastdeploy::ModelFormat::ONNX);
-        if (!det || !det->Initialized()) {
-            LogError << "Failed to load DBDetector:" << VAR(name) << VAR(det) << VAR(det->Initialized());
-            return nullptr;
-        }
-        return det;
-    }
-
-    return nullptr;
-}
-
-std::shared_ptr<fastdeploy::vision::ocr::Recognizer> OCRResMgr::load_recer(const std::string& name)
-{
-    using namespace path_literals;
-
-    LogFunc << VAR(name) << VAR(roots_);
-
-    for (const auto& root : roots_ | std::views::reverse) {
-        const auto dir = root / MAA_NS::path(name);
-        const auto model_path = dir / kRecModelFilename;
-        const auto label_path = dir / kKeysFilename;
-        if (!std::filesystem::exists(model_path) || !std::filesystem::exists(label_path)) {
-            continue;
-        }
-        LogDebug << VAR(model_path);
-
-        const InferenceContext context(rec_option_.device != fastdeploy::Device::CPU);
-        auto rec = context.make_shared<fastdeploy::vision::ocr::Recognizer>(
-            path_to_utf8_string(model_path),
-            std::string(),
-            path_to_utf8_string(label_path),
-            rec_option_,
-            fastdeploy::ModelFormat::ONNX);
-        if (!rec || !rec->Initialized()) {
-            LogError << "Failed to load Recognizer:" << VAR(name) << VAR(rec) << VAR(rec->Initialized());
-            return nullptr;
-        }
-        return rec;
-    }
-
-    return nullptr;
-}
-
-std::shared_ptr<fastdeploy::pipeline::PPOCRv4> OCRResMgr::load_ocrer(const std::string& name)
-{
-    using namespace path_literals;
-
-    LogFunc << VAR(name) << VAR(roots_);
-
     auto det = deter(name);
     auto rec = recer(name);
+    auto ocr = ocrer_from(det, rec, name);
+    if (ocr) {
+        ocrers_.emplace(name, ocr);
+    }
+
+    return ocr;
+}
+
+std::shared_ptr<fastdeploy::pipeline::PPOCRv4> OCRResMgr::ocrer_from(
+    const std::shared_ptr<fastdeploy::vision::ocr::DBDetector>& det,
+    const std::shared_ptr<fastdeploy::vision::ocr::Recognizer>& rec,
+    const std::string& name)
+{
     if (!det || !rec) {
         LogError << "Failed to load det or rec:" << VAR(name) << VAR(det) << VAR(rec);
         return nullptr;
@@ -433,6 +401,72 @@ std::shared_ptr<fastdeploy::pipeline::PPOCRv4> OCRResMgr::load_ocrer(const std::
         return nullptr;
     }
     return ocr;
+}
+
+std::shared_ptr<fastdeploy::vision::ocr::DBDetector> OCRResMgr::load_deter(const std::string& name, const fastdeploy::RuntimeOption* option)
+{
+    using namespace path_literals;
+
+    LogFunc << VAR(name) << VAR(roots_);
+
+    const fastdeploy::RuntimeOption& det_option = option ? *option : det_option_;
+
+    for (const auto& root : roots_ | std::views::reverse) {
+        const auto dir = root / MAA_NS::path(name);
+        const auto model_path = dir / kDetModelFilename;
+        if (!std::filesystem::exists(model_path)) {
+            continue;
+        }
+        LogDebug << VAR(model_path);
+
+        const InferenceContext context(det_option.device != fastdeploy::Device::CPU);
+        auto det = context.make_shared<fastdeploy::vision::ocr::DBDetector>(
+            path_to_utf8_string(model_path),
+            std::string(),
+            det_option,
+            fastdeploy::ModelFormat::ONNX);
+        if (!det || !det->Initialized()) {
+            LogError << "Failed to load DBDetector:" << VAR(name) << VAR(det) << VAR(det->Initialized());
+            return nullptr;
+        }
+        return det;
+    }
+
+    return nullptr;
+}
+
+std::shared_ptr<fastdeploy::vision::ocr::Recognizer> OCRResMgr::load_recer(const std::string& name, const fastdeploy::RuntimeOption* option)
+{
+    using namespace path_literals;
+
+    LogFunc << VAR(name) << VAR(roots_);
+
+    const fastdeploy::RuntimeOption& rec_option = option ? *option : rec_option_;
+
+    for (const auto& root : roots_ | std::views::reverse) {
+        const auto dir = root / MAA_NS::path(name);
+        const auto model_path = dir / kRecModelFilename;
+        const auto label_path = dir / kKeysFilename;
+        if (!std::filesystem::exists(model_path) || !std::filesystem::exists(label_path)) {
+            continue;
+        }
+        LogDebug << VAR(model_path);
+
+        const InferenceContext context(rec_option.device != fastdeploy::Device::CPU);
+        auto rec = context.make_shared<fastdeploy::vision::ocr::Recognizer>(
+            path_to_utf8_string(model_path),
+            std::string(),
+            path_to_utf8_string(label_path),
+            rec_option,
+            fastdeploy::ModelFormat::ONNX);
+        if (!rec || !rec->Initialized()) {
+            LogError << "Failed to load Recognizer:" << VAR(name) << VAR(rec) << VAR(rec->Initialized());
+            return nullptr;
+        }
+        return rec;
+    }
+
+    return nullptr;
 }
 
 MAA_RES_NS_END

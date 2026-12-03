@@ -876,12 +876,40 @@ bool ResourceMgr::use_external_backend()
         target_device = "CPU";
     }
     else if (inference_device_ == MaaInferenceDevice_Auto) {
-        if (std::ranges::find(devices, "NPU") != devices.end() && !backend->device_unavailable("NPU") && backend->probe("NPU")) {
-            target_device = "NPU";
-            probed = true;
+        // Try the accelerator first, then whatever else the backend reports, with the portable CPU device last.
+        // A device whose probe fails is skipped instead of being picked twice: devices.front() is usually the NPU
+        // that just failed, the second probe then rejects the whole backend and the resource loses the accelerator
+        // for every model, including the OCR ones the CPU device could serve.
+        std::vector<std::string> ordered;
+        ordered.reserve(devices.size());
+        std::string cpu_device;
+        for (const auto& device : devices) {
+            if (device == "NPU") {
+                ordered.emplace_back(device);
+            }
+            else if (device == "CPU") {
+                cpu_device = device;
+            }
+            else {
+                ordered.emplace_back(device);
+            }
         }
-        else {
-            target_device = devices.front();
+        if (!cpu_device.empty()) {
+            ordered.emplace_back(cpu_device);
+        }
+
+        for (const auto& device : ordered) {
+            if (backend->device_unavailable(device) || !backend->probe(device)) {
+                LogWarn << "External inference device is not usable, trying the next one" << VAR(external_backend_id_) << VAR(device);
+                continue;
+            }
+            target_device = device;
+            probed = true;
+            break;
+        }
+        if (target_device.empty()) {
+            LogWarn << "No external inference device passed its probe" << VAR(external_backend_id_) << VAR(devices);
+            return false;
         }
     }
     else if (inference_device_ >= MaaInferenceDevice_0) {

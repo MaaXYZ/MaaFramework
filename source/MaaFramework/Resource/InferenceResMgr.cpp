@@ -630,6 +630,15 @@ MAA_VISION_NS::InferenceSessionPtr InferenceResMgr::load(const std::string& name
         }
 
         if (config.engine == MAA_VISION_NS::InferenceEngine::ExternalBackend) {
+            // A backend that does not declare onnx cannot compile this model, and BackendInferenceSession refuses it,
+            // so every NN model in the resource would fail to load while the accelerator is perfectly usable for the
+            // OCR models it does support. Hand this model to the ONNXRuntime state in the snapshot instead: it is the
+            // CPU provider unless the caller configured another one, and engine_ stays ExternalBackend.
+            if (!config.external_backend || (config.external_backend->manifest().capabilities & MAA_BACKEND_CAP_ONNX) == 0) {
+                LogWarn << "external backend has no onnx capability, loading the model on onnxruntime" << VAR(path);
+                return load_ort(path, config);
+            }
+
             LogDebug << "Loading external backend model" << VAR(path) << VAR(config.external_device_id);
             return BackendInferenceSession::create(config.external_backend, path, config.external_device_id);
         }
