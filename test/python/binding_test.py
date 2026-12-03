@@ -60,7 +60,7 @@ from maa.define import (
     MaaStringBufferHandle,
 )
 from maa.context import Context, ContextEventSink
-from maa.event_sink import EventSink
+from maa.event_sink import EventSink, NotificationType
 from maa.pipeline import JRecognitionType, JActionType, JOCR, JClick, JTemplateMatch
 
 analyzed: bool = False
@@ -1346,6 +1346,7 @@ def test_tasker_clear_cache():
     nested_task_ids = {}
     task_events = []
     terminal_states = {}
+    typed_terminals = {}
 
     class CaptureTask(TaskerEventSink):
         def on_raw_notification(self, tasker, msg, details):
@@ -1353,7 +1354,12 @@ def test_tasker_clear_cache():
             if msg != "Tasker.Task.Starting":
                 task_id = details["task_id"]
                 status = Library.framework().MaaTaskerStatus(tasker._handle, task_id)
-                terminal_states[task_id] = (status, tasker.get_task_detail(task_id))
+                waited = Library.framework().MaaTaskerWait(tasker._handle, task_id)
+                terminal_states[task_id] = (status, waited, tasker.get_task_detail(task_id))
+
+        def on_tasker_task(self, tasker, noti_type, detail):
+            if noti_type != NotificationType.Starting:
+                typed_terminals.setdefault(detail.task_id, []).append(noti_type)
 
     class Capture(ContextEventSink):
         def on_raw_notification(self, context, msg, details):
@@ -1524,16 +1530,18 @@ def test_tasker_clear_cache():
 
             for job, status, events in (
                 (finished, MaaStatusEnum.succeeded, ["Tasker.Task.Starting", "Tasker.Task.Succeeded"]),
-                (running, MaaStatusEnum.cancelled, ["Tasker.Task.Starting", "Tasker.Task.Cancelled"]),
-                (queued, MaaStatusEnum.cancelled, ["Tasker.Task.Cancelled"]),
+                (running, MaaStatusEnum.cancelled, ["Tasker.Task.Starting", "Tasker.Task.Succeeded"]),
+                (queued, MaaStatusEnum.cancelled, ["Tasker.Task.Failed"]),
                 (stop, MaaStatusEnum.succeeded, ["Tasker.Task.Starting", "Tasker.Task.Succeeded"]),
             ):
                 assert Library.framework().MaaTaskerWait(tasker._handle, job.job_id) == status
                 assert Library.framework().MaaTaskerStatus(tasker._handle, job.job_id) == status
                 detail = job.get()
                 assert job.done and detail is not None and detail.status.done
-                callback_status, callback_detail = terminal_states[job.job_id]
-                assert callback_status == status
+                callback_status, callback_wait, callback_detail = terminal_states[job.job_id]
+                assert callback_status == callback_wait == status
+                expected_type = NotificationType.Cancelled if status == MaaStatusEnum.cancelled else NotificationType.Succeeded
+                assert typed_terminals[job.job_id] == [expected_type]
                 for snapshot in (detail, callback_detail):
                     assert snapshot.status.succeeded == (status == MaaStatusEnum.succeeded)
                     assert snapshot.status.cancelled == (status == MaaStatusEnum.cancelled)
@@ -1546,6 +1554,7 @@ def test_tasker_clear_cache():
             assert tasker.clear_cache()
             for job in (finished, running, queued, stop):
                 assert Library.framework().MaaTaskerStatus(tasker._handle, job.job_id) == MaaStatusEnum.invalid
+                assert Library.framework().MaaTaskerWait(tasker._handle, job.job_id) == MaaStatusEnum.invalid
                 assert job.get() is None
         finally:
             for event in release.values():

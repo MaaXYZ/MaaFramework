@@ -375,13 +375,10 @@ MaaStatusEnum Tasker::run_task(RunnerId runner_id, TaskPtr task_ptr)
         result = task_ptr->termination_status(succeeded);
         runtime_cache_.set_task_status(task_id, entry, result);
     }
-    LogInfo << "task end:" << VAR(cb_detail) << VAR(result);
     cb_detail["reason"] = task_ptr->termination_reason(result);
-    notifier_.notify(
-        this,
-        result == MaaStatus_Cancelled ? MaaMsg_Tasker_Task_Cancelled
-                                      : (result == MaaStatus_Succeeded ? MaaMsg_Tasker_Task_Succeeded : MaaMsg_Tasker_Task_Failed),
-        cb_detail);
+    LogInfo << "task end:" << VAR(cb_detail);
+    // Keep waking clients that subscribe by the legacy terminal names during the migration.
+    notifier_.notify(this, succeeded ? MaaMsg_Tasker_Task_Succeeded : MaaMsg_Tasker_Task_Failed, cb_detail);
 
     if (controller_ && !task_runner_->pending()) {
         controller_->wait(controller_->post_inactive());

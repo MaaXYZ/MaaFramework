@@ -368,25 +368,34 @@ export async function runApiContractTests() {
                 }
             })
             try {
+                const finished = await tasker.post_task('Finish').wait()
                 const running = await tasker.post_task('Entry').wait()
                 assert.ok(stop && queued)
                 assert.equal(await stop.wait().succeeded, true)
-                for (const job of [running, queued]) {
-                    assert.equal(await tasker.wait(job.id), maa.Status.Cancelled)
-                    assert.equal(job.cancelled, true)
+                const voluntary = await tasker.post_task('Finish', { Finish: { action: 'StopTask' } }).wait()
+                for (const [job, status, terminalName] of [
+                    [finished, maa.Status.Succeeded, 'Task.Succeeded'],
+                    [running, maa.Status.Cancelled, 'Task.Succeeded'],
+                    [queued, maa.Status.Cancelled, 'Task.Failed'],
+                    [stop, maa.Status.Succeeded, 'Task.Succeeded'],
+                    [voluntary, maa.Status.Succeeded, 'Task.Succeeded']
+                ] as const) {
+                    assert.equal(await tasker.wait(job.id), status)
+                    assert.equal(job.status, status)
+                    assert.equal(job.cancelled, status === maa.Status.Cancelled)
                     assert.equal(job.done, true)
-                    assert.equal(job.get()?.status, maa.Status.Cancelled)
-                    const terminal = events.filter(
-                        e => String(e.task_id) === job.id && e.msg !== 'Task.Starting'
-                    )
+                    assert.equal(job.get()?.status, status)
+                    const captured = events.filter(e => String(e.task_id) === job.id)
+                    const terminal = [terminalName, status, job.cancelled ? 'cancelled' : 'completed']
                     assert.deepEqual(
-                        terminal.map(e => [e.msg, e.reason]),
-                        [['Task.Cancelled', 'cancelled']]
+                        captured.map(e => [e.msg, e.status, e.reason]),
+                        job === queued ? [terminal] : [['Task.Starting', maa.Status.Running, undefined], terminal]
                     )
                 }
                 assert.deepEqual(queued.get()?.nodes, [])
                 tasker.clear_cache()
-                for (const job of [running, queued, stop]) {
+                for (const job of [finished, running, queued, stop, voluntary]) {
+                    assert.equal(await tasker.wait(job.id), maa.Status.Invalid)
                     assert.equal(job.status, maa.Status.Invalid)
                     assert.equal(job.get(), null)
                 }
