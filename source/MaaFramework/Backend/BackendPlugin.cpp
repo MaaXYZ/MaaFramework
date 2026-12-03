@@ -146,17 +146,30 @@ std::vector<std::filesystem::path> BackendPlugin::candidate_extension_dirs(std::
         candidates.emplace_back(lib_dir / "extensions" / id_path);
         candidates.emplace_back(lib_dir.parent_path() / "extensions" / id_path);
     }
-    std::error_code ec;
-    const auto cwd = std::filesystem::current_path(ec);
-    if (!ec && !cwd.empty()) {
-        candidates.emplace_back(cwd / "extensions" / id_path);
-    }
+
+    // There is deliberately no current-working-directory candidate. An extension is native code that runs inside the
+    // host process, and the CWD is attacker-writable for the usual launch paths (double-clicking a shortcut, a
+    // download directory, a scheduled task, `\\?\UNC\...` shares), so accepting `<cwd>/extensions/<id>/manifest.json`
+    // would let a dropped dll execute with the host's privileges. Only the host-configured MAA_BACKEND_DIR and the
+    // packaged layout next to MaaCore are trusted roots; a host that needs another location sets MAA_BACKEND_DIR.
     return candidates;
 }
 
 bool BackendPlugin::is_valid_backend_id(std::string_view backend_id) noexcept
 {
     return is_valid_backend_id_impl(backend_id);
+}
+
+bool BackendPlugin::is_device_health_failure(MaaBackendStatus status) noexcept
+{
+    switch (status) {
+    case MAA_BACKEND_ERR_DEVICE_DISABLED:
+    case MAA_BACKEND_ERR_LOCK_TIMEOUT:
+    case MAA_BACKEND_ERR_INIT_FAILED:
+        return true;
+    default:
+        return false;
+    }
 }
 
 std::shared_ptr<BackendPlugin> BackendPlugin::get_or_load(std::string_view backend_id)

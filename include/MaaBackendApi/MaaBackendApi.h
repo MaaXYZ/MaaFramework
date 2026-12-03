@@ -39,6 +39,17 @@ extern "C"
 #define MAA_BACKEND_CAP_EXCLUSIVE_LOCK (1ULL << 5)
 #define MAA_BACKEND_CAP_MODEL_INTROSPECTION (1ULL << 6)
 
+    // What the MaaFW host expects each bit for:
+    //   onnx                NN models (classifier / detector). Without it those models stay on ONNXRuntime CPU.
+    //   model_introspection NN models too: Vision resizes its input from InferenceSession::input_shape(), which only
+    //                       introspection can report. OCR sessions pass an explicit shape and need no bit here.
+    //   dynamic_batch       before MaaFW submits a multi-crop OCR batch; without it it infers one crop per call.
+    //   ocr_det / ocr_rec   advisory: which model families the backend compiles. MaaFW does not gate on them, an
+    //                       unsupported model simply fails to compile and falls back per session.
+    //   device_info         maa_backend_device_info.
+    //   exclusive_lock      maa_backend_lock_acquire actually guards something on this device. MaaFW never calls it
+    //                       (see maa_backend_session_infer), so the bit changes no host behaviour today.
+
     typedef enum MaaBackendStatus
     {
         MAA_BACKEND_OK = 0,
@@ -99,6 +110,9 @@ extern "C"
         maa_backend_init(const char* cache_root_utf8, const char* backend_config_utf8, char* err_buf, size_t err_cap);
     MAA_BACKEND_API void maa_backend_shutdown(void);
 
+    // Device ids are backend-defined, with one host contract: the portable CPU fallback must be reported exactly as
+    // "CPU". That is the id MaaFW switches a session to after an accelerator failure, and a backend without it simply
+    // never falls back.
     MAA_BACKEND_API MaaBackendStatus maa_backend_devices(MaaBackendDeviceList* out_devices, char* err_buf, size_t err_cap);
     MAA_BACKEND_API MaaBackendStatus
         maa_backend_probe(const char* device_id_utf8, const char* model_path_utf8, char* err_buf, size_t err_cap);
@@ -131,6 +145,11 @@ extern "C"
         char* err_buf,
         size_t err_cap);
 
+    // caller_holds_lock is 1 only when the calling thread already owns maa_backend_lock_acquire for this session's
+    // device, so the backend may skip taking its own device guard. It must be 0 otherwise: a device lock is not
+    // required to be recursive, so holding it and still passing 0 deadlocks, and passing 1 without holding it removes
+    // the only guard between concurrent inferences. MaaFW never calls maa_backend_lock_acquire, so it always
+    // serializes per session and passes 0.
     MAA_BACKEND_API MaaBackendStatus maa_backend_session_infer(
         MaaBackendSessionHandle handle,
         const MaaBackendTensorView* input,

@@ -89,6 +89,11 @@ public:
 
     static std::optional<BackendManifest> read_manifest(const std::filesystem::path& manifest_path);
 
+    // Whether a status describes the device rather than the model put on it. maa_backend_mark_device_unavailable is a
+    // process-wide circuit breaker that lasts for the whole run, so a per-model compile or argument failure must not
+    // trip it: an unrelated session would avoid hardware that is perfectly healthy.
+    static bool is_device_health_failure(MaaBackendStatus status) noexcept;
+
     bool ready() const noexcept { return ready_; }
 
     const BackendManifest& manifest() const noexcept { return manifest_; }
