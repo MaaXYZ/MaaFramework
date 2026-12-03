@@ -306,6 +306,7 @@ bool ResourceMgr::clear()
         std::scoped_lock details_lock(load_details_mutex_);
         load_details_.clear();
     }
+    default_pipeline_.clear();
     pipeline_res_.clear();
     ocr_res_.clear();
     inference_res_.clear();
