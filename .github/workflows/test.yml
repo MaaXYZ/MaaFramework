@@ -561,7 +561,7 @@ jobs:
               shell: bash
               run: |
                   cmake -S test/package -B build-package \
-                    -DCMAKE_PREFIX_PATH="$PWD/install" \
+                    -DCMAKE_PREFIX_PATH="$PWD/install;$PWD/source/MaaUtils/MaaDeps/vcpkg/installed/maa-${{ matrix.arch == 'x86_64' && 'x64' || 'arm64' }}-osx" \
                     -DBoost_DIR="$PWD/source/MaaUtils/MaaDeps/vcpkg/installed/maa-${{ matrix.arch == 'x86_64' && 'x64' || 'arm64' }}-osx/share/boost" \
                     -DOpenCV_DIR="$PWD/source/MaaUtils/MaaDeps/vcpkg/installed/maa-${{ matrix.arch == 'x86_64' && 'x64' || 'arm64' }}-osx/share/opencv4" \
                     -DCMAKE_BUILD_TYPE=Debug
