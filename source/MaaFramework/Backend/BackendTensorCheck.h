@@ -25,7 +25,10 @@ inline bool backend_dims_product(const int64_t* shape, size_t rank, size_t& out_
 
     size_t total = 1;
     for (size_t i = 0; i < rank; ++i) {
-        if (shape[i] <= 0 || shape[i] > static_cast<int64_t>(SIZE_MAX)) {
+        // A positive int64 always fits in size_t, so the only per-dimension rejects are the sign and, below, the
+        // product. (Comparing against static_cast<int64_t>(SIZE_MAX) would not work: SIZE_MAX wraps to -1 there and
+        // would reject every shape, which is exactly how a valid { 1, 3, 32, 32 } classifier input failed CI.)
+        if (shape[i] <= 0) {
             return false;
         }
         const size_t dim = static_cast<size_t>(shape[i]);

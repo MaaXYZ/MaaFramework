@@ -2,11 +2,14 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <vector>
 
 #include "Backend/BackendPlugin.h"
+#include "Backend/BackendTensorCheck.h"
 #include "MaaFramework/MaaAPI.h"
 #include "Resource/BackendInferenceSession.h"
 #include "Vision/NeuralNetworkClassifier.h"
@@ -90,6 +93,66 @@ bool set_external_provider(MaaResource* res, const char* backend_id, MaaInferenc
     return MaaResourceSetOption(res, MaaResOption_InferenceDevice, &dev, sizeof(dev));
 }
 
+// Pure logic, no plugin needed. Every branch here decides whether a real inference result is accepted, so a
+// permanently-false product check looks identical to "the backend is broken" instead of "the validator is broken":
+// the { 1, 3, 32, 32 } case below is the classifier input that a valid-shape reject once threw away.
+bool check_tensor_validation()
+{
+    size_t count = 0;
+    const std::vector<int64_t> nchw { 1, 3, 32, 32 };
+    if (!MAA_RES_NS::backend_dims_product(nchw.data(), nchw.size(), count) || count != 3072) {
+        std::cerr << "Tensor validation rejected a valid NCHW shape\n";
+        return false;
+    }
+
+    const std::vector<int64_t> wide(MAA_BACKEND_MAX_OUTPUT_RANK + 1, 2);
+    if (MAA_RES_NS::backend_dims_product(wide.data(), wide.size(), count) || MAA_RES_NS::backend_rank_valid(wide.size())) {
+        std::cerr << "Tensor validation accepted a rank past the ABI shape array\n";
+        return false;
+    }
+
+    const std::vector<int64_t> zeroed { 1, 0, 32 };
+    const std::vector<int64_t> negated { 1, -1, 32 };
+    if (MAA_RES_NS::backend_dims_product(zeroed.data(), zeroed.size(), count)
+        || MAA_RES_NS::backend_dims_product(negated.data(), negated.size(), count)) {
+        std::cerr << "Tensor validation accepted a non-positive dimension\n";
+        return false;
+    }
+
+    const std::vector<int64_t> overflowing { INT64_MAX, INT64_MAX };
+    if (MAA_RES_NS::backend_dims_product(overflowing.data(), overflowing.size(), count)) {
+        std::cerr << "Tensor validation accepted an overflowing product\n";
+        return false;
+    }
+
+    std::vector<float> pixels(4, 1.0F);
+    MaaBackendOutputBuffer buf { };
+    buf.data = pixels.data();
+    buf.rank = 2;
+    buf.shape[0] = 1;
+    buf.shape[1] = 4;
+    buf.element_count = 4;
+    if (!MAA_RES_NS::backend_output_consistent(buf, count) || count != 4) {
+        std::cerr << "Tensor validation rejected a self-consistent output\n";
+        return false;
+    }
+
+    buf.element_count = 2;
+    if (MAA_RES_NS::backend_output_consistent(buf, count)) {
+        std::cerr << "Tensor validation accepted an output shorter than its own shape\n";
+        return false;
+    }
+
+    buf.element_count = 4;
+    buf.shape[1] = INT32_MAX;
+    if (MAA_RES_NS::backend_output_consistent(buf, count)) {
+        std::cerr << "Tensor validation accepted a shape beyond the element cap\n";
+        return false;
+    }
+
+    return true;
+}
+
 } // namespace
 
 bool test_generic_backend(
@@ -97,6 +160,10 @@ bool test_generic_backend(
     const std::filesystem::path& testset_dir,
     const std::filesystem::path& work_dir)
 {
+    if (!check_tensor_validation()) {
+        return false;
+    }
+
     std::filesystem::path mock_root = exe_dir / "mock_extensions";
     if (!std::filesystem::exists(mock_root / "mock_backend" / "manifest.json")) {
         mock_root = testset_dir / "mock_extensions";
