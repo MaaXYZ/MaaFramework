@@ -1180,11 +1180,28 @@ class TaskerEventSink(EventSink):
     def on_raw_notification(self, tasker: Tasker, msg: str, details: dict[str, Any]) -> None:
         pass
 
+    @staticmethod
+    def _task_notification_type(tasker: Tasker, msg: str, details: dict[str, Any]) -> NotificationType:
+        noti_type = EventSink._notification_type(msg)
+        if details.get("reason") != "cancelled" or msg not in ("Tasker.Task.Succeeded", "Tasker.Task.Failed"):
+            return noti_type
+        # Legacy StopTask also sent Succeeded/cancelled. Only a live, local
+        # callback can distinguish it: the runner still owns this job and no
+        # external stop is in progress. Agent notifications can arrive later.
+        if (
+            noti_type == NotificationType.Succeeded
+            and not Library.is_agent_server()
+            and Status(tasker._task_status(details["task_id"])).running
+            and not tasker.stopping
+        ):
+            return NotificationType.Succeeded
+        return NotificationType.Cancelled
+
     def _on_raw_notification(self, handle: ctypes.c_void_p, msg: str, details: dict[str, Any]) -> None:
         tasker = Tasker(handle=handle)
+        noti_type = self._task_notification_type(tasker, msg, details)
         self.on_raw_notification(tasker, msg, details)
 
-        noti_type = EventSink._notification_type(msg)
         if msg.startswith("Tasker.Task"):
             detail = self.TaskerTaskDetail(
                 reason=details.get("reason"),

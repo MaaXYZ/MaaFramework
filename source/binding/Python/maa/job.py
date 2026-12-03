@@ -61,7 +61,7 @@ class Job:
         """判断作业是否已完成 / Check if job is done
 
         Returns:
-            bool: 是否已完成（成功或失败） / Whether done (succeeded or failed)
+            bool: 是否已完成（成功、失败或取消） / Whether done (succeeded, failed or cancelled)
         """
         return self.status.done
 
@@ -82,6 +82,11 @@ class Job:
             bool: 是否失败 / Whether failed
         """
         return self.status.failed
+
+    @property
+    def cancelled(self) -> bool:
+        """判断作业是否已取消 / Check if the job was cancelled"""
+        return self.status.cancelled
 
     @property
     def pending(self) -> bool:

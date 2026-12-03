@@ -6,6 +6,11 @@
 #include "../foundation/spec.h"
 #include "ext.h"
 
+static bool is_done(MaaStatus status)
+{
+    return status == MaaStatus_Succeeded || status == MaaStatus_Failed || status == MaaStatus_Cancelled;
+}
+
 maajs::ValueType JobImpl::get_source()
 {
     return source.Value();
@@ -18,7 +23,7 @@ MaaId JobImpl::get_id()
 
 MaaStatus JobImpl::get_status()
 {
-    if (!status || (*status != MaaStatus_Succeeded && *status != MaaStatus_Failed)) {
+    if (!status || !is_done(*status)) {
         status = maajs::CallMemberHelper<MaaStatus>(source.Value(), "status", id);
     }
     return *status;
@@ -31,7 +36,7 @@ maajs::PromiseType JobImpl::wait(maajs::ValueType self, maajs::EnvType)
     auto newPro =
         maajs::PromiseThen(pro, self.As<maajs::ObjectType>(), [](const maajs::CallbackInfo&, maajs::ObjectType self) { return self; });
 
-    std::vector<std::string> forwards = { "status", "done", "succeeded", "failed" };
+    std::vector<std::string> forwards = { "status", "done", "succeeded", "failed", "cancelled" };
     for (auto key : forwards) {
         auto newProPtr = std::make_shared<maajs::ObjectRefType>(maajs::PersistentObject(newPro));
 
@@ -97,7 +102,7 @@ maajs::ValueType JobImpl::get()
 
 bool JobImpl::get_done()
 {
-    return get_succeeded() || get_failed();
+    return is_done(get_status());
 }
 
 bool JobImpl::get_succeeded()
@@ -108,6 +113,11 @@ bool JobImpl::get_succeeded()
 bool JobImpl::get_failed()
 {
     return get_status() == MaaStatus_Failed;
+}
+
+bool JobImpl::get_cancelled()
+{
+    return get_status() == MaaStatus_Cancelled;
 }
 
 bool JobImpl::get_running()
@@ -142,6 +152,7 @@ void JobImpl::init_proto(maajs::ObjectType proto, maajs::FunctionType)
     MAA_BIND_GETTER(proto, "done", JobImpl::get_done);
     MAA_BIND_GETTER(proto, "succeeded", JobImpl::get_succeeded);
     MAA_BIND_GETTER(proto, "failed", JobImpl::get_failed);
+    MAA_BIND_GETTER(proto, "cancelled", JobImpl::get_cancelled);
     MAA_BIND_GETTER(proto, "running", JobImpl::get_running);
     MAA_BIND_GETTER(proto, "pending", JobImpl::get_pending);
 }

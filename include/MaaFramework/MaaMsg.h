@@ -77,12 +77,14 @@
  *     task_id: number,
  *     entry: string,
  *     uuid: string,
- *     hash: string
+ *     hash: string,
+ *     reason?: string,  // terminal events only
  * }
  */
 #define MaaMsg_Tasker_Task_Starting ("Tasker.Task.Starting")
 #define MaaMsg_Tasker_Task_Succeeded ("Tasker.Task.Succeeded")
 #define MaaMsg_Tasker_Task_Failed ("Tasker.Task.Failed")
+#define MaaMsg_Tasker_Task_Cancelled ("Tasker.Task.Cancelled")
 /// @}
 
 /**
@@ -219,7 +221,7 @@
 /** Additive runtime correlation. Context notifications include context_id,
  * parent_task_id (0 for a root task), task_parent and parent ({kind, id} or null).
  * IDs identify executions, never node definitions or pointer addresses.
- * Terminal reason is independent of legacy MaaStatus, including cancelled.
+ * A cancelled nested task has MaaStatus_Cancelled in its task detail.
  */
 #define MaaMsg_Context_Task_Starting ("Context.Task.Starting")
 #define MaaMsg_Context_Task_Succeeded ("Context.Task.Succeeded")

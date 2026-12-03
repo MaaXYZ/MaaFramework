@@ -14,12 +14,13 @@ struct JobImpl : public maajs::NativeClassBase
 
     maajs::ValueType get_source();
     MaaId get_id();
-    MaaStatus get_status();
+    virtual MaaStatus get_status();
     maajs::PromiseType wait(maajs::ValueType self, maajs::EnvType env);
     virtual maajs::ValueType get();
     bool get_done();
     bool get_succeeded();
     bool get_failed();
+    bool get_cancelled();
     bool get_running();
     bool get_pending();
 

@@ -50,6 +50,7 @@ enum MaaStatusEnum
     MaaStatus_Succeeded = 3000,
     MaaStatus_Failed = 4000,
     // MaaStatus_Timeout = 5000,
+    MaaStatus_Cancelled = 6000,
 };
 
 typedef int32_t MaaLoggingLevel;

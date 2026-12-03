@@ -16,12 +16,14 @@ declare global {
                 done: Promise<boolean>
                 succeeded: Promise<boolean>
                 failed: Promise<boolean>
+                cancelled: Promise<boolean>
                 get(): Promise<Result>
             }
             get(): Result
             get done(): boolean
             get succeeded(): boolean
             get failed(): boolean
+            get cancelled(): boolean
             get running(): boolean
             get pending(): boolean
         }

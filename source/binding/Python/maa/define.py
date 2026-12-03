@@ -171,6 +171,7 @@ class MaaStatusEnum(IntEnum):
     running = 2000
     succeeded = 3000
     failed = 4000
+    cancelled = 6000
 
 
 MaaLoggingLevel = ctypes.c_int32
@@ -960,7 +961,7 @@ class Status:
 
     @property
     def done(self) -> bool:
-        return self._status in [MaaStatusEnum.succeeded, MaaStatusEnum.failed]
+        return self._status in (MaaStatusEnum.succeeded, MaaStatusEnum.failed, MaaStatusEnum.cancelled)
 
     @property
     def succeeded(self) -> bool:
@@ -969,6 +970,10 @@ class Status:
     @property
     def failed(self) -> bool:
         return self._status == MaaStatusEnum.failed
+
+    @property
+    def cancelled(self) -> bool:
+        return self._status == MaaStatusEnum.cancelled
 
     @property
     def pending(self) -> bool:
