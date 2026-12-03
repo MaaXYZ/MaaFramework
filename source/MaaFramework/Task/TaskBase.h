@@ -30,7 +30,8 @@ public:
 public:
     virtual bool run() { return true; }
 
-    virtual void post_stop() { }
+    virtual void post_stop() { context_->cancel(); }
+    virtual bool is_stop_request() const { return false; }
 
 public:
     bool override_pipeline(const json::value& pipeline_override);
@@ -39,7 +40,8 @@ public:
     MaaTaskId task_id() const;
     const std::string& entry() const;
     static MaaNodeId generate_node_id();
-    std::string termination_reason(bool succeeded) const;
+    MaaStatusEnum termination_status(bool succeeded) const;
+    std::string termination_reason(MaaStatus status) const;
 
 protected:
     MAA_RES_NS::ResourceMgr* resource();

@@ -15,6 +15,7 @@ public:
     virtual bool run() override { return true; }
 
     virtual void post_stop() override { }
+    virtual bool is_stop_request() const override { return true; }
 };
 
 MAA_TASK_NS_END

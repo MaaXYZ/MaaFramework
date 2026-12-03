@@ -79,6 +79,10 @@ extern "C"
 
     MAA_FRAMEWORK_API MaaBool MaaTaskerRunning(const MaaTasker* tasker);
 
+    /**
+     * Cancel running and queued tasks. Query each original ID for its terminal
+     * status. Waiting on the returned ID waits for the stop request itself.
+     */
     MAA_FRAMEWORK_API MaaTaskId MaaTaskerPostStop(MaaTasker* tasker);
     MAA_FRAMEWORK_API MaaBool MaaTaskerStopping(const MaaTasker* tasker);
 
@@ -87,7 +91,7 @@ extern "C"
     MAA_FRAMEWORK_API MaaController* MaaTaskerGetController(const MaaTasker* tasker);
 
     /**
-     * Clear historical details and latest-node references. Pending and running tasks
+     * Clear completed task statuses, historical details and latest-node references. Pending and running tasks
      * retain their IDs, entry and status, but their node ID lists are reset.
      * Previously cached node, recognition, action and wait-freezes IDs are invalidated.
      */

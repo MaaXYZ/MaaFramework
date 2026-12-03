@@ -111,7 +111,7 @@ export async function runApiContractTests() {
         })
 
         await check('Job status transitions and 64-bit string IDs', async () => {
-            for (const terminal of [maa.Status.Succeeded, maa.Status.Failed]) {
+            for (const terminal of [maa.Status.Succeeded, maa.Status.Failed, maa.Status.Cancelled]) {
                 let state = maa.Status.Pending
                 const source = {
                     status(id: string) {
@@ -136,6 +136,7 @@ export async function runApiContractTests() {
                 assert.equal(await pending.done, true)
                 assert.equal(await pending.succeeded, terminal === maa.Status.Succeeded)
                 assert.equal(await pending.failed, terminal === maa.Status.Failed)
+                assert.equal(await pending.cancelled, terminal === maa.Status.Cancelled)
             }
         })
 
@@ -353,6 +354,45 @@ export async function runApiContractTests() {
             assert.equal(tasker.node_detail(nodeId), null)
             assert.equal(tasker.latest_node('Entry'), null)
             assert.equal(await tasker.post_task('Entry').wait().succeeded, true)
+        })
+
+        await check('external stop settles running and queued TaskJobs', async () => {
+            const events: maa.TaskerNotify[] = []
+            let queued: maa.TaskJob | undefined
+            let stop: maa.TaskJob | undefined
+            const sink = tasker.add_sink((_tasker, event) => {
+                events.push(event)
+                if (event.entry === 'Entry' && event.msg === 'Task.Starting') {
+                    queued = tasker.post_task('Finish')
+                    stop = tasker.post_stop()
+                }
+            })
+            try {
+                const running = await tasker.post_task('Entry').wait()
+                assert.ok(stop && queued)
+                assert.equal(await stop.wait().succeeded, true)
+                for (const job of [running, queued]) {
+                    assert.equal(await tasker.wait(job.id), maa.Status.Cancelled)
+                    assert.equal(job.cancelled, true)
+                    assert.equal(job.done, true)
+                    assert.equal(job.get()?.status, maa.Status.Cancelled)
+                    const terminal = events.filter(
+                        e => String(e.task_id) === job.id && e.msg !== 'Task.Starting'
+                    )
+                    assert.deepEqual(
+                        terminal.map(e => [e.msg, e.reason]),
+                        [['Task.Cancelled', 'cancelled']]
+                    )
+                }
+                assert.deepEqual(queued.get()?.nodes, [])
+                tasker.clear_cache()
+                for (const job of [running, queued, stop]) {
+                    assert.equal(job.status, maa.Status.Invalid)
+                    assert.equal(job.get(), null)
+                }
+            } finally {
+                tasker.remove_sink(sink)
+            }
         })
 
         await check('custom callback JSON and Context clone', async () => {

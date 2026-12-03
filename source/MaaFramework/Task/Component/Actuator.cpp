@@ -706,7 +706,7 @@ ActionResult Actuator::do_nothing(const std::string& name)
 ActionResult Actuator::stop_task(const std::string& name)
 {
     LogInfo << "Action: StopTask";
-    context_.need_to_stop() = true;
+    context_.finish();
 
     return ActionResult {
         .action_id = action_id_,

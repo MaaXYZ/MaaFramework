@@ -152,7 +152,7 @@ MaaStatus ResourceMgr::status(MaaResId res_id) const
         LogError << "res_loader_ is nullptr";
         return MaaStatus_Invalid;
     }
-    return static_cast<MaaStatus>(res_loader_->status(res_id));
+    return res_loader_->status(res_id);
 }
 
 MaaStatus ResourceMgr::wait(MaaResId res_id) const
@@ -784,7 +784,7 @@ bool ResourceMgr::use_ncnn()
     return inference_res_.use_ncnn() && ocr_res_.use_ncnn();
 }
 
-bool ResourceMgr::run_load(typename AsyncRunner<PostPathItem>::Id id, PostPathItem item)
+MaaStatusEnum ResourceMgr::run_load(typename AsyncRunner<PostPathItem>::Id id, PostPathItem item)
 {
     LogFunc << VAR(id) << VAR(static_cast<int>(item.type)) << VAR(item.path);
 
@@ -837,7 +837,8 @@ bool ResourceMgr::run_load(typename AsyncRunner<PostPathItem>::Id id, PostPathIt
                 { "file", path_to_utf8_string(item.path) },
             });
     }
-    cb_detail["status"] = static_cast<MaaStatus>(success ? MaaStatus_Succeeded : MaaStatus_Failed);
+    const auto result = success ? MaaStatus_Succeeded : MaaStatus_Failed;
+    cb_detail["status"] = static_cast<MaaStatus>(result);
     cb_detail["errors"] = std::move(errors);
     {
         std::scoped_lock lock(load_details_mutex_);
@@ -846,7 +847,7 @@ bool ResourceMgr::run_load(typename AsyncRunner<PostPathItem>::Id id, PostPathIt
 
     notifier_.notify(this, success ? MaaMsg_Resource_Loading_Succeeded : MaaMsg_Resource_Loading_Failed, cb_detail);
 
-    return success;
+    return result;
 }
 
 bool ResourceMgr::load_bundle(const std::filesystem::path& path, json::array& errors)
