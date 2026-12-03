@@ -91,10 +91,18 @@ bool ExtImageScreencap::screencap(cv::Mat& image)
     pending_formats_.clear();
     shm_formats_.clear();
 
-    std::unique_ptr<ext_image_capture_source_v1> source;
-    std::unique_ptr<ext_image_copy_capture_session_v1> session;
-    source.reset(ext_output_image_capture_source_manager_v1_create_source(source_manager_.get(), output_.get()));
-    session.reset(ext_image_copy_capture_manager_v1_create_session(capture_manager_.get(), source.get(), 0));
+    std::unique_ptr<ext_image_capture_source_v1> source(
+        ext_output_image_capture_source_manager_v1_create_source(source_manager_.get(), output_.get()));
+    if (!source) {
+        LogError << "Failed to create capture source";
+        return false;
+    }
+    std::unique_ptr<ext_image_copy_capture_session_v1> session(
+        ext_image_copy_capture_manager_v1_create_session(capture_manager_.get(), source.get(), 0));
+    if (!session) {
+        LogError << "Failed to create capture session";
+        return false;
+    }
 
     ext_image_copy_capture_session_v1_listener session_listener = { };
     session_listener.buffer_size = [](void* data, ext_image_copy_capture_session_v1*, uint32_t w, uint32_t h) {
@@ -161,8 +169,12 @@ bool ExtImageScreencap::screencap(cv::Mat& image)
         }
     }
 
-    std::unique_ptr<ext_image_copy_capture_frame_v1> frame;
-    frame.reset(ext_image_copy_capture_session_v1_create_frame(session.get()));
+    std::unique_ptr<ext_image_copy_capture_frame_v1> frame(
+        ext_image_copy_capture_session_v1_create_frame(session.get()));
+    if (!frame) {
+        LogError << "Failed to create capture frame";
+        return false;
+    }
 
     ext_image_copy_capture_frame_v1_listener frame_listener = { };
     frame_listener.transform = [](void* data, ext_image_copy_capture_frame_v1*, uint32_t transform) {
