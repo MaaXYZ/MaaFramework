@@ -47,6 +47,7 @@ bool ExtImageScreencap::screencap(cv::Mat& image)
     buffer_stale_ = false;
     capture_width_ = 0;
     capture_height_ = 0;
+    pending_formats_.clear();
     shm_formats_.clear();
 
     std::unique_ptr<ext_image_capture_source_v1> source;
@@ -64,7 +65,7 @@ bool ExtImageScreencap::screencap(cv::Mat& image)
     session_listener.shm_format = [](void* data, ext_image_copy_capture_session_v1*, uint32_t format) {
         const auto self = static_cast<ExtImageScreencap*>(data);
         LogTrace << "Session shm format: " << VAR(format);
-        self->shm_formats_.push_back(format);
+        self->pending_formats_.push_back(format);
     };
     session_listener.dmabuf_device = []([[maybe_unused]] void* data, ext_image_copy_capture_session_v1*, wl_array* device) {
         std::ignore = device; // shm buffers only
@@ -76,6 +77,10 @@ bool ExtImageScreencap::screencap(cv::Mat& image)
     session_listener.done = [](void* data, ext_image_copy_capture_session_v1*) {
         const auto self = static_cast<ExtImageScreencap*>(data);
         LogTrace << "Session constraints done";
+        // Constraints are re-sent as a whole batch: replace the active list so
+        // formats dropped by the compositor don't survive the update.
+        self->shm_formats_ = std::move(self->pending_formats_);
+        self->pending_formats_.clear();
         self->constraints_ready_ = true;
     };
     session_listener.stopped = [](void* data, ext_image_copy_capture_session_v1*) {

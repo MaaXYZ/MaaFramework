@@ -48,6 +48,8 @@ private:
     bool buffer_stale_ = false;
     uint32_t capture_width_ = 0;
     uint32_t capture_height_ = 0;
+    // Formats of the batch currently being sent; promoted to shm_formats_ on done
+    std::vector<uint32_t> pending_formats_;
     std::vector<uint32_t> shm_formats_;
 
     std::unique_ptr<MemfdBuffer> buffer_;
