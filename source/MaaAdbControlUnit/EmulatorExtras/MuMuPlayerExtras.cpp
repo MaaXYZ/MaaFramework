@@ -474,6 +474,7 @@ bool MuMuPlayerExtras::connect_mumu()
     std::u16string u16path = mumu_path_.u16string();
     std::wstring wpath(std::make_move_iterator(u16path.begin()), std::make_move_iterator(u16path.end()));
 
+    std::lock_guard lock(s_mumu_connection_mutex_);
     mumu_handle_ = connect_func_(wpath.c_str(), mumu_index_);
 
     if (mumu_handle_ == 0) {
@@ -519,17 +520,20 @@ void MuMuPlayerExtras::disconnect_mumu()
         return;
     }
 
+    if (mumu_handle_ == 0) {
+        return;
+    }
+
+    std::lock_guard lock(s_mumu_connection_mutex_);
     int ref = --s_mumu_handle_refs_[mumu_handle_];
     if (ref > 0) {
         LogDebug << "mumu_handle_ still has references" << VAR(ref);
+        mumu_handle_ = 0;
         return;
     }
     s_mumu_handle_refs_.erase(mumu_handle_);
 
-    if (mumu_handle_ != 0) {
-        disconnect_func_(mumu_handle_);
-    }
-
+    disconnect_func_(mumu_handle_);
     mumu_handle_ = 0;
 }
 

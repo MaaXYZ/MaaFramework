@@ -1,252 +1,33 @@
 #include "WestonScreencap.h"
 
 #include <algorithm>
-#include <array>
-#include <bitset>
-#include <chrono>
 #include <cstdlib>
-#include <string_view>
-#include <utility>
+#include <optional>
 
-#include <opencv2/imgproc.hpp>
+#include "Screencap/ShmFormat.h"
 
-#include "Base/MemfdBuffer.h"
 #include "MaaUtils/Logger.h"
-#include "Wayland/Protocol/weston-output-capture.h"
-#include "Wayland/WaylandClient.h"
 
 MAA_CTRL_UNIT_NS_BEGIN
 
 namespace
 {
-using Clock = WaylandClient::DisplayConnection::Clock;
-constexpr auto kTimeout = std::chrono::seconds(2);
-
 // Allow 8K and ultrawide layouts while bounding each shared buffer to 256 MiB.
 constexpr int kMaxCapturePixels = 64 * 1024 * 1024;
 
-// The format event uses DRM fourcc. wl_shm uses special values for AR24 and XR24.
-constexpr uint32_t fourcc(char a, char b, char c, char d)
+bool source_is_v2(const weston_capture_source_v1* source)
 {
-    return uint32_t(a) | (uint32_t(b) << 8) | (uint32_t(c) << 16) | (uint32_t(d) << 24);
+    return wl_proxy_get_version(reinterpret_cast<struct wl_proxy*>(const_cast<weston_capture_source_v1*>(source))) >= 2;
+}
 }
 
-struct CaptureFormat
-{
-    uint32_t drm_format;
-    uint32_t shm_format;
-    int type;
-    int conversion;
-};
-
-constexpr std::array<CaptureFormat, 5> kCaptureFormats { {
-    { fourcc('X', 'R', '2', '4'), WL_SHM_FORMAT_XRGB8888, CV_8UC4, cv::COLOR_BGRA2BGR },
-    { fourcc('A', 'R', '2', '4'), WL_SHM_FORMAT_ARGB8888, CV_8UC4, cv::COLOR_BGRA2BGR },
-    { WL_SHM_FORMAT_XBGR8888, WL_SHM_FORMAT_XBGR8888, CV_8UC4, cv::COLOR_RGBA2BGR },
-    { WL_SHM_FORMAT_ABGR8888, WL_SHM_FORMAT_ABGR8888, CV_8UC4, cv::COLOR_RGBA2BGR },
-    { WL_SHM_FORMAT_RGB565, WL_SHM_FORMAT_RGB565, CV_8UC2, cv::COLOR_BGR5652BGR },
-} };
-}
-
-struct WestonScreencap::Connection
-{
-    enum class CaptureResult
-    {
-        pending,
-        complete,
-        retry,
-        failed,
-    };
-
-    struct Layout
-    {
-        uint32_t format = 0;
-        int width = 0;
-        int height = 0;
-
-        bool operator==(const Layout&) const = default;
-    };
-
-    bool open(const std::string& socket_path);
-    bool screencap(cv::Mat& image);
-    bool prepare_buffer();
-
-    WaylandClient::DisplayConnection wayland;
-    std::unique_ptr<wl_output> output;
-    std::unique_ptr<wl_shm> shm;
-    std::unique_ptr<weston_capture_v1, decltype(&weston_capture_v1_destroy)> manager { nullptr, weston_capture_v1_destroy };
-    std::unique_ptr<MemfdBuffer> buffer;
-    std::unique_ptr<wl_buffer> wl_buffer_obj;
-    std::unique_ptr<weston_capture_source_v1, decltype(&weston_capture_source_v1_destroy)> source { nullptr,
-                                                                                                    weston_capture_source_v1_destroy };
-    Layout layout;
-    Layout buffer_layout;
-    std::bitset<kCaptureFormats.size()> shm_formats;
-    int buffer_stride = 0;
-    int buffer_type = 0;
-    int color_conversion = 0;
-    CaptureResult result = CaptureResult::pending;
-};
-
-bool WestonScreencap::Connection::open(const std::string& socket_path)
-{
-    const auto deadline = Clock::now() + kTimeout;
-    if (!wayland.connect_named(socket_path, deadline)) {
-        LogError << "Failed to connect to Weston" << VAR(socket_path);
-        return false;
-    }
-
-    auto* display = wayland.get();
-    std::unique_ptr<wl_registry> registry_handle(wl_display_get_registry(display));
-    if (!registry_handle) {
-        return false;
-    }
-    static constexpr wl_shm_listener kShmListener {
-        .format =
-            [](void* data, wl_shm*, uint32_t format) {
-                const auto supported = std::ranges::find(kCaptureFormats, format, &CaptureFormat::shm_format);
-                if (supported != kCaptureFormats.end()) {
-                    static_cast<Connection*>(data)->shm_formats.set(supported - kCaptureFormats.begin());
-                }
-            },
-    };
-    static constexpr wl_registry_listener kRegistryListener {
-        .global =
-            [](void* data, wl_registry* registry, uint32_t id, const char* name, uint32_t) {
-                auto& self = *static_cast<Connection*>(data);
-                const std::string_view interface(name);
-                if (interface == wl_output_interface.name && !self.output) {
-                    self.output.reset(static_cast<wl_output*>(wl_registry_bind(registry, id, &wl_output_interface, 1)));
-                }
-                if (interface == wl_shm_interface.name && !self.shm) {
-                    self.shm.reset(static_cast<wl_shm*>(wl_registry_bind(registry, id, &wl_shm_interface, 1)));
-                    if (self.shm) {
-                        wl_shm_add_listener(self.shm.get(), &kShmListener, &self);
-                    }
-                }
-                if (interface == weston_capture_v1_interface.name && !self.manager) {
-                    self.manager.reset(static_cast<weston_capture_v1*>(wl_registry_bind(registry, id, &weston_capture_v1_interface, 1)));
-                }
-            },
-        .global_remove = [](void*, wl_registry*, uint32_t) {},
-    };
-    wl_registry_add_listener(registry_handle.get(), &kRegistryListener, this);
-
-    bool registry_ready = false;
-    std::unique_ptr<wl_callback, decltype(&wl_callback_destroy)> sync(wl_display_sync(display), wl_callback_destroy);
-    if (!sync) {
-        return false;
-    }
-    static constexpr wl_callback_listener kSyncListener {
-        .done = [](void* data, wl_callback*, uint32_t) { *static_cast<bool*>(data) = true; },
-    };
-    wl_callback_add_listener(sync.get(), &kSyncListener, &registry_ready);
-    if (!wayland.dispatch_until([&registry_ready]() { return registry_ready; }, deadline) || !output || !shm || !manager) {
-        LogError << "Weston output, shared memory or capture protocol unavailable";
-        return false;
-    }
-
-    source.reset(weston_capture_v1_create(manager.get(), output.get(), WESTON_CAPTURE_V1_SOURCE_FRAMEBUFFER));
-    if (!source) {
-        return false;
-    }
-    static constexpr weston_capture_source_v1_listener kSourceListener {
-        .format = [](void* data, weston_capture_source_v1*, uint32_t format) { static_cast<Connection*>(data)->layout.format = format; },
-        .size =
-            [](void* data, weston_capture_source_v1*, int32_t width, int32_t height) {
-                auto& self = *static_cast<Connection*>(data);
-                self.layout.width = width;
-                self.layout.height = height;
-            },
-        .complete = [](void* data, weston_capture_source_v1*) { static_cast<Connection*>(data)->result = CaptureResult::complete; },
-        .retry = [](void* data, weston_capture_source_v1*) { static_cast<Connection*>(data)->result = CaptureResult::retry; },
-        .failed =
-            [](void* data, weston_capture_source_v1*, const char* message) {
-                LogError << "Weston capture failed:" << (message ? message : "no reason provided");
-                static_cast<Connection*>(data)->result = CaptureResult::failed;
-            },
-    };
-    weston_capture_source_v1_add_listener(source.get(), &kSourceListener, this);
-    if (!wayland.dispatch_until([this]() { return layout.format != 0 && layout.width > 0 && layout.height > 0; }, deadline)) {
-        LogError << "Weston did not advertise a capture buffer layout";
-        return false;
-    }
-    return prepare_buffer();
-}
-
-bool WestonScreencap::Connection::prepare_buffer()
-{
-    if (wl_buffer_obj && layout == buffer_layout) {
-        return true;
-    }
-
-    const auto format = std::ranges::find(kCaptureFormats, layout.format, &CaptureFormat::drm_format);
-    if (format == kCaptureFormats.end()) {
-        LogError << "Unsupported Weston capture format" << layout.format;
-        return false;
-    }
-    const auto shm_format = format->shm_format;
-    if (!shm_formats.test(format - kCaptureFormats.begin())) {
-        LogError << "Weston did not advertise the required wl_shm capture format" << VAR(shm_format);
-        return false;
-    }
-
-    if (layout.width <= 0 || layout.height <= 0 || layout.width > kMaxCapturePixels / layout.height) {
-        LogError << "Invalid Weston capture dimensions" << layout.width << layout.height;
-        return false;
-    }
-    const int pixel_bytes = static_cast<int>(CV_ELEM_SIZE(format->type));
-    const int stride = (layout.width * pixel_bytes + 3) & ~3;
-    auto memory = std::make_unique<MemfdBuffer>(stride * layout.height, MemfdBuffer::Protection::SealShrink);
-    if (!memory->available()) {
-        return false;
-    }
-    std::unique_ptr<wl_shm_pool> pool(wl_shm_create_pool(shm.get(), memory->fd(), memory->size()));
-    if (!pool) {
-        return false;
-    }
-    std::unique_ptr<wl_buffer> new_buffer(wl_shm_pool_create_buffer(pool.get(), 0, layout.width, layout.height, stride, shm_format));
-    if (!new_buffer) {
-        return false;
-    }
-
-    wl_buffer_obj = std::move(new_buffer);
-    buffer = std::move(memory);
-    buffer_layout = layout;
-    buffer_stride = stride;
-    buffer_type = format->type;
-    color_conversion = format->conversion;
-    return true;
-}
-
-bool WestonScreencap::Connection::screencap(cv::Mat& image)
-{
-    const auto deadline = Clock::now() + kTimeout;
-    do {
-        if (!prepare_buffer()) {
-            return false;
-        }
-        result = CaptureResult::pending;
-        weston_capture_source_v1_capture(source.get(), wl_buffer_obj.get());
-        if (!wayland.dispatch_until([this]() { return result != CaptureResult::pending; }, deadline)) {
-            LogError << "Weston capture did not complete";
-            return false;
-        }
-        if (result == CaptureResult::complete) {
-            cv::Mat pixels(buffer_layout.height, buffer_layout.width, buffer_type, buffer->ptr(), buffer_stride);
-            cv::cvtColor(pixels, image, color_conversion);
-            return true;
-        }
-    } while (result == CaptureResult::retry && Clock::now() < deadline);
-    return false;
-}
-
-WestonScreencap::WestonScreencap(std::string socket_path)
-    : socket_path_(std::move(socket_path))
+WestonScreencap::WestonScreencap(std::shared_ptr<WaylandClient> client)
+    : client_(std::move(client))
+    , manager_(client_->get_weston_capture_manager())
+    , shm_(client_->get_shm())
+    , output_(client_->get_output())
 {
 }
-
-WestonScreencap::~WestonScreencap() = default;
 
 std::string WestonScreencap::resolve_socket_path(std::string_view name)
 {
@@ -267,25 +48,186 @@ std::string WestonScreencap::resolve_socket_path(std::string_view name)
 
 bool WestonScreencap::init()
 {
-    auto connection = std::make_unique<Connection>();
-    if (!connection->open(socket_path_)) {
+    if (!manager_ || !shm_ || !output_) {
+        LogError << "Compositor doesn't support required wayland protocols";
         return false;
     }
-    connection_ = std::move(connection);
+
+    source_.reset(weston_capture_v1_create(manager_.get(), output_.get(), WESTON_CAPTURE_V1_SOURCE_FRAMEBUFFER));
+    if (!source_) {
+        LogError << "Failed to create Weston capture source";
+        return false;
+    }
+
+    // The source advertises DRM fourccs, which only differ from wl_shm
+    // formats for the legacy ARGB8888 / XRGB8888 values; translation happens
+    // when a format is selected in prepare_buffer().
+    source_listener_ = weston_capture_source_v1_listener {
+        .format =
+            [](void* data, weston_capture_source_v1* source, uint32_t format) {
+                const auto self = static_cast<WestonScreencap*>(data);
+                if (source_is_v2(source)) {
+                    // v2 sends a whole batch of formats terminated by
+                    // formats_done; collect and promote on done.
+                    self->pending_formats_.push_back(format);
+                }
+                else {
+                    // v1 delivers the one and only usable format.
+                    self->capture_formats_ = { format };
+                }
+            },
+        .size =
+            [](void* data, weston_capture_source_v1*, int32_t width, int32_t height) {
+                const auto self = static_cast<WestonScreencap*>(data);
+                self->capture_width_ = width;
+                self->capture_height_ = height;
+            },
+        .complete =
+            [](void* data, weston_capture_source_v1*) {
+                static_cast<WestonScreencap*>(data)->result_ = CaptureResult::complete;
+            },
+        .retry =
+            [](void* data, weston_capture_source_v1*) {
+                static_cast<WestonScreencap*>(data)->result_ = CaptureResult::retry;
+            },
+        .failed =
+            [](void* data, weston_capture_source_v1*, const char* message) {
+                LogError << "Weston capture failed:" << (message ? message : "no reason provided");
+                static_cast<WestonScreencap*>(data)->result_ = CaptureResult::failed;
+            },
+        .formats_done =
+            [](void* data, weston_capture_source_v1*) {
+                const auto self = static_cast<WestonScreencap*>(data);
+                // The batch is re-sent as a whole when formats change, so
+                // replace the active list instead of appending.
+                self->capture_formats_ = std::move(self->pending_formats_);
+                self->pending_formats_.clear();
+                self->formats_done_ = true;
+            },
+    };
+    weston_capture_source_v1_add_listener(source_.get(), &source_listener_, this);
+
+    formats_done_ = false;
+    pending_formats_.clear();
+    capture_formats_.clear();
+    capture_width_ = 0;
+    capture_height_ = 0;
+
+    const bool v2 = source_is_v2(source_.get());
+    if (!wait_until(*client_, kConstraintsTimeoutSec, [this, v2] {
+            return capture_width_ > 0 && capture_height_ > 0 && !capture_formats_.empty() && (!v2 || formats_done_);
+        }))
+    {
+        LogError << "Weston did not advertise a capture buffer layout";
+        reset();
+        return false;
+    }
+
+    return prepare_buffer();
+}
+
+bool WestonScreencap::prepare_buffer()
+{
+    const bool format_compatible =
+        std::ranges::any_of(capture_formats_, [this](uint32_t drm_format) { return drm_to_shm_format(drm_format) == buffer_format_; });
+    if (buffer_obj_ && format_compatible && buffer_width_ == capture_width_ && buffer_height_ == capture_height_) {
+        return true;
+    }
+
+    // Pick the first advertised format both this unit and the compositor's
+    // wl_shm support. An unsupported wl_shm format would abort the connection
+    // with a protocol error instead of failing one capture.
+    std::optional<ShmFormatInfo> format;
+    for (uint32_t drm_format : capture_formats_) {
+        const uint32_t shm_format = drm_to_shm_format(drm_format);
+        if (!client_->shm_supports_format(shm_format)) {
+            continue;
+        }
+        format = lookup_shm_format(shm_format);
+        if (format.has_value()) {
+            buffer_format_ = shm_format;
+            break;
+        }
+    }
+    if (!format.has_value()) {
+        LogError << "No supported Weston capture format" << VAR(capture_formats_.size());
+        return false;
+    }
+    if (capture_width_ <= 0 || capture_height_ <= 0 || capture_width_ > kMaxCapturePixels / capture_height_) {
+        LogError << "Invalid Weston capture dimensions" << VAR(capture_width_) << VAR(capture_height_);
+        return false;
+    }
+
+    const int stride = (capture_width_ * format->bpp() + 3) & ~3;
+    // Seal the memfd against shrinking so a misbehaving compositor cannot
+    // shrink the mapping under our feet while we read captured frames.
+    auto memory = std::make_unique<MemfdBuffer>(stride * capture_height_, MemfdBuffer::Protection::SealShrink);
+    if (!memory->available()) {
+        return false;
+    }
+    std::unique_ptr<wl_shm_pool> pool(wl_shm_create_pool(shm_.get(), memory->fd(), memory->size()));
+    if (!pool) {
+        return false;
+    }
+    std::unique_ptr<wl_buffer> new_buffer(
+        wl_shm_pool_create_buffer(pool.get(), 0, capture_width_, capture_height_, stride, buffer_format_));
+    if (!new_buffer) {
+        return false;
+    }
+
+    buffer_obj_ = std::move(new_buffer);
+    buffer_ = std::move(memory);
+    buffer_width_ = capture_width_;
+    buffer_height_ = capture_height_;
+    buffer_stride_ = stride;
+    buffer_cv_type_ = format->cv_type;
     return true;
+}
+
+void WestonScreencap::reset()
+{
+    buffer_obj_.reset();
+    buffer_.reset();
+    source_.reset();
 }
 
 bool WestonScreencap::screencap(cv::Mat& image)
 {
-    if (!connection_ && !init()) {
+    if (!client_->connected()) {
         return false;
     }
-    const bool captured = connection_->screencap(image);
-    if (!captured) {
-        // Retire any pending request and rediscover the output and layout on the next call.
-        connection_.reset();
+    if (!source_ && !init()) {
+        return false;
     }
-    return captured;
+
+    while (true) {
+        if (!prepare_buffer()) {
+            reset();
+            return false;
+        }
+        result_ = CaptureResult::pending;
+        weston_capture_source_v1_capture(source_.get(), buffer_obj_.get());
+        if (!wait_until(*client_, kFrameTimeoutSec, [this] { return result_ != CaptureResult::pending; })) {
+            LogError << "Weston capture did not complete";
+            reset();
+            return false;
+        }
+        if (result_ == CaptureResult::complete) {
+            break;
+        }
+        if (result_ == CaptureResult::failed) {
+            reset();
+            return false;
+        }
+        // retry: the source changed its advertised layout (e.g. during a
+        // resize); loop with a fresh buffer built from the new layout.
+    }
+
+    cv::Mat raw(buffer_height_, buffer_width_, buffer_cv_type_, buffer_->ptr(), buffer_stride_);
+    if (!convert_shm_buffer(raw, buffer_format_, image)) {
+        return false;
+    }
+    return true;
 }
 
 MAA_CTRL_UNIT_NS_END

@@ -34,7 +34,8 @@
                         "IOS",
                         "Win32",
                         "PlayCover",
-                        "Linux"
+                        "Linux",
+                        "Custom"
                     ]
                 }
             }

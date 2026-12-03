@@ -6,7 +6,10 @@ MAA_CTRL_UNIT_NS_BEGIN
 class WestonScreencap : public TestScreencap
 {
 public:
-    explicit WestonScreencap(const std::string&) {}
+    explicit WestonScreencap(std::shared_ptr<WaylandClient> client)
+        : TestScreencap(std::move(client))
+    {
+    }
 
     static std::string resolve_socket_path(const std::string& path) { return path; }
 

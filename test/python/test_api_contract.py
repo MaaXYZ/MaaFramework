@@ -580,6 +580,17 @@ class ResourceContractTest(unittest.TestCase):
         self.assertEqual([len(sink.events) for sink in sinks], [2, 2])
 
 
+class CustomControllerLibraryTest(unittest.TestCase):
+    def test_missing_library_raises(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(RuntimeError, "missing-library"):
+                CustomController.from_library(Path(directory) / "missing-library", {"device": "测试"})
+
+    def test_path_with_embedded_nul_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "NUL"):
+            CustomController.from_library("plugin\0suffix")
+
+
 class ControllerContractTest(unittest.TestCase):
     def setUp(self):
         self.controller = RecordingController()

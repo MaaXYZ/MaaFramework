@@ -620,11 +620,12 @@ class MaaLinuxScreencapMethodEnum(IntEnum):
 
     No default value. Client should choose one as default.
 
-    | Method          | Description                                           |
-    |-----------------|-------------------------------------------------------|
-    | Wlr             | Screencap using `wlr-screencopy-unstable-v1` protocol |
-    | PipeWire        | Screencap using PipeWire                              |
-    | Weston          | Output capture using `weston_capture_v1`               |
+    | Method          | Description                                                       |
+    |-----------------|-------------------------------------------------------------------|
+    | Wlr             | Screencap using `wlr-screencopy-unstable-v1` protocol (deprecated upstream, prefer ExtImage) |
+    | ExtImage        | Screencap using `ext-image-copy-capture-v1` protocol              |
+    | PipeWire        | Screencap using PipeWire                                          |
+    | Weston          | Output capture using the privileged `weston_capture_v1` protocol  |
     """
 
     Null = 0

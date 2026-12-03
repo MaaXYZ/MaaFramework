@@ -60,6 +60,7 @@ private:
     int current_locked_modifiers_ = 0;
 
     std::pair<int, int> screen_size_ { 0, 0 };
+    uint32_t output_transform_ = WL_OUTPUT_TRANSFORM_NORMAL;
 };
 
 MAA_CTRL_UNIT_NS_END

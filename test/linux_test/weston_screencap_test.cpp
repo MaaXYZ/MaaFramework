@@ -138,7 +138,6 @@ int main(int argc, char** argv)
     };
     std::unique_ptr<char, decltype(remove_runtime)> runtime(mkdtemp(runtime_path), remove_runtime);
     require(runtime != nullptr && setenv("XDG_RUNTIME_DIR", runtime_path, 1) == 0, "could not create private Wayland directory");
-    require(setenv("WAYLAND_SOCKET", "2147483640", 1) == 0, "could not set inherited Wayland descriptor");
     require(setenv("WAYLAND_DISPLAY", use_default ? "capture" : "missing-display", 1) == 0, "could not set the default display");
 
     Server state;
