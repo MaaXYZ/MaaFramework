@@ -8,6 +8,7 @@
 #include <numeric>
 #include <sstream>
 
+#include "Backend/BackendTensorCheck.h"
 #include "MaaUtils/Logger.h"
 #include "MaaUtils/NoWarningCV.hpp"
 #include "MaaUtils/Platform.h"
@@ -86,14 +87,16 @@ void sort_boxes(std::vector<std::array<int, 8>>& boxes)
         }
         return a[0] < b[0];
     });
-    if (boxes.empty()) {
-        return;
-    }
-    for (int i = 0; i < static_cast<int>(boxes.size()) - 1; ++i) {
-        for (int j = i; j >= 0; --j) {
-            if (std::abs(boxes[j + 1][1] - boxes[j][1]) < 10 && boxes[j + 1][0] < boxes[j][0]) {
-                std::swap(boxes[i], boxes[i + 1]);
-            }
+
+    // PaddleOCR's line grouping: within a line (|dy| < 10) a box that starts further left must come first, so bubble
+    // it left until it is ordered. The comparison and the swap have to be the same pair of neighbours; swapping
+    // boxes[i] against boxes[i + 1] while testing boxes[j] / boxes[j + 1] leaves the reading order wrong whenever
+    // j != i, and det_and_rec then returns the text in that wrong order.
+    for (size_t i = 1; i < boxes.size(); ++i) {
+        size_t j = i;
+        while (j > 0 && std::abs(boxes[j][1] - boxes[j - 1][1]) < 10 && boxes[j][0] < boxes[j - 1][0]) {
+            std::swap(boxes[j], boxes[j - 1]);
+            --j;
         }
     }
 }
@@ -175,6 +178,38 @@ std::optional<MAA_VISION_NS::OCRRecResult>
         score = 0.f;
     }
     return MAA_VISION_NS::OCRRecResult { std::move(text), score };
+}
+
+// One CTC step of the PP-OCR recognizer covers roughly this many horizontal pixels, which is what turns the
+// 32-pixel chunk overlap into a bound in characters.
+constexpr size_t kRecPixelsPerChar = 8;
+
+// Merge a chunked static-rec window into the text collected so far.
+//
+// Adjacent windows deliberately share kRecChunkOverlap pixels so a glyph is never cut in half, which also means the
+// characters inside that strip are recognized twice. Appending each decoded window wholesale duplicates them, so
+// strip the longest tail of the collected text that the new window repeats. The repeat can only cover the overlap
+// strip, and the bound keeps a genuine repeated character ("00", "LL") at the seam from being eaten.
+void append_chunk_text(std::string& merged, const std::string& chunk)
+{
+    if (chunk.empty()) {
+        return;
+    }
+
+    constexpr size_t kMaxOverlapChars = kRecChunkOverlap / kRecPixelsPerChar + 1;
+    // UTF-8 characters are at most 4 bytes, and a cut inside a sequence would splice bytes from two different
+    // characters together.
+    const size_t limit = std::min(kMaxOverlapChars * 4, std::min(merged.size(), chunk.size()));
+    for (size_t k = limit; k > 0; --k) {
+        if (k < chunk.size() && (static_cast<unsigned char>(chunk[k]) & 0xC0) == 0x80) {
+            continue;
+        }
+        if (merged.compare(merged.size() - k, k, chunk, 0, k) == 0) {
+            merged.append(chunk, k, std::string::npos);
+            return;
+        }
+    }
+    merged += chunk;
 }
 
 } // namespace
@@ -263,7 +298,7 @@ bool BackendOCRSession::load_keys(const std::filesystem::path& path)
     return true;
 }
 
-bool BackendOCRSession::switch_to_cpu_locked(std::string_view reason)
+bool BackendOCRSession::switch_to_cpu_locked(std::string_view reason, MaaBackendStatus failure_status)
 {
     if (device_id_ == "CPU") {
         return false;
@@ -272,18 +307,30 @@ bool BackendOCRSession::switch_to_cpu_locked(std::string_view reason)
     if (std::ranges::find(devices, "CPU") == devices.end()) {
         return false;
     }
-    backend_->mark_device_unavailable(device_id_, reason);
-    release_sessions(use_static_buckets_);
+
+    // The device breaker is process-wide, so only a failure that says something about the device may trip it: a
+    // status that describes the device, or an inference the backend actually started and lost. A model this device
+    // cannot compile moves this session to CPU and leaves the accelerator to everyone else.
+    const bool device_failed =
+        BackendPlugin::is_device_health_failure(failure_status) || failure_status == MAA_BACKEND_ERR_INFER_FAILED;
+    if (device_failed) {
+        backend_->mark_device_unavailable(device_id_, reason);
+    }
+
+    // Releasing a session can block inside the runtime, so on a static-shape device (or one that just failed) ask
+    // the backend to abandon it instead of waiting on hardware that may be wedged.
+    release_sessions(use_static_buckets_ || device_failed);
     device_id_ = "CPU";
     use_static_buckets_ = false;
-    LogWarn << "OCR session falling back to backend CPU" << VAR(dir_) << VAR(reason);
+    LogWarn << "OCR session falling back to backend CPU" << VAR(dir_) << VAR(reason) << VAR(static_cast<int>(failure_status));
     return true;
 }
 
 MaaBackendSessionHandle BackendOCRSession::compile_ocr_session(
     const std::filesystem::path& model_path,
     const std::array<int64_t, 4>& shape,
-    std::string& out_device) const
+    std::string& out_device,
+    MaaBackendStatus& out_status) const
 {
     const auto& api = backend_->api();
     const std::string model_utf8 = MAA_NS::path_to_utf8_string(model_path);
@@ -302,8 +349,9 @@ MaaBackendSessionHandle BackendOCRSession::compile_ocr_session(
         exec_buf.size(),
         err_buf.data(),
         err_buf.size());
+    out_status = st;
     if (st != MAA_BACKEND_OK || handle == 0) {
-        LogWarn << "Failed to compile OCR session" << VAR(model_path) << VAR(device_id_) << VAR(err_buf.data());
+        LogWarn << "Failed to compile OCR session" << VAR(model_path) << VAR(device_id_) << VAR(static_cast<int>(st)) << VAR(err_buf.data());
         return 0;
     }
 
@@ -311,8 +359,12 @@ MaaBackendSessionHandle BackendOCRSession::compile_ocr_session(
     return handle;
 }
 
-MaaBackendSessionHandle BackendOCRSession::get_or_create_det_session(const BucketSize* static_bucket, std::string& out_device)
+MaaBackendSessionHandle
+    BackendOCRSession::get_or_create_det_session(const BucketSize* static_bucket, std::string& out_device, MaaBackendStatus* out_status)
 {
+    if (out_status) {
+        *out_status = MAA_BACKEND_OK;
+    }
     if (static_bucket != nullptr) {
         if (auto it = det_buckets_.find(*static_bucket); it != det_buckets_.end()) {
             return it->second;
@@ -325,7 +377,11 @@ MaaBackendSessionHandle BackendOCRSession::get_or_create_det_session(const Bucke
     const std::array<int64_t, 4> shape = static_bucket != nullptr
                                              ? std::array<int64_t, 4> { 1, 3, static_bucket->height, static_bucket->width }
                                              : std::array<int64_t, 4> { 1, 3, 0, 0 };
-    MaaBackendSessionHandle handle = compile_ocr_session(det_path_, shape, out_device);
+    MaaBackendStatus status = MAA_BACKEND_OK;
+    MaaBackendSessionHandle handle = compile_ocr_session(det_path_, shape, out_device, status);
+    if (out_status) {
+        *out_status = status;
+    }
     if (handle == 0) {
         return 0;
     }
@@ -339,8 +395,12 @@ MaaBackendSessionHandle BackendOCRSession::get_or_create_det_session(const Bucke
     return handle;
 }
 
-MaaBackendSessionHandle BackendOCRSession::get_or_create_rec_session(int static_width, std::string& out_device)
+MaaBackendSessionHandle
+    BackendOCRSession::get_or_create_rec_session(int static_width, std::string& out_device, MaaBackendStatus* out_status)
 {
+    if (out_status) {
+        *out_status = MAA_BACKEND_OK;
+    }
     if (static_width > 0) {
         if (auto it = rec_buckets_.find(static_width); it != rec_buckets_.end()) {
             return it->second;
@@ -350,9 +410,18 @@ MaaBackendSessionHandle BackendOCRSession::get_or_create_rec_session(int static_
         return rec_dynamic_;
     }
 
-    const std::array<int64_t, 4> shape =
-        static_width > 0 ? std::array<int64_t, 4> { 1, 3, kRecImgH, static_width } : std::array<int64_t, 4> { 0, 3, kRecImgH, 0 };
-    MaaBackendSessionHandle handle = compile_ocr_session(rec_path_, shape, out_device);
+    // A batch of 0 asks the backend for a dynamic batch dimension. Only a backend that advertises dynamic_batch may
+    // be asked for one; the others compile a fixed single-crop recognizer and the host infers one crop per call
+    // (see rec_batch_dynamic_locked).
+    const bool dynamic_batch = (backend_->manifest().capabilities & MAA_BACKEND_CAP_DYNAMIC_BATCH) != 0;
+    const std::array<int64_t, 4> shape = static_width > 0
+                                             ? std::array<int64_t, 4> { 1, 3, kRecImgH, static_width }
+                                             : std::array<int64_t, 4> { dynamic_batch ? 0 : 1, 3, kRecImgH, 0 };
+    MaaBackendStatus status = MAA_BACKEND_OK;
+    MaaBackendSessionHandle handle = compile_ocr_session(rec_path_, shape, out_device, status);
+    if (out_status) {
+        *out_status = status;
+    }
     if (handle == 0) {
         return 0;
     }
@@ -385,9 +454,12 @@ bool BackendOCRSession::load()
 
     std::lock_guard lock(mutex_);
     std::string exec_rec;
-    MaaBackendSessionHandle rec_handle = get_or_create_rec_session(use_static_buckets_ ? kStaticRecWidths.front() : 0, exec_rec);
-    if (rec_handle == 0 && use_static_buckets_ && switch_to_cpu_locked("OCR rec compile failed")) {
-        rec_handle = get_or_create_rec_session(0, exec_rec);
+    MaaBackendStatus rec_status = MAA_BACKEND_OK;
+    MaaBackendSessionHandle rec_handle = get_or_create_rec_session(use_static_buckets_ ? kStaticRecWidths.front() : 0, exec_rec, &rec_status);
+    // The CPU fallback is a device question, not a static-bucket question: a GPU or any other accelerator that
+    // cannot compile the model still has to reach the backend's CPU device.
+    if (rec_handle == 0 && switch_to_cpu_locked("OCR rec compile failed", rec_status)) {
+        rec_handle = get_or_create_rec_session(0, exec_rec, &rec_status);
     }
     if (rec_handle == 0) {
         return false;
@@ -395,13 +467,15 @@ bool BackendOCRSession::load()
 
     std::string exec_det;
     if (has_det_) {
+        MaaBackendStatus det_status = MAA_BACKEND_OK;
         const BucketSize default_bucket { kStaticDetBuckets.back().first, kStaticDetBuckets.back().second };
-        MaaBackendSessionHandle det_handle = get_or_create_det_session(use_static_buckets_ ? &default_bucket : nullptr, exec_det);
-        if (det_handle == 0 && use_static_buckets_ && switch_to_cpu_locked("OCR det compile failed")) {
-            if (get_or_create_rec_session(0, exec_rec) == 0) {
+        MaaBackendSessionHandle det_handle =
+            get_or_create_det_session(use_static_buckets_ ? &default_bucket : nullptr, exec_det, &det_status);
+        if (det_handle == 0 && switch_to_cpu_locked("OCR det compile failed", det_status)) {
+            if (get_or_create_rec_session(0, exec_rec, &rec_status) == 0) {
                 return false;
             }
-            det_handle = get_or_create_det_session(nullptr, exec_det);
+            det_handle = get_or_create_det_session(nullptr, exec_det, &det_status);
         }
         if (det_handle == 0) {
             return false;
@@ -444,6 +518,7 @@ std::optional<std::vector<std::array<int, 8>>> BackendOCRSession::detect_locked(
     MaaBackendSessionHandle handle = 0;
     std::string exec_dev;
     BucketSize chosen_bucket { };
+    MaaBackendStatus det_status = MAA_BACKEND_OK;
 
     if (use_static_buckets_) {
         bool found = false;
@@ -468,13 +543,19 @@ std::optional<std::vector<std::array<int, 8>>> BackendOCRSession::detect_locked(
         cv::Mat canvas = cv::Mat::zeros(infer_h, infer_w, CV_8UC3);
         resized.copyTo(canvas(cv::Rect(0, 0, resize_w, resize_h)));
         resized = std::move(canvas);
-        handle = get_or_create_det_session(&chosen_bucket, exec_dev);
+        handle = get_or_create_det_session(&chosen_bucket, exec_dev, &det_status);
     }
     else {
-        handle = get_or_create_det_session(nullptr, exec_dev);
+        handle = get_or_create_det_session(nullptr, exec_dev, &det_status);
     }
 
     if (handle == 0) {
+        // A compile failure on a static-bucket device is often a device problem, but it can also be this model on
+        // this device, so switch_to_cpu_locked decides whether the whole device is marked. The retry runs the
+        // dynamic branch, because the CPU fallback clears use_static_buckets_, so recursion ends after one level.
+        if (switch_to_cpu_locked("OCR det compile failed", det_status)) {
+            return detect_locked(bgr);
+        }
         return std::nullopt;
     }
 
@@ -491,16 +572,19 @@ std::optional<std::vector<std::array<int, 8>>> BackendOCRSession::detect_locked(
     std::array<char, 512> err_buf { };
     const MaaBackendStatus st = backend_->api().session_infer(handle, &view, &output_buf_, 0, err_buf.data(), err_buf.size());
     if (st != MAA_BACKEND_OK) {
-        LogWarn << "Backend OCR det infer failed" << VAR(device_id_) << VAR(err_buf.data());
-        if (use_static_buckets_ && switch_to_cpu_locked(err_buf.data())) {
+        LogWarn << "Backend OCR det infer failed" << VAR(device_id_) << VAR(static_cast<int>(st)) << VAR(err_buf.data());
+        // Not limited to use_static_buckets_: any accelerator that loses an inference has to reach the CPU device.
+        if (switch_to_cpu_locked(err_buf.data(), st)) {
             return detect_locked(bgr);
         }
         return std::nullopt;
     }
 
     const size_t expected_elems = static_cast<size_t>(infer_h) * static_cast<size_t>(infer_w);
-    if (output_buf_.element_count < expected_elems || !output_buf_.data) {
-        LogError << "Unexpected OCR det output element count" << VAR(output_buf_.element_count) << VAR(expected_elems);
+    size_t out_count = 0;
+    if (!backend_output_consistent(output_buf_, out_count) || !output_buf_.data || out_count < expected_elems) {
+        LogError << "Unexpected OCR det output" << VAR(output_buf_.rank) << VAR(output_buf_.element_count)
+                 << VAR(output_buf_.capacity) << VAR(expected_elems);
         return std::nullopt;
     }
 
@@ -518,8 +602,12 @@ std::optional<std::vector<std::array<int, 8>>> BackendOCRSession::detect_locked(
     return std::move(batch_boxes.front());
 }
 
-std::optional<MAA_VISION_NS::OCRRecResult> BackendOCRSession::rec_single_static(const cv::Mat& bgr)
+std::optional<MAA_VISION_NS::OCRRecResult> BackendOCRSession::rec_single_static(const cv::Mat& bgr, MaaBackendStatus* out_status)
 {
+    if (out_status) {
+        *out_status = MAA_BACKEND_OK;
+    }
+
     const float ratio = static_cast<float>(bgr.cols) / static_cast<float>(bgr.rows);
     const int target_w = std::max(static_cast<int>(std::ceil(static_cast<float>(kRecImgH) * ratio)), 1);
 
@@ -559,8 +647,12 @@ std::optional<MAA_VISION_NS::OCRRecResult> BackendOCRSession::rec_single_static(
         }
 
         std::string exec_dev;
-        MaaBackendSessionHandle handle = get_or_create_rec_session(bucket_w, exec_dev);
+        MaaBackendStatus rec_status = MAA_BACKEND_OK;
+        MaaBackendSessionHandle handle = get_or_create_rec_session(bucket_w, exec_dev, &rec_status);
         if (handle == 0) {
+            if (out_status) {
+                *out_status = rec_status;
+            }
             return std::nullopt;
         }
 
@@ -574,20 +666,46 @@ std::optional<MAA_VISION_NS::OCRRecResult> BackendOCRSession::rec_single_static(
             .rank = shape.size(),
         };
         std::array<char, 512> err_buf { };
-        if (backend_->api().session_infer(handle, &view, &output_buf_, 0, err_buf.data(), err_buf.size()) != MAA_BACKEND_OK) {
-            LogWarn << "Backend static OCR rec infer failed" << VAR(err_buf.data());
+        const MaaBackendStatus st =
+            backend_->api().session_infer(handle, &view, &output_buf_, 0, err_buf.data(), err_buf.size());
+        if (st != MAA_BACKEND_OK) {
+            LogWarn << "Backend static OCR rec infer failed" << VAR(device_id_) << VAR(static_cast<int>(st)) << VAR(err_buf.data());
+            if (out_status) {
+                *out_status = st;
+            }
             return std::nullopt;
         }
-        if (output_buf_.rank < 2 || !output_buf_.data) {
+
+        // steps and classes come from the backend, so they are bounded against the element count before decode_ctc_row
+        // walks shape[rank-2] * shape[rank-1] floats. A result that does not describe itself is the plugin's problem,
+        // not the device's, so it reports not_supported: the session still moves to CPU, but the process-wide breaker
+        // is left alone.
+        size_t out_count = 0;
+        if (!backend_output_consistent(output_buf_, out_count) || output_buf_.rank < 2 || !output_buf_.data) {
+            LogError << "Unexpected backend static OCR rec output" << VAR(output_buf_.rank) << VAR(output_buf_.element_count)
+                     << VAR(output_buf_.capacity);
+            if (out_status) {
+                *out_status = MAA_BACKEND_ERR_NOT_SUPPORTED;
+            }
             return std::nullopt;
         }
         const int steps = static_cast<int>(output_buf_.shape[output_buf_.rank - 2]);
         const int classes = static_cast<int>(output_buf_.shape[output_buf_.rank - 1]);
-        auto res = decode_ctc_row(output_buf_.data, steps, classes, labels_);
-        if (!res) {
+        if (steps <= 0 || classes <= 0 || static_cast<size_t>(steps) * static_cast<size_t>(classes) > out_count) {
+            LogError << "Backend static OCR rec output is too small for its own shape" << VAR(steps) << VAR(classes) << VAR(out_count);
+            if (out_status) {
+                *out_status = MAA_BACKEND_ERR_NOT_SUPPORTED;
+            }
             return std::nullopt;
         }
-        merged_text += res->first;
+        auto res = decode_ctc_row(output_buf_.data, steps, classes, labels_);
+        if (!res) {
+            if (out_status) {
+                *out_status = MAA_BACKEND_ERR_NOT_SUPPORTED;
+            }
+            return std::nullopt;
+        }
+        append_chunk_text(merged_text, res->first);
         score_sum += res->second;
         ++chunks;
 
@@ -612,9 +730,10 @@ std::optional<std::vector<MAA_VISION_NS::OCRRecResult>> BackendOCRSession::rec_b
             if (!image || image->empty()) {
                 return std::nullopt;
             }
-            auto res = rec_single_static(to_bgr(*image));
+            MaaBackendStatus rec_status = MAA_BACKEND_OK;
+            auto res = rec_single_static(to_bgr(*image), &rec_status);
             if (!res) {
-                if (switch_to_cpu_locked("OCR rec infer failed")) {
+                if (switch_to_cpu_locked("OCR rec infer failed", rec_status)) {
                     return rec_batch_dynamic_locked(images);
                 }
                 return std::nullopt;
@@ -673,45 +792,85 @@ std::optional<std::vector<MAA_VISION_NS::OCRRecResult>>
     }
 
     std::string exec_dev;
-    MaaBackendSessionHandle handle = get_or_create_rec_session(0, exec_dev);
+    MaaBackendStatus rec_status = MAA_BACKEND_OK;
+    MaaBackendSessionHandle handle = get_or_create_rec_session(0, exec_dev, &rec_status);
     if (handle == 0) {
+        if (switch_to_cpu_locked("OCR rec compile failed", rec_status)) {
+            return rec_batch_dynamic_locked(images);
+        }
         return std::nullopt;
     }
 
-    const std::array<int64_t, 4> shape { static_cast<int64_t>(images.size()), 3, kRecImgH, img_w };
-    const MaaBackendTensorView view {
-        .data = input.data(),
-        .element_count = input.size(),
-        .shape = shape.data(),
-        .rank = shape.size(),
-    };
-    std::array<char, 512> err_buf { };
-    if (backend_->api().session_infer(handle, &view, &output_buf_, 0, err_buf.data(), err_buf.size()) != MAA_BACKEND_OK) {
-        LogError << "Backend OCR rec infer failed" << VAR(err_buf.data());
-        return std::nullopt;
-    }
-    if (output_buf_.rank < 3 || !output_buf_.data) {
-        LogError << "Unexpected OCR rec output rank" << VAR(output_buf_.rank);
+    // A backend without dynamic_batch was handed a recognizer compiled for a single crop, so it cannot take the whole
+    // batch. Feed it one crop per inference; every crop is already padded to img_w, so the shape stays fixed and the
+    // pre-built tensor is simply sliced.
+    const bool dynamic_batch = (backend_->manifest().capabilities & MAA_BACKEND_CAP_DYNAMIC_BATCH) != 0;
+    const size_t per_call = dynamic_batch ? images.size() : 1;
+    const size_t crop_elems = 3 * static_cast<size_t>(kRecImgH) * static_cast<size_t>(img_w);
+
+    // The slices below are taken out of the pre-built tensor, so the stride has to be exactly one crop per image.
+    if (input.size() != images.size() * crop_elems) {
+        LogError << "OCR rec tensor is not one crop per image" << VAR(input.size()) << VAR(images.size()) << VAR(crop_elems);
         return std::nullopt;
     }
 
-    const size_t batch = static_cast<size_t>(output_buf_.shape[0]);
-    const int steps = static_cast<int>(output_buf_.shape[1]);
-    const int classes = static_cast<int>(output_buf_.shape[2]);
-    if (batch != images.size()) {
-        LogError << "Unexpected OCR rec batch size" << VAR(batch) << VAR(images.size());
-        return std::nullopt;
-    }
-
-    const size_t row_stride = static_cast<size_t>(steps) * static_cast<size_t>(classes);
     std::vector<MAA_VISION_NS::OCRRecResult> results;
-    results.reserve(batch);
-    for (size_t b = 0; b < batch; ++b) {
-        auto res = decode_ctc_row(output_buf_.data + b * row_stride, steps, classes, labels_);
-        if (!res) {
+    results.reserve(images.size());
+
+    for (size_t start = 0; start < images.size(); start += per_call) {
+        const size_t count = std::min(per_call, images.size() - start);
+        const std::array<int64_t, 4> shape { static_cast<int64_t>(count), 3, kRecImgH, img_w };
+        const MaaBackendTensorView view {
+            .data = input.data() + start * crop_elems,
+            .element_count = count * crop_elems,
+            .shape = shape.data(),
+            .rank = shape.size(),
+        };
+        std::array<char, 512> err_buf { };
+        const MaaBackendStatus st =
+            backend_->api().session_infer(handle, &view, &output_buf_, 0, err_buf.data(), err_buf.size());
+        if (st != MAA_BACKEND_OK) {
+            LogWarn << "Backend OCR rec infer failed" << VAR(device_id_) << VAR(static_cast<int>(st)) << VAR(err_buf.data());
+            if (switch_to_cpu_locked(err_buf.data(), st)) {
+                return rec_batch_dynamic_locked(images);
+            }
             return std::nullopt;
         }
-        results.emplace_back(std::move(*res));
+
+        // Everything below is a shape the backend chose, so it bounds the CTC walk instead of trusting it. An output
+        // that does not describe itself is the plugin's problem and not the device's: report not_supported so the
+        // session moves to CPU without tripping the process-wide breaker.
+        size_t out_count = 0;
+        if (!backend_output_consistent(output_buf_, out_count) || output_buf_.rank < 3 || !output_buf_.data) {
+            LogError << "Unexpected backend OCR rec output" << VAR(output_buf_.rank) << VAR(output_buf_.element_count)
+                     << VAR(output_buf_.capacity);
+            if (switch_to_cpu_locked("OCR rec returned an inconsistent output", MAA_BACKEND_ERR_NOT_SUPPORTED)) {
+                return rec_batch_dynamic_locked(images);
+            }
+            return std::nullopt;
+        }
+
+        const size_t batch = static_cast<size_t>(output_buf_.shape[0]);
+        const int steps = static_cast<int>(output_buf_.shape[1]);
+        const int classes = static_cast<int>(output_buf_.shape[2]);
+        const size_t row_stride = static_cast<size_t>(steps) * static_cast<size_t>(classes);
+        // Dividing instead of multiplying: batch and row_stride both come from the backend.
+        if (batch != count || steps <= 0 || classes <= 0 || row_stride > out_count / std::max<size_t>(batch, 1)) {
+            LogError << "Unexpected backend OCR rec shape" << VAR(batch) << VAR(count) << VAR(steps) << VAR(classes)
+                     << VAR(out_count);
+            if (switch_to_cpu_locked("OCR rec returned an inconsistent shape", MAA_BACKEND_ERR_NOT_SUPPORTED)) {
+                return rec_batch_dynamic_locked(images);
+            }
+            return std::nullopt;
+        }
+
+        for (size_t b = 0; b < batch; ++b) {
+            auto res = decode_ctc_row(output_buf_.data + b * row_stride, steps, classes, labels_);
+            if (!res) {
+                return std::nullopt;
+            }
+            results.emplace_back(std::move(*res));
+        }
     }
     return results;
 }
@@ -725,13 +884,24 @@ std::optional<MAA_VISION_NS::OCRDetRecResult> BackendOCRSession::det_and_rec(con
     }
 
     const cv::Mat bgr = to_bgr(image_in);
-    auto boxes_opt = detect_locked(bgr);
-    if (!boxes_opt) {
-        return std::nullopt;
-    }
 
-    auto& boxes = *boxes_opt;
-    sort_boxes(boxes);
+    std::vector<std::array<int, 8>> boxes;
+    if (has_det_) {
+        auto boxes_opt = detect_locked(bgr);
+        if (!boxes_opt) {
+            return std::nullopt;
+        }
+        boxes = std::move(*boxes_opt);
+        sort_boxes(boxes);
+    }
+    else {
+        // rec.onnx + keys.txt without det.onnx is a supported resource (OCRResMgr::load_session treats det as
+        // optional), so a combined call recognizes the whole frame instead of failing on a detector that was never
+        // there. The box is reported back so debug draws and hit-testing stay consistent with the crop used.
+        const int right = std::max(bgr.cols - 1, 0);
+        const int bottom = std::max(bgr.rows - 1, 0);
+        boxes.emplace_back(std::array<int, 8> { 0, 0, right, 0, right, bottom, 0, bottom });
+    }
 
     std::vector<cv::Mat> image_list;
     std::vector<std::array<int, 8>> valid_boxes;
