@@ -91,6 +91,13 @@ extern "C"
     MAA_FRAMEWORK_API MaaController* MaaCustomControllerCreate(MaaCustomControllerCallbacks* controller, void* controller_arg);
 
     /**
+     * Load an exact UTF-8 library path and call its native controller factory.
+     * config_json is a UTF-8 JSON object string. Pass NULL to use "{}".
+     * Returns a new controller to connect and destroy, or NULL on failure (see the log).
+     */
+    MAA_FRAMEWORK_API MaaController* MaaCustomControllerCreateFromLibrary(const char* library_path, const char* config_json);
+
+    /**
      * @brief Create a debug controller that serves images from a directory.
      *
      * @param read_path Path to a directory of images (or a single image file).

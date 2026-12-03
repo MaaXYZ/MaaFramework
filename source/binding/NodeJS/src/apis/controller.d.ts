@@ -489,6 +489,8 @@ declare global {
 
         class CustomController extends Controller {
             constructor(actor: CustomControllerActor)
+            /** Load a native controller library with an optional JSON object encoded as a string. */
+            constructor(library_path: string, config?: string)
         }
     }
 }
