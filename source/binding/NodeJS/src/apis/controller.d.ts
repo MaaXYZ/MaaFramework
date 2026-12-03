@@ -395,6 +395,11 @@ declare global {
              *   Wlroots required fields:
              *   - wlr_socket_path: wayland socket path (e.g. "/run/user/1000/wayland-0").
              *
+             *   Weston required fields:
+             *   - weston_socket_path: Wayland socket path (e.g. "/run/user/1000/wayland-0").
+             *     A relative name is resolved under XDG_RUNTIME_DIR by libwayland; discover
+             *     online compositors with find_wlr_compositor().
+             *
              *   PipeWire monitor capture (via xdg-desktop-portal):
              *   - pw_socket_fd: The PipeWire socket FD (from the ScreenCast portal).
              *   - pw_node_id: The PipeWire Node ID.

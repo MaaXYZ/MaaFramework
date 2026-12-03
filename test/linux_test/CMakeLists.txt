@@ -26,6 +26,25 @@ target_link_libraries(manager_cleanup_test PRIVATE MaaControlUnit ${OpenCV_LIBS}
 add_test(NAME manager_cleanup COMMAND manager_cleanup_test)
 set_tests_properties(manager_cleanup PROPERTIES TIMEOUT 30)
 
+if(TARGET MaaLinuxControlUnit)
+    find_library(WESTON_TEST_WAYLAND_SERVER wayland-server REQUIRED)
+    find_path(WESTON_TEST_WAYLAND_INCLUDE_DIR wayland-server.h REQUIRED)
+    set(weston_protocol_dir "${CMAKE_SOURCE_DIR}/source/MaaLinuxControlUnit/Wayland/Protocol")
+    add_executable(weston_screencap_test
+        weston_screencap_test.cpp
+        "${weston_protocol_dir}/weston-output-capture-priv.c")
+    target_include_directories(weston_screencap_test SYSTEM PRIVATE "${WESTON_TEST_WAYLAND_INCLUDE_DIR}")
+    target_link_libraries(weston_screencap_test PRIVATE MaaLinuxControlUnit ${WESTON_TEST_WAYLAND_SERVER} ${FFI_LIBS} Threads::Threads)
+    add_test(NAME weston_screencap COMMAND weston_screencap_test)
+    add_test(NAME weston_screencap_missing_socket_path COMMAND weston_screencap_test --missing-socket-path)
+    add_test(NAME weston_screencap_rgb565 COMMAND weston_screencap_test --rgb565)
+    add_test(NAME weston_screencap_xbgr COMMAND weston_screencap_test --xbgr)
+    add_test(NAME weston_screencap_oversized_output COMMAND weston_screencap_test --oversized-output)
+    set_tests_properties(
+        weston_screencap weston_screencap_missing_socket_path weston_screencap_rgb565 weston_screencap_xbgr
+        weston_screencap_oversized_output
+        PROPERTIES TIMEOUT 15)
+endif()
 # Manual benchmark: needs a live compositor with ext-image-copy-capture-v1
 # (e.g. wlroots/sway >= 0.19), so it is not registered with CTest.
 set(MAA_EXT_PROTOCOL_DIR "${CMAKE_SOURCE_DIR}/source/MaaLinuxControlUnit/Wayland/Protocol")
@@ -54,3 +73,15 @@ target_include_directories(wayland_e2e_test PRIVATE
 target_include_directories(wayland_e2e_test SYSTEM PRIVATE
     "${MAADEPS_DIR}/vcpkg/installed/${MAADEPS_TRIPLET}/include")
 target_link_libraries(wayland_e2e_test PRIVATE MaaLinuxControlUnit ${OpenCV_LIBS})
+
+# Manual end-to-end driver for the Weston capture unit: needs a live Weston
+# compositor that grants this client weston_capture_v1 permission, so it is
+# not registered with CTest.
+add_executable(weston_e2e_test weston_e2e_test.cpp)
+target_include_directories(weston_e2e_test PRIVATE
+    "${CMAKE_SOURCE_DIR}/source/MaaLinuxControlUnit"
+    "${CMAKE_SOURCE_DIR}/source/include"
+    "${CMAKE_SOURCE_DIR}/include")
+target_include_directories(weston_e2e_test SYSTEM PRIVATE
+    "${MAADEPS_DIR}/vcpkg/installed/${MAADEPS_TRIPLET}/include")
+target_link_libraries(weston_e2e_test PRIVATE MaaLinuxControlUnit ${OpenCV_LIBS})

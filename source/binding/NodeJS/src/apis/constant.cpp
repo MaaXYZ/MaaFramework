@@ -196,6 +196,7 @@ static maajs::ValueType load_linux_screencap_method(maajs::EnvType env)
     DEM(MaaLinuxScreencapMethod, Wlr);
     DEM(MaaLinuxScreencapMethod, ExtImage);
     DEM(MaaLinuxScreencapMethod, PipeWire);
+    DEM(MaaLinuxScreencapMethod, Weston);
 
     return obj;
 }

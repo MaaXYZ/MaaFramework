@@ -4,6 +4,8 @@
 
 #include <opencv2/imgproc.hpp>
 
+#include "Screencap/ShmFormat.h"
+
 #include "MaaUtils/Logger.h"
 
 MAA_CTRL_UNIT_NS_BEGIN
@@ -83,40 +85,14 @@ bool WlrScreencap::screencap(cv::Mat& image)
         return false;
     }
 
-    std::optional<int> cvt_mode;
-    int cv_format = -1;
-    switch (buffer_format_) { // TODO: Other possible format?
-    case WL_SHM_FORMAT_XBGR8888:
-    case WL_SHM_FORMAT_ABGR8888:
-        cvt_mode = cv::COLOR_RGBA2BGR;
-        cv_format = CV_8UC4;
-        break;
-    case WL_SHM_FORMAT_ARGB8888:
-    case WL_SHM_FORMAT_XRGB8888:
-        cvt_mode = cv::COLOR_BGRA2BGR;
-        cv_format = CV_8UC4;
-        break;
-    case WL_SHM_FORMAT_RGB888:
-        // no need to cvtColor
-        cvt_mode = { };
-        cv_format = CV_8UC3;
-        break;
-    case WL_SHM_FORMAT_BGR888:
-        cvt_mode = cv::COLOR_RGB2BGR;
-        cv_format = CV_8UC3;
-        break;
-    default:
-        LogError << "Unsupported wl_shm_format" << VAR(buffer_format_);
+    const auto format = lookup_shm_format(buffer_format_);
+    if (!format.has_value()) {
         return false;
     }
 
-    cv::Mat raw(buffer_height_, buffer_width_, cv_format, buffer_->ptr());
-    if (cvt_mode.has_value()) {
-        LogDebug << "Converting buffer" << VAR(buffer_format_) << VAR(cvt_mode.value());
-        cv::cvtColor(raw, image, cvt_mode.value());
-    }
-    else {
-        raw.copyTo(image);
+    cv::Mat raw(buffer_height_, buffer_width_, format->cv_type, buffer_->ptr());
+    if (!convert_shm_buffer(raw, buffer_format_, image)) {
+        return false;
     }
     return true;
 }

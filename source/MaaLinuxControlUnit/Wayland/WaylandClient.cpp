@@ -1,6 +1,8 @@
 #include "WaylandClient.h"
 
+#include <algorithm>
 #include <cerrno>
+
 #include <poll.h>
 
 #include "MaaUtils/Logger.h"
@@ -64,11 +66,13 @@ void WaylandClient::close()
     // Release protocol objects first, then disconnect display.
     pointer_manager_.reset();
     keyboard_manager_.reset();
+    weston_capture_manager_.reset();
     ext_capture_manager_.reset();
     ext_source_manager_.reset();
     screencopy_manager_.reset();
     seat_.reset();
     shm_.reset();
+    shm_formats_.clear();
     output_.reset();
     registry_.reset();
     display_.reset();
@@ -102,6 +106,7 @@ bool WaylandClient::bind_protocol()
         BIND(zwlr_screencopy_manager_v1, screencopy_manager_);
         BIND(ext_output_image_capture_source_manager_v1, ext_source_manager_);
         BIND(ext_image_copy_capture_manager_v1, ext_capture_manager_);
+        BIND(weston_capture_v1, weston_capture_manager_);
         BIND(zwp_virtual_keyboard_manager_v1, keyboard_manager_);
         BIND(zwlr_virtual_pointer_manager_v1, pointer_manager_);
 
@@ -141,6 +146,13 @@ bool WaylandClient::bind_protocol()
             return false;
         }
     }
+    if (requirements_ & WlProtocolRequirement_WestonCapture) {
+        if (!output_ || !shm_ || !weston_capture_manager_) {
+            LogError << "Compositor doesn't support wl_output / wl_shm / weston_capture_v1 protocol";
+            return false;
+        }
+        collect_shm_formats();
+    }
     if (requirements_ & WlProtocolRequirement_VirtualKeyboard) {
         if (!keyboard_manager_) {
             LogError << "Compositor doesn't support virtual_keyboard_unstable_v1 protocol";
@@ -155,6 +167,23 @@ bool WaylandClient::bind_protocol()
     }
 
     return true;
+}
+
+void WaylandClient::collect_shm_formats()
+{
+    // weston_capture_source_v1 dictates a single DRM format per source; the
+    // buffer must be created through wl_shm with that format, so record what
+    // the compositor actually advertises and let the screencap verify support
+    // before attaching a buffer (an unsupported format would kill the
+    // connection with a protocol error instead of failing one capture).
+    shm_listener_.format = [](void* data, wl_shm*, uint32_t format) {
+        auto& formats = static_cast<WaylandClient*>(data)->shm_formats_;
+        if (std::ranges::find(formats, format) == formats.end()) {
+            formats.push_back(format);
+        }
+    };
+    wl_shm_add_listener(shm_.get(), &shm_listener_, this);
+    process_requests();
 }
 
 bool WaylandClient::process_requests() const
@@ -280,6 +309,12 @@ std::shared_ptr<ext_image_copy_capture_manager_v1> WaylandClient::get_ext_image_
     return p;
 }
 
+std::shared_ptr<weston_capture_v1> WaylandClient::get_weston_capture_manager()
+{
+    std::shared_ptr p(weston_capture_manager_);
+    return p;
+}
+
 std::shared_ptr<zwlr_virtual_pointer_manager_v1> WaylandClient::get_virtual_pointer_manager()
 {
     std::shared_ptr p(pointer_manager_);
@@ -296,6 +331,11 @@ std::shared_ptr<wl_shm> WaylandClient::get_shm()
 {
     std::shared_ptr p(shm_);
     return p;
+}
+
+bool WaylandClient::shm_supports_format(uint32_t format) const
+{
+    return std::ranges::find(shm_formats_, format) != shm_formats_.end();
 }
 
 std::shared_ptr<wl_seat> WaylandClient::get_seat()

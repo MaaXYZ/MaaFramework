@@ -18,6 +18,7 @@ enum WlProtocolRequirement : uint32_t
     WlProtocolRequirement_ExtImageCapture = 1 << 1,
     WlProtocolRequirement_VirtualKeyboard = 1 << 2,
     WlProtocolRequirement_VirtualPointer = 1 << 3,
+    WlProtocolRequirement_WestonCapture = 1 << 4,
 };
 
 class WaylandClient
@@ -44,15 +45,22 @@ public:
     std::shared_ptr<zwlr_screencopy_manager_v1> get_screencopy_manager();
     std::shared_ptr<ext_output_image_capture_source_manager_v1> get_ext_image_source_manager();
     std::shared_ptr<ext_image_copy_capture_manager_v1> get_ext_image_copy_manager();
+    std::shared_ptr<weston_capture_v1> get_weston_capture_manager();
     std::shared_ptr<zwlr_virtual_pointer_manager_v1> get_virtual_pointer_manager();
     std::shared_ptr<zwp_virtual_keyboard_manager_v1> get_virtual_keyboard_manager();
     std::shared_ptr<wl_shm> get_shm();
+    // Formats advertised by the compositor's wl_shm global. Only collected
+    // when WestonCapture is required: weston_capture_source_v1 dictates a
+    // single DRM format, so its buffer creation must verify wl_shm support
+    // first instead of failing the whole connection on an unsupported format.
+    bool shm_supports_format(uint32_t format) const;
     std::shared_ptr<wl_seat> get_seat();
     std::shared_ptr<wl_output> get_output();
 
 private:
     bool open();
     bool bind_protocol();
+    void collect_shm_formats();
 
 private:
     std::filesystem::path socket_path_;
@@ -60,16 +68,19 @@ private:
     bool connected_ = false;
 
     wl_registry_listener registry_listener_ = { };
+    wl_shm_listener shm_listener_ = { };
 
     // Registry objects
     std::unique_ptr<wl_display> display_;
     std::unique_ptr<wl_registry> registry_;
     std::shared_ptr<wl_output> output_;
     std::shared_ptr<wl_shm> shm_;
+    std::vector<uint32_t> shm_formats_;
     std::shared_ptr<wl_seat> seat_;
     std::shared_ptr<zwlr_screencopy_manager_v1> screencopy_manager_;
     std::shared_ptr<ext_output_image_capture_source_manager_v1> ext_source_manager_;
     std::shared_ptr<ext_image_copy_capture_manager_v1> ext_capture_manager_;
+    std::shared_ptr<weston_capture_v1> weston_capture_manager_;
     std::shared_ptr<zwlr_virtual_pointer_manager_v1> pointer_manager_;
     std::shared_ptr<zwp_virtual_keyboard_manager_v1> keyboard_manager_;
 };

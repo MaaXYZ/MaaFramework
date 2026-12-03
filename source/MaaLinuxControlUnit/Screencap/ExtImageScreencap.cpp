@@ -4,29 +4,14 @@
 
 #include <opencv2/imgproc.hpp>
 
+#include "Screencap/ShmFormat.h"
+
 #include "MaaUtils/Logger.h"
 
 MAA_CTRL_UNIT_NS_BEGIN
 
 namespace
 {
-
-// Bytes per pixel of a wl_shm_format supported by this unit, -1 when unsupported
-int format_bpp(int format)
-{
-    switch (format) {
-    case WL_SHM_FORMAT_XBGR8888:
-    case WL_SHM_FORMAT_ABGR8888:
-    case WL_SHM_FORMAT_ARGB8888:
-    case WL_SHM_FORMAT_XRGB8888:
-        return 4;
-    case WL_SHM_FORMAT_RGB888:
-    case WL_SHM_FORMAT_BGR888:
-        return 3;
-    default:
-        return -1;
-    }
-}
 
 // The buffer holds the output's scanout content, which the compositor produced
 // by applying `transform` (wl_output.transform, CCW convention; flipped values
@@ -149,7 +134,7 @@ bool ExtImageScreencap::screencap(cv::Mat& image)
 
     std::optional<int> selected_format;
     for (uint32_t format : shm_formats_) {
-        if (format_bpp(static_cast<int>(format)) > 0) {
+        if (lookup_shm_format(format).has_value()) {
             selected_format = static_cast<int>(format);
             break;
         }
@@ -240,40 +225,14 @@ bool ExtImageScreencap::screencap(cv::Mat& image)
         return false;
     }
 
-    std::optional<int> cvt_mode;
-    int cv_format = -1;
-    switch (buffer_format_) { // TODO: Other possible format?
-    case WL_SHM_FORMAT_XBGR8888:
-    case WL_SHM_FORMAT_ABGR8888:
-        cvt_mode = cv::COLOR_RGBA2BGR;
-        cv_format = CV_8UC4;
-        break;
-    case WL_SHM_FORMAT_ARGB8888:
-    case WL_SHM_FORMAT_XRGB8888:
-        cvt_mode = cv::COLOR_BGRA2BGR;
-        cv_format = CV_8UC4;
-        break;
-    case WL_SHM_FORMAT_RGB888:
-        // no need to cvtColor
-        cvt_mode = { };
-        cv_format = CV_8UC3;
-        break;
-    case WL_SHM_FORMAT_BGR888:
-        cvt_mode = cv::COLOR_RGB2BGR;
-        cv_format = CV_8UC3;
-        break;
-    default:
-        LogError << "Unsupported wl_shm_format" << VAR(buffer_format_);
+    const auto format_info = lookup_shm_format(buffer_format_);
+    if (!format_info.has_value()) {
         return false;
     }
 
-    cv::Mat raw(buffer_height_, buffer_width_, cv_format, buffer_->ptr());
-    if (cvt_mode.has_value()) {
-        LogDebug << "Converting buffer" << VAR(buffer_format_) << VAR(cvt_mode.value());
-        cv::cvtColor(raw, image, cvt_mode.value());
-    }
-    else {
-        raw.copyTo(image);
+    cv::Mat raw(buffer_height_, buffer_width_, format_info->cv_type, buffer_->ptr());
+    if (!convert_shm_buffer(raw, buffer_format_, image)) {
+        return false;
     }
     apply_inverse_transform(image, capture_transform_);
     return true;
@@ -304,7 +263,12 @@ bool ExtImageScreencap::create_buffer(int format, int width, int height)
     if (!close_buffer()) {
         LogError << "Failed to close old buffer";
     }
-    const int stride = width * format_bpp(format);
+    const auto format_info = lookup_shm_format(static_cast<uint32_t>(format));
+    if (!format_info.has_value()) {
+        LogError << "Unsupported shm format" << VAR(format);
+        return false;
+    }
+    const int stride = width * format_info->bpp();
     auto buffer = std::make_unique<MemfdBuffer>(width, height, stride);
     if (!buffer->available()) {
         LogError << "Failed to create shm buffer";

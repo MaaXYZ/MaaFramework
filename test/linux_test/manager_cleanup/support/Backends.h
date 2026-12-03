@@ -25,6 +25,7 @@ struct State
     bool init_input = true;
     int wayland_connections = 0;
     int screencap_inits = 0;
+    int weston_screencap_inits = 0;
     int input_inits = 0;
     int live_resources = 0;
     std::vector<std::string> events;
@@ -74,6 +75,7 @@ enum WlProtocolRequirement : uint32_t
     WlProtocolRequirement_ExtImageCapture = 1 << 1,
     WlProtocolRequirement_VirtualKeyboard = 1 << 2,
     WlProtocolRequirement_VirtualPointer = 1 << 3,
+    WlProtocolRequirement_WestonCapture = 1 << 4,
 };
 
 class WaylandClient
