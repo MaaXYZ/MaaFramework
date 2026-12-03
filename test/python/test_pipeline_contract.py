@@ -865,6 +865,30 @@ class PipelineFileTest(unittest.TestCase):
         self.assertEqual(explicit.action.param.target_method, "UniformInset")
         self.assertEqual(explicit.timeout, 789)
 
+        node = {"New": {"recognition": "OCR", "action": "Click"}}
+        self.write_json("overlay/pipeline/main.json", node)
+        self.write_json(
+            "overlay/default_pipeline.json",
+            {
+                "Default": {"rate_limit": 77},
+                "OCR": {"recognition": {"type": "OCR", "param": {"expected": ["overlay"]}}},
+                "Click": {"pressure": 50},
+            },
+        )
+        self.assertTrue(self.resource.post_bundle(self.root / "overlay").wait().succeeded)
+        self.assertEqual(self.resource.get_node_object("Inherited"), inherited)
+        new = self.resource.get_node_object("New")
+        self.assertEqual((new.timeout, new.rate_limit), (inherited.timeout, 77))
+        self.assertEqual(new.recognition.param, replace(inherited.recognition.param, expected=["overlay"]))
+        self.assertEqual(new.action.param, replace(inherited.action.param, pressure=50))
+
+        self.assertTrue(self.resource.clear())
+        self.write_json("plain/pipeline/main.json", node)
+        fresh = Resource()
+        for resource in (self.resource, fresh):
+            self.assertTrue(resource.post_bundle(self.root / "plain").wait().succeeded)
+        self.assertEqual(self.resource.get_node_object("New"), fresh.get_node_object("New"))
+
 
 def recognition_case_test(type_name, param_class, params):
     def test(self):
