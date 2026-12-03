@@ -28,6 +28,46 @@ int format_bpp(int format)
     }
 }
 
+// The buffer holds the output's scanout content, which the compositor produced
+// by applying `transform` (wl_output.transform, CCW convention; flipped values
+// = flip around a vertical axis then rotate) to the logical image. Apply the
+// inverse to recover the orientation apps and users see.
+void apply_inverse_transform(cv::Mat& image, uint32_t transform)
+{
+    cv::Mat transformed;
+    switch (transform) {
+    case WL_OUTPUT_TRANSFORM_NORMAL:
+        return;
+    case WL_OUTPUT_TRANSFORM_90:
+        cv::rotate(image, transformed, cv::ROTATE_90_CLOCKWISE);
+        break;
+    case WL_OUTPUT_TRANSFORM_180:
+        cv::rotate(image, transformed, cv::ROTATE_180);
+        break;
+    case WL_OUTPUT_TRANSFORM_270:
+        cv::rotate(image, transformed, cv::ROTATE_90_COUNTERCLOCKWISE);
+        break;
+    case WL_OUTPUT_TRANSFORM_FLIPPED:
+    case WL_OUTPUT_TRANSFORM_FLIPPED_180:
+        // Flipped: 180 degree flip around a vertical axis; flipped_180 is the
+        // same mirrored around the horizontal axis. Both are self-inverse.
+        cv::flip(image, transformed, transform == WL_OUTPUT_TRANSFORM_FLIPPED ? 1 : 0);
+        break;
+    case WL_OUTPUT_TRANSFORM_FLIPPED_90:
+    case WL_OUTPUT_TRANSFORM_FLIPPED_270:
+        // Self-inverse: flip around a vertical axis, then rotate (CCW).
+        cv::flip(image, transformed, 1);
+        cv::rotate(transformed, image,
+                   transform == WL_OUTPUT_TRANSFORM_FLIPPED_90 ? cv::ROTATE_90_COUNTERCLOCKWISE
+                                                               : cv::ROTATE_90_CLOCKWISE);
+        return;
+    default:
+        LogWarn << "Unknown capture transform" << VAR(transform) << ", keeping buffer orientation";
+        return;
+    }
+    image = std::move(transformed);
+}
+
 } // namespace
 
 bool ExtImageScreencap::screencap(cv::Mat& image)
@@ -47,6 +87,7 @@ bool ExtImageScreencap::screencap(cv::Mat& image)
     buffer_stale_ = false;
     capture_width_ = 0;
     capture_height_ = 0;
+    capture_transform_ = WL_OUTPUT_TRANSFORM_NORMAL;
     pending_formats_.clear();
     shm_formats_.clear();
 
@@ -124,9 +165,10 @@ bool ExtImageScreencap::screencap(cv::Mat& image)
     frame.reset(ext_image_copy_capture_session_v1_create_frame(session.get()));
 
     ext_image_copy_capture_frame_v1_listener frame_listener = { };
-    frame_listener.transform = []([[maybe_unused]] void* data, ext_image_copy_capture_frame_v1*, uint32_t transform) {
-        // TODO: Other possible transform?
+    frame_listener.transform = [](void* data, ext_image_copy_capture_frame_v1*, uint32_t transform) {
+        const auto self = static_cast<ExtImageScreencap*>(data);
         LogTrace << "Capture transform: " << VAR(transform);
+        self->capture_transform_ = transform;
     };
     frame_listener.damage = []([[maybe_unused]] void* data, ext_image_copy_capture_frame_v1*, int32_t x, int32_t y, int32_t w, int32_t h) {
         LogTrace << "Buffer damage: " << VAR(x) << VAR(y) << VAR(w) << VAR(h);
@@ -221,6 +263,7 @@ bool ExtImageScreencap::screencap(cv::Mat& image)
     else {
         raw.copyTo(image);
     }
+    apply_inverse_transform(image, capture_transform_);
     return true;
 }
 

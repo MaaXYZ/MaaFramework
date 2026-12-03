@@ -41,3 +41,16 @@ target_include_directories(ext_image_screencap_bench PRIVATE "${MAA_EXT_PROTOCOL
 target_include_directories(ext_image_screencap_bench SYSTEM PRIVATE
     "${MAADEPS_DIR}/vcpkg/installed/${MAADEPS_TRIPLET}/include")
 target_link_libraries(ext_image_screencap_bench PRIVATE ${ExtBench_Wayland_LIBS} ${ExtBench_FFI_LIBS})
+
+# Manual end-to-end driver: needs a live compositor, so it is not registered
+# with CTest. Links the production control unit to exercise the real
+# ExtImageScreencap/WlrInput code paths (bench above links protocols directly).
+add_executable(wayland_e2e_test wayland_e2e_test.cpp)
+target_include_directories(wayland_e2e_test PRIVATE
+    "${CMAKE_SOURCE_DIR}/source/MaaLinuxControlUnit"
+    "${CMAKE_SOURCE_DIR}/source/include"
+    "${CMAKE_SOURCE_DIR}/include")
+# wayland-client.h lives in the MaaDeps vcpkg install prefix, next to OpenCV.
+target_include_directories(wayland_e2e_test SYSTEM PRIVATE
+    "${MAADEPS_DIR}/vcpkg/installed/${MAADEPS_TRIPLET}/include")
+target_link_libraries(wayland_e2e_test PRIVATE MaaLinuxControlUnit ${OpenCV_LIBS})

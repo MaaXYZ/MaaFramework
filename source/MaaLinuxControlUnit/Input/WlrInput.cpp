@@ -7,9 +7,47 @@
 #include "Input/XKBKeyMap.h"
 #include "MaaUtils/Logger.h"
 
+#include <algorithm>
 #include <linux/input-event-codes.h>
 
+#include <utility>
+
 MAA_CTRL_UNIT_NS_BEGIN
+
+namespace
+{
+
+// Convert a screenshot-space point (the output's logical orientation) to the
+// output's untransformed mode space. wlroots applies the output transform to
+// absolute virtual-pointer coordinates before mapping them to the layout, so
+// it expects mode-space coordinates here.
+std::pair<int, int> logical_to_mode(int x, int y, uint32_t transform, const std::pair<int, int>& mode_size)
+{
+    const int width = mode_size.first;
+    const int height = mode_size.second;
+    switch (transform) {
+    case WL_OUTPUT_TRANSFORM_90:
+        return { y, height - x };
+    case WL_OUTPUT_TRANSFORM_180:
+        return { width - x, height - y };
+    case WL_OUTPUT_TRANSFORM_270:
+        return { width - y, x };
+    case WL_OUTPUT_TRANSFORM_FLIPPED:
+        return { width - x, y };
+    case WL_OUTPUT_TRANSFORM_FLIPPED_180:
+        return { x, height - y };
+    case WL_OUTPUT_TRANSFORM_FLIPPED_90:
+        return { y, x };
+    case WL_OUTPUT_TRANSFORM_FLIPPED_270:
+        return { width - y, height - x };
+    case WL_OUTPUT_TRANSFORM_NORMAL:
+    default:
+        return { x, y };
+    }
+}
+
+} // namespace
+
 WlrInput::WlrInput(std::shared_ptr<WaylandClient> client)
     : client_(std::move(client))
     , shm_(client_->get_shm())
@@ -138,6 +176,10 @@ bool WlrInput::pointer(EventPhase phase, int x, int y, int contact)
 {
     const uint32_t event_time = WaylandHelper::get_ms();
 
+    auto [mode_x, mode_y] = logical_to_mode(x, y, output_transform_, screen_size_);
+    mode_x = std::clamp(mode_x, 0, std::max(screen_size_.first, 1));
+    mode_y = std::clamp(mode_y, 0, std::max(screen_size_.second, 1));
+
     int btn = BTN_LEFT;
     switch (contact) {
     case 1:
@@ -152,11 +194,11 @@ bool WlrInput::pointer(EventPhase phase, int x, int y, int contact)
 
     switch (phase) {
     case EventPhase::Began:
-        zwlr_virtual_pointer_v1_motion_absolute(pointer_.get(), event_time, x, y, screen_size_.first, screen_size_.second);
+        zwlr_virtual_pointer_v1_motion_absolute(pointer_.get(), event_time, mode_x, mode_y, screen_size_.first, screen_size_.second);
         zwlr_virtual_pointer_v1_button(pointer_.get(), event_time, btn, WL_POINTER_BUTTON_STATE_PRESSED);
         break;
     case EventPhase::Moved:
-        zwlr_virtual_pointer_v1_motion_absolute(pointer_.get(), event_time, x, y, screen_size_.first, screen_size_.second);
+        zwlr_virtual_pointer_v1_motion_absolute(pointer_.get(), event_time, mode_x, mode_y, screen_size_.first, screen_size_.second);
         break;
     case EventPhase::Ended:
         zwlr_virtual_pointer_v1_button(pointer_.get(), event_time, btn, WL_POINTER_BUTTON_STATE_RELEASED);
@@ -288,9 +330,10 @@ bool WlrInput::init()
                                   const char* model,
                                   int32_t transform) {
         std::ignore = wl_output;
-        std::ignore = data;
+        const auto self = static_cast<WlrInput*>(data);
         LogTrace << "Output geometry" << VAR(x) << VAR(y) << VAR(physical_width) << VAR(physical_height) << VAR(subpixel) << VAR(make)
                  << VAR(model) << VAR(transform);
+        self->output_transform_ = static_cast<uint32_t>(transform);
     };
     output_listener.mode = [](void* data, struct wl_output* wl_output, uint32_t flags, int32_t width, int32_t height, int32_t refresh) {
         std::ignore = wl_output;
