@@ -180,21 +180,52 @@ bool WaylandClient::process_requests(int timeout_ms) const
         }
     }
 
-    // EAGAIN only means the socket buffer is full; the compositor will drain it.
-    if (wl_display_flush(display_.get()) == -1 && errno != EAGAIN) {
-        wl_display_cancel_read(display_.get());
-        LogError << "Failed to flush requests" << VAR(errno);
-        return false;
-    }
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
+    short events = POLLIN;
+    while (true) {
+        // EAGAIN only means the socket buffer is full; watch for writability
+        // and retry the flush once the compositor has drained it, so pending
+        // capture / sync requests actually reach the compositor.
+        if (wl_display_flush(display_.get()) == -1) {
+            if (errno != EAGAIN) {
+                wl_display_cancel_read(display_.get());
+                LogError << "Failed to flush requests" << VAR(errno);
+                return false;
+            }
+            events |= POLLOUT;
+        }
+        else {
+            events &= ~POLLOUT;
+        }
 
-    pollfd pfd { .fd = wl_display_get_fd(display_.get()), .events = POLLIN, .revents = 0 };
-    int ret = 0;
-    do {
-        ret = ::poll(&pfd, 1, timeout_ms);
-    } while (ret == -1 && errno == EINTR);
-    if (ret <= 0) {
-        wl_display_cancel_read(display_.get());
-        return false; // timed out, or poll failed
+        const auto remain_ms =
+            std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()).count();
+        if (remain_ms <= 0) {
+            wl_display_cancel_read(display_.get());
+            return false; // timed out
+        }
+
+        pollfd pfd { .fd = wl_display_get_fd(display_.get()), .events = events, .revents = 0 };
+        int ret = 0;
+        do {
+            ret = ::poll(&pfd, 1, static_cast<int>(remain_ms));
+        } while (ret == -1 && errno == EINTR);
+        if (ret <= 0) {
+            wl_display_cancel_read(display_.get());
+            return false; // timed out, or poll failed
+        }
+
+        if (pfd.revents & (POLLERR | POLLNVAL)) {
+            wl_display_cancel_read(display_.get());
+            LogError << "Socket error while polling" << VAR(pfd.revents);
+            return false;
+        }
+
+        if (pfd.revents & (POLLIN | POLLHUP)) {
+            break;
+        }
+        // Only POLLOUT: the socket is writable again, retry the flush with
+        // whatever time is left on the same deadline.
     }
 
     if (wl_display_read_events(display_.get()) == -1) {
