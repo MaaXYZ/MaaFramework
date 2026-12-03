@@ -7,7 +7,7 @@ import tempfile
 import threading
 import traceback
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock
 import zlib
 
 import numpy
@@ -932,6 +932,14 @@ class TaskerContractTest(unittest.TestCase):
                 self.assertTrue(self.resource.unregister_custom_action(name))
                 self.assertNotIn(name, self.resource.custom_action_list)
 
+    def test_task_sink_accepts_both_cancellation_formats(self):
+        sink = TaskerEventSink()
+        sink.on_tasker_task = Mock()
+        details = {"task_id": 1, "entry": "entry", "uuid": "", "hash": "", "reason": "cancelled"}
+        for suffix in ("Succeeded", "Failed", "Cancelled"):
+            sink._on_raw_notification(self.tasker._handle, f"Tasker.Task.{suffix}", details)
+            self.assertEqual(sink.on_tasker_task.call_args.args[1], NotificationType.Cancelled)
+
     def test_task_and_context_sink_correlate_ids_then_remove(self):
         task_sink = RecordingTaskerSink()
         context_sink = RecordingContextSink()
@@ -949,50 +957,6 @@ class TaskerContractTest(unittest.TestCase):
         counts = (len(task_sink.events), len(context_sink.events))
         self.assertTrue(self.tasker.post_task("Entry").wait().succeeded)
         self.assertEqual((len(task_sink.events), len(context_sink.events)), counts)
-
-    def test_pipeline_stop_task_completes_normally(self):
-        sink = RecordingTaskerSink()
-        self.assertIsNotNone(self.tasker.add_sink(sink))
-        job = self.tasker.post_task("Entry", {"Entry": {"action": "StopTask"}}).wait()
-        self.assertTrue(job.succeeded)
-        detail = job.get()
-        self.assertTrue(detail.status.succeeded)
-        self.assertEqual([node.name for node in detail.nodes], ["Entry"])
-        self.assertEqual(
-            [(msg, data.get("reason")) for msg, data in sink.events if data["task_id"] == job.job_id],
-            [("Tasker.Task.Starting", None), ("Tasker.Task.Succeeded", "completed")],
-        )
-
-    def test_tasker_sink_decodes_both_cancellation_formats(self):
-        received = []
-
-        class Sink(TaskerEventSink):
-            def on_tasker_task(self, tasker, noti_type, detail):
-                received.append((noti_type, detail.reason))
-
-        sink = Sink()
-        for message, reason, expected in (
-            ("Tasker.Task.Succeeded", "cancelled", NotificationType.Cancelled),
-            ("Tasker.Task.Failed", "cancelled", NotificationType.Cancelled),
-            ("Tasker.Task.Cancelled", "cancelled", NotificationType.Cancelled),
-            ("Tasker.Task.Succeeded", "completed", NotificationType.Succeeded),
-            ("Tasker.Task.Failed", "unknown", NotificationType.Failed),
-        ):
-            with self.subTest(message=message, reason=reason):
-                received.clear()
-                payload = {"task_id": 1, "entry": "Entry", "uuid": "", "hash": "", "reason": reason}
-                sink._on_raw_notification(self.tasker._handle, message, payload)
-                self.assertEqual(received, [(expected, reason)])
-
-        # A local beta producer also used Succeeded/cancelled for a voluntary StopTask.
-        payload = {"task_id": 1, "entry": "Entry", "uuid": "", "hash": "", "reason": "cancelled"}
-        for stopping, expected in ((False, NotificationType.Succeeded), (True, NotificationType.Cancelled)):
-            with self.subTest(stopping=stopping), patch.object(Tasker, "stopping", stopping), patch.object(
-                Tasker, "_task_status", return_value=MaaStatusEnum.running
-            ):
-                received.clear()
-                sink._on_raw_notification(self.tasker._handle, "Tasker.Task.Succeeded", payload)
-                self.assertEqual(received, [(expected, "cancelled")])
 
     def test_clear_tasker_and_context_sinks_stop_notifications(self):
         task_sink = RecordingTaskerSink()

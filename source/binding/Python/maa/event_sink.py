@@ -25,7 +25,6 @@ class NotificationType(IntEnum):
         Starting: 开始 / Starting
         Succeeded: 成功 / Succeeded
         Failed: 失败 / Failed
-        Cancelled: 取消 / Cancelled
     """
 
     Unknown = 0

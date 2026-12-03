@@ -246,8 +246,8 @@ NodeDetail PipelineTask::run_next(const std::vector<MAA_RES_NS::NodeAttr>& next,
 
         auto act = run_action(reco, *hit_opt);
 
-        // StopTask itself completes normally. An external stop can interrupt any action.
-        if (context_->cancelled()) {
+        // 停止单独上报 Cancelled，避免将动作的空结果记成失败节点。
+        if (externally_stopped()) {
             LogWarn << "need_to_stop" << VAR(hit_name) << VAR(task_id_);
             node_cb_detail["reason"] = "cancelled";
             notify(MaaMsg_Node_PipelineNode_Cancelled, node_cb_detail);

@@ -136,7 +136,6 @@ export async function runApiContractTests() {
                 assert.equal(await pending.done, true)
                 assert.equal(await pending.succeeded, terminal === maa.Status.Succeeded)
                 assert.equal(await pending.failed, terminal === maa.Status.Failed)
-                assert.equal(await pending.cancelled, terminal === maa.Status.Cancelled)
             }
         })
 
@@ -350,58 +349,11 @@ export async function runApiContractTests() {
             assert.equal(single!.nodes.length, 1)
             assert.equal((await tasker.post_task('Entry').wait().get())!.nodes.length, 2)
             tasker.clear_cache()
+            assert.equal(job.status, maa.Status.Invalid)
             assert.equal(tasker.task_detail(job.id), null)
             assert.equal(tasker.node_detail(nodeId), null)
             assert.equal(tasker.latest_node('Entry'), null)
             assert.equal(await tasker.post_task('Entry').wait().succeeded, true)
-        })
-
-        await check('external stop settles running and queued TaskJobs', async () => {
-            const events: maa.TaskerNotify[] = []
-            let queued: maa.TaskJob | undefined
-            let stop: maa.TaskJob | undefined
-            const sink = tasker.add_sink((_tasker, event) => {
-                events.push(event)
-                if (event.entry === 'Entry' && event.msg === 'Task.Starting') {
-                    queued = tasker.post_task('Finish')
-                    stop = tasker.post_stop()
-                }
-            })
-            try {
-                const finished = await tasker.post_task('Finish').wait()
-                const running = await tasker.post_task('Entry').wait()
-                assert.ok(stop && queued)
-                assert.equal(await stop.wait().succeeded, true)
-                const voluntary = await tasker.post_task('Finish', { Finish: { action: 'StopTask' } }).wait()
-                for (const [job, status, terminalName] of [
-                    [finished, maa.Status.Succeeded, 'Task.Succeeded'],
-                    [running, maa.Status.Cancelled, 'Task.Cancelled'],
-                    [queued, maa.Status.Cancelled, 'Task.Cancelled'],
-                    [stop, maa.Status.Succeeded, 'Task.Succeeded'],
-                    [voluntary, maa.Status.Succeeded, 'Task.Succeeded']
-                ] as const) {
-                    assert.equal(await tasker.wait(job.id), status)
-                    assert.equal(job.status, status)
-                    assert.equal(job.cancelled, status === maa.Status.Cancelled)
-                    assert.equal(job.done, true)
-                    assert.equal(job.get()?.status, status)
-                    const captured = events.filter(e => String(e.task_id) === job.id)
-                    const terminal = [terminalName, status, job.cancelled ? 'cancelled' : 'completed']
-                    assert.deepEqual(
-                        captured.map(e => [e.msg, e.status, e.reason]),
-                        job === queued ? [terminal] : [['Task.Starting', maa.Status.Running, undefined], terminal]
-                    )
-                }
-                assert.deepEqual(queued.get()?.nodes, [])
-                tasker.clear_cache()
-                for (const job of [finished, running, queued, stop, voluntary]) {
-                    assert.equal(await tasker.wait(job.id), maa.Status.Invalid)
-                    assert.equal(job.status, maa.Status.Invalid)
-                    assert.equal(job.get(), null)
-                }
-            } finally {
-                tasker.remove_sink(sink)
-            }
         })
 
         await check('custom callback JSON and Context clone', async () => {

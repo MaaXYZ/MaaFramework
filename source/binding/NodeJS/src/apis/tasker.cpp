@@ -9,12 +9,6 @@
 #include "convert.h"
 #include "ext.h"
 
-MaaStatus TaskJobImpl::get_status()
-{
-    // clear_cache() invalidates completed task IDs.
-    return maajs::CallMemberHelper<MaaStatus>(source.Value(), "status", id);
-}
-
 maajs::ValueType TaskJobImpl::get()
 {
     return maajs::CallMemberHelper<maajs::ValueType>(source.Value(), "task_detail", id);
@@ -23,6 +17,7 @@ maajs::ValueType TaskJobImpl::get()
 TaskJobImpl* TaskJobImpl::ctor(const maajs::CallbackInfo& info)
 {
     auto job = new TaskJobImpl;
+    job->cache_terminal_status = false; // Tasker.clear_cache() can invalidate a completed task ID.
     job->source = maajs::PersistentObject(info[0].As<maajs::ObjectType>());
     job->id = maajs::JSConvert<uint64_t>::from_value(info[1]);
     return job;

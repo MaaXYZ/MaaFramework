@@ -76,8 +76,8 @@ private:
     using RunnerId = AsyncRunner<TaskPtr>::Id;
 
     MaaTaskId post_task(TaskPtr task_ptr, const json::value& pipeline_override);
-    MaaTaskId enqueue_task(TaskPtr task_ptr);
-    MaaStatusEnum run_task(RunnerId id, TaskPtr task_ptr);
+    MaaTaskId enqueue_task(TaskPtr task_ptr, bool stop_request = false);
+    bool run_task(RunnerId id, TaskPtr task_ptr);
 
     RunnerId task_id_to_runner_id(MaaTaskId task_id) const;
 

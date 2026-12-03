@@ -30,8 +30,7 @@ public:
 public:
     virtual bool run() { return true; }
 
-    virtual void post_stop() { context_->cancel(); }
-    virtual bool is_stop_request() const { return false; }
+    virtual void post_stop() { context_->need_to_stop() = true; }
 
 public:
     bool override_pipeline(const json::value& pipeline_override);
@@ -40,8 +39,7 @@ public:
     MaaTaskId task_id() const;
     const std::string& entry() const;
     static MaaNodeId generate_node_id();
-    MaaStatusEnum termination_status(bool succeeded) const;
-    std::string termination_reason(MaaStatus status) const;
+    std::string termination_reason(bool succeeded) const;
 
 protected:
     MAA_RES_NS::ResourceMgr* resource();
@@ -65,6 +63,7 @@ protected:
         const json::value& focus);
     void sleep(std::chrono::milliseconds ms) const;
 
+    bool externally_stopped() const { return context_->need_to_stop() && tasker_->stopping(); }
     bool debug_mode() const;
     void notify(std::string_view msg, const json::value detail);
 

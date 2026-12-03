@@ -9,7 +9,6 @@
 #include <thread>
 
 #include "Common/Conf.h"
-#include "MaaFramework/MaaDef.h"
 #include "MaaUtils/Logger.h"
 #include "MaaUtils/NonCopyable.hpp"
 
@@ -20,7 +19,17 @@ class AsyncRunner : public NonCopyable
 {
 public:
     using Id = int64_t;
-    using ProcessFunc = std::function<MaaStatusEnum(Id id, Item item)>;
+    using ProcessFunc = std::function<bool(Id id, Item item)>;
+    using NotifyFunc = std::function<void(void)>;
+
+    enum class Status
+    {
+        invalid = 0,
+        pending = 1000,
+        running = 2000,
+        succeeded = 3000,
+        failed = 4000,
+    };
 
 public:
     explicit AsyncRunner(ProcessFunc proc);
@@ -30,12 +39,16 @@ public:
     Id post(Item item, bool block = false);
     void wait(Id id) const;
     void wait_all() const;
-    MaaStatusEnum status(Id id) const;
+    Status status(Id id) const;
     std::optional<Item> get(Id id) const;
     std::optional<Item> get_running() const;
 
     void clear();
-    bool forget_completed(Id id);
+    void clear_completed()
+    {
+        std::unique_lock lock(status_mutex_);
+        std::erase_if(status_map_, [](const auto& item) { return item.second == Status::succeeded || item.second == Status::failed; });
+    }
     bool on_worker_thread() const { return std::this_thread::get_id() == thread_.get_id(); }
     bool running() const;
     bool pending() const;
@@ -54,7 +67,7 @@ private:
     Item running_item_ { };
 
     mutable std::shared_mutex status_mutex_;
-    std::map<Id, MaaStatusEnum> status_map_;
+    std::map<Id, Status> status_map_;
 
     Id compl_id_ = 0;
     mutable std::mutex compl_mutex_;
@@ -134,10 +147,10 @@ inline void AsyncRunner<Item>::working()
         queue_lock.unlock();
 
         std::unique_lock status_lock(status_mutex_);
-        status_map_[id] = MaaStatus_Running;
+        status_map_[id] = Status::running;
         status_lock.unlock();
 
-        const auto result = process_(id, std::move(item));
+        bool ret = process_(id, std::move(item));
 
         {
             std::unique_lock clear_lock(queue_mutex_);
@@ -148,7 +161,7 @@ inline void AsyncRunner<Item>::working()
         }
 
         status_lock.lock();
-        status_map_[id] = result;
+        status_map_[id] = ret ? Status::succeeded : Status::failed;
         status_lock.unlock();
 
         std::unique_lock compl_lock(compl_mutex_);
@@ -170,7 +183,7 @@ inline typename AsyncRunner<Item>::Id AsyncRunner<Item>::post(Item item, bool bl
 
         {
             std::unique_lock status_lock(status_mutex_);
-            status_map_.emplace(id, MaaStatus_Pending);
+            status_map_.emplace(id, Status::pending);
         }
 
         running_ = true;
@@ -219,13 +232,13 @@ inline void AsyncRunner<Item>::wait_all() const
 }
 
 template <typename Item>
-inline MaaStatusEnum AsyncRunner<Item>::status(Id id) const
+inline AsyncRunner<Item>::Status AsyncRunner<Item>::status(Id id) const
 {
     std::shared_lock status_lock(status_mutex_);
 
     auto iter = status_map_.find(id);
     if (iter == status_map_.end()) {
-        return MaaStatus_Invalid;
+        return Status::invalid;
     }
     return iter->second;
 }
@@ -281,21 +294,6 @@ inline void AsyncRunner<Item>::clear()
         std::unique_lock status_lock(status_mutex_);
         status_map_.clear();
     }
-}
-
-template <typename Item>
-inline bool AsyncRunner<Item>::forget_completed(Id id)
-{
-    std::unique_lock lock(status_mutex_);
-    auto iter = status_map_.find(id);
-    if (iter == status_map_.end()) {
-        return true;
-    }
-    if (iter->second == MaaStatus_Pending || iter->second == MaaStatus_Running) {
-        return false;
-    }
-    status_map_.erase(iter);
-    return true;
 }
 
 template <typename Item>

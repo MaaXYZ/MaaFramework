@@ -14,8 +14,6 @@ MAA_TASK_NS_BEGIN
 
 struct TaskState
 {
-    std::atomic_bool cancelled = false;
-    std::atomic_bool finished = false;
     std::unordered_map<std::string, size_t> hit_count;
     std::unordered_map<std::string, std::string> anchors;
 };
@@ -91,10 +89,8 @@ public:
     std::optional<PipelineData> get_pipeline_data(const MAA_RES_NS::NodeAttr& node_attr) const;
     std::vector<cv::Mat> get_images(const std::vector<std::string>& names);
 
-    void cancel() { task_state_->cancelled = true; }
-    void finish() { task_state_->finished = true; }
-    bool cancelled() const { return task_state_->cancelled; }
-    bool need_to_stop() const { return cancelled() || task_state_->finished; }
+    // post_stop（宿主线程）与 StopTask 动作（worker 线程）都会写，其余线程一直在读，必须原子
+    std::atomic_bool& need_to_stop();
     bool check_hit_count(const PipelineData& data);
     void increment_hit_count(const std::string& node_name);
 
@@ -117,6 +113,7 @@ private:
 
     // task level
     std::shared_ptr<TaskState> task_state_ = nullptr;
+    std::shared_ptr<std::atomic_bool> need_to_stop_ = nullptr;
 
 private:
     mutable std::vector<std::shared_ptr<Context>> clone_holder_;

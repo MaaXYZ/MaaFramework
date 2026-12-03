@@ -54,8 +54,6 @@ declare global {
 
         type TaskerNotify = {
             msg: NotifyMessage<'Task'>
-            /** Task status decoded from the event, including legacy cancellation reasons. */
-            status: Status
             reason?: string
             task_id: number // TaskId
             entry: string
