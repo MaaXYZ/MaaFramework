@@ -256,7 +256,9 @@ bool ExtImageScreencap::create_buffer(int format, int width, int height)
         LogError << "Failed to create buffer objects";
         return false;
     }
-    if (!client_->process_requests()) {
+    // Bounded sync instead of a blocking roundtrip: a stalled compositor must
+    // not hang the capture thread before it reaches the frame wait below.
+    if (!client_->sync(kSyncTimeoutSec)) {
         LogError << "Failed to create buffer objects";
         return false;
     }
@@ -285,7 +287,7 @@ bool ExtImageScreencap::close_buffer()
     LogDebug << "Closing buffer" << VAR(buffer_);
     buffer_obj_.reset();
     shm_pool_.reset();
-    if (!client_->process_requests()) {
+    if (!client_->sync(kSyncTimeoutSec)) {
         LogError << "Failed to destroy buffer objects";
         return false;
     }

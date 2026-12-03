@@ -153,7 +153,10 @@ bool WlrScreencap::create_buffer(int format, int width, int height, int stride)
         LogError << "Failed to create buffer objects";
         return false;
     }
-    if (!client_->process_requests()) {
+    // Bounded sync instead of a blocking roundtrip: this runs inside the frame
+    // listener during wait_until dispatch, so a blocking roundtrip here would
+    // defeat the caller's frame timeout.
+    if (!client_->sync(kSyncTimeoutSec)) {
         LogError << "Failed to create buffer objects";
         return false;
     }
@@ -182,7 +185,7 @@ bool WlrScreencap::close_buffer()
     LogDebug << "Closing buffer" << VAR(buffer_);
     buffer_obj_.reset();
     shm_pool_.reset();
-    if (!client_->process_requests()) {
+    if (!client_->sync(kSyncTimeoutSec)) {
         LogError << "Failed to destroy buffer objects";
         return false;
     }
