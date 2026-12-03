@@ -27,7 +27,10 @@ target_sources(PipelineTesting PRIVATE
     ../../source/MaaFramework/Vision/VisionBase.cpp
     ../../source/MaaFramework/Global/OptionMgr.cpp)
 target_include_directories(PipelineTesting PRIVATE ../../source/MaaFramework ${MAA_PRIVATE_INC})
-target_link_libraries(PipelineTesting MaaUtils ${OpenCV_LIBS} fastdeploy_ppocr ONNXRuntime::ONNXRuntime Boost::regex HeaderOnlyLibraries)
+# BackendPlugin.cpp is compiled into this executable as well as into libMaaFramework. Linking a shared library
+# tolerates the unresolved dlopen/dlsym/dlclose, linking an executable does not, so the test target has to name
+# libdl itself; CMAKE_DL_LIBS is "dl" on Linux and empty on MSVC. Same treatment as PluginLifecycleTesting.
+target_link_libraries(PipelineTesting MaaUtils ${OpenCV_LIBS} fastdeploy_ppocr ONNXRuntime::ONNXRuntime Boost::regex HeaderOnlyLibraries ${CMAKE_DL_LIBS})
 
 # Stage the issue corpus and models in the build tree, leaving the data submodule clean.
 set(ocr_regression_dir ${CMAKE_CURRENT_BINARY_DIR}/OCRRegression)
