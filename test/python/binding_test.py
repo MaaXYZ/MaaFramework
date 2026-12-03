@@ -1530,8 +1530,8 @@ def test_tasker_clear_cache():
 
             for job, status, events in (
                 (finished, MaaStatusEnum.succeeded, ["Tasker.Task.Starting", "Tasker.Task.Succeeded"]),
-                (running, MaaStatusEnum.cancelled, ["Tasker.Task.Starting", "Tasker.Task.Succeeded"]),
-                (queued, MaaStatusEnum.cancelled, ["Tasker.Task.Failed"]),
+                (running, MaaStatusEnum.cancelled, ["Tasker.Task.Starting", "Tasker.Task.Cancelled"]),
+                (queued, MaaStatusEnum.cancelled, ["Tasker.Task.Cancelled"]),
                 (stop, MaaStatusEnum.succeeded, ["Tasker.Task.Starting", "Tasker.Task.Succeeded"]),
             ):
                 assert Library.framework().MaaTaskerWait(tasker._handle, job.job_id) == status

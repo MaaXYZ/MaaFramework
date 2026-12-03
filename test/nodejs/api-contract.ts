@@ -375,8 +375,8 @@ export async function runApiContractTests() {
                 const voluntary = await tasker.post_task('Finish', { Finish: { action: 'StopTask' } }).wait()
                 for (const [job, status, terminalName] of [
                     [finished, maa.Status.Succeeded, 'Task.Succeeded'],
-                    [running, maa.Status.Cancelled, 'Task.Succeeded'],
-                    [queued, maa.Status.Cancelled, 'Task.Failed'],
+                    [running, maa.Status.Cancelled, 'Task.Cancelled'],
+                    [queued, maa.Status.Cancelled, 'Task.Cancelled'],
                     [stop, maa.Status.Succeeded, 'Task.Succeeded'],
                     [voluntary, maa.Status.Succeeded, 'Task.Succeeded']
                 ] as const) {
