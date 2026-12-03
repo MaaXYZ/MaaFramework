@@ -131,18 +131,17 @@ void check_frame(const cv::Mat& frame, bool rgb565)
 int main(int argc, char** argv)
 {
     const std::string_view variant = argc == 2 ? argv[1] : "";
-    const bool use_default = variant == "--default-socket";
+    const bool missing_path = variant == "--missing-socket-path";
     char runtime_path[] = "/tmp/maafw-weston-test.XXXXXX";
     const auto remove_runtime = [](char* path) {
         rmdir(path);
     };
     std::unique_ptr<char, decltype(remove_runtime)> runtime(mkdtemp(runtime_path), remove_runtime);
     require(runtime != nullptr && setenv("XDG_RUNTIME_DIR", runtime_path, 1) == 0, "could not create private Wayland directory");
-    require(setenv("WAYLAND_DISPLAY", use_default ? "capture" : "missing-display", 1) == 0, "could not set the default display");
 
     Server state;
     state.oversized_output = variant == "--oversized-output";
-    if (use_default) {
+    if (variant == "--rgb565") {
         state.shm_format = WL_SHM_FORMAT_RGB565;
     }
     else if (variant == "--xbgr") {
@@ -176,9 +175,16 @@ int main(int argc, char** argv)
     });
 
     using Unit = std::remove_pointer_t<MaaLinuxControlUnitHandle>;
-    const char* config = use_default ? R"({"screencap_method":8,"input_method":0})"
-                                     : R"({"screencap_method":8,"input_method":0,"weston_socket_path":"capture"})";
+    const char* config = missing_path ? R"({"screencap_method":8,"input_method":0})"
+                                      : R"({"screencap_method":8,"input_method":0,"weston_socket_path":"capture"})";
     std::unique_ptr<Unit, decltype(&MaaLinuxControlUnitDestroy)> capture(MaaLinuxControlUnitCreate(config), MaaLinuxControlUnitDestroy);
+    if (missing_path) {
+        require(capture && !capture->connect(), "a missing weston_socket_path was accepted");
+        compositor.request_stop();
+        compositor.join();
+        require(state.sources == 0, "the control unit probed a socket instead of requiring one");
+        return 0;
+    }
     if (state.oversized_output) {
         require(capture && !capture->connect(), "oversized Weston output was accepted");
         compositor.request_stop();
@@ -188,14 +194,13 @@ int main(int argc, char** argv)
     }
     require(capture && capture->connect(), "could not connect to the named Weston socket");
     std::string uuid;
-    require(capture->request_uuid(uuid) && uuid == std::string("weston:") + runtime_path + "/capture_-1", "wrong capture endpoint UUID");
+    require(capture->request_uuid(uuid) && uuid == "weston:capture_-1", "wrong capture endpoint UUID");
     cv::Mat frame;
     require(capture->screencap(frame), "capture did not retry after resize");
-    check_frame(frame, use_default);
+    check_frame(frame, variant == "--rgb565");
     require(!capture->screencap(frame), "pending capture did not time out");
-    require(setenv("WAYLAND_DISPLAY", "different-display", 1) == 0, "could not change the default display");
     require(capture->screencap(frame), "capture did not reconnect after timeout");
-    check_frame(frame, use_default);
+    check_frame(frame, variant == "--rgb565");
     capture.reset();
     compositor.request_stop();
     compositor.join();

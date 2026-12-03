@@ -11,8 +11,6 @@ public:
     {
     }
 
-    static std::string resolve_socket_path(const std::string& path) { return path; }
-
     bool init() override
     {
         ++ManagerCleanupTest::state.weston_screencap_inits;

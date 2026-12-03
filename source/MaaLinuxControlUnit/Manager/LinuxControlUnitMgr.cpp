@@ -18,9 +18,6 @@ MAA_CTRL_UNIT_NS_BEGIN
 
 LinuxControlUnitMgr::LinuxControlUnitMgr(const LinuxControlUnitConfig& config)
     : config_(config)
-    , weston_socket_path_(
-          config.screencap_method == MaaLinuxScreencapMethod_Weston ? WestonScreencap::resolve_socket_path(config.weston_socket_path)
-                                                                    : std::string())
 {
 }
 
@@ -88,7 +85,7 @@ bool LinuxControlUnitMgr::request_uuid(std::string& uuid)
         ss << config_.wlr_socket_path;
         break;
     case MaaLinuxScreencapMethod_Weston:
-        ss << "weston:" << weston_socket_path_;
+        ss << "weston:" << config_.weston_socket_path;
         break;
     case MaaLinuxScreencapMethod_PipeWire:
         ss << config_.pw_socket_fd << '_' << config_.pw_node_id;
@@ -364,8 +361,17 @@ bool LinuxControlUnitMgr::create_wl_client()
 
     // Weston connects to its own configurable socket; every other backend
     // shares the wlroots socket. The combinations never mix, since a single
-    // screencap method is selected per controller.
-    const auto& socket_path = config_.screencap_method == MaaLinuxScreencapMethod_Weston ? weston_socket_path_ : config_.wlr_socket_path;
+    // screencap method is selected per controller. Both are passed through
+    // as-is: libwayland resolves a relative name under XDG_RUNTIME_DIR.
+    const auto& socket_path =
+        config_.screencap_method == MaaLinuxScreencapMethod_Weston ? config_.weston_socket_path : config_.wlr_socket_path;
+    if (config_.screencap_method == MaaLinuxScreencapMethod_Weston && config_.weston_socket_path.empty()) {
+        // Socket discovery is the Toolkit's job (MaaToolkitDesktopWindowFindAll);
+        // the control unit only connects to an explicit path.
+        LogError << "weston_socket_path is required for Weston screencap,"
+                 << " discover online compositors with MaaToolkitDesktopWindowFindAll";
+        return false;
+    }
 
     wl_client_ = std::make_shared<WaylandClient>();
     return wl_client_->connect(socket_path, requirements);

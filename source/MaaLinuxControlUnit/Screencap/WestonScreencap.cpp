@@ -1,7 +1,6 @@
 #include "WestonScreencap.h"
 
 #include <algorithm>
-#include <cstdlib>
 #include <optional>
 
 #include "Screencap/ShmFormat.h"
@@ -27,23 +26,6 @@ WestonScreencap::WestonScreencap(std::shared_ptr<WaylandClient> client)
     , shm_(client_->get_shm())
     , output_(client_->get_output())
 {
-}
-
-std::string WestonScreencap::resolve_socket_path(std::string_view name)
-{
-    if (name.empty()) {
-        const char* display = std::getenv("WAYLAND_DISPLAY");
-        name = display && *display ? display : "wayland-0";
-    }
-    if (name.starts_with('/')) {
-        return std::string(name);
-    }
-    const char* runtime_dir = std::getenv("XDG_RUNTIME_DIR");
-    if (!runtime_dir || *runtime_dir != '/') {
-        LogError << "XDG_RUNTIME_DIR is required for a relative Weston socket name" << VAR(name);
-        return {};
-    }
-    return std::string(runtime_dir) + '/' + std::string(name);
 }
 
 bool WestonScreencap::init()

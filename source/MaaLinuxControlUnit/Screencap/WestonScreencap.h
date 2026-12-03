@@ -2,7 +2,6 @@
 
 #include <cstdint>
 #include <memory>
-#include <string_view>
 #include <vector>
 
 #include "Base/MemfdBuffer.h"
@@ -19,12 +18,6 @@ class WestonScreencap : public ScreencapBase
 public:
     explicit WestonScreencap(std::shared_ptr<WaylandClient> client);
     virtual ~WestonScreencap() override = default;
-
-    // Resolves a socket name to an absolute path: an absolute name is used
-    // as-is, a relative one is resolved under XDG_RUNTIME_DIR, and an empty
-    // name falls back to WAYLAND_DISPLAY / "wayland-0". Returns {} when a
-    // relative name cannot be resolved.
-    static std::string resolve_socket_path(std::string_view name);
 
     virtual bool screencap(/*out*/ cv::Mat& image) override;
 
