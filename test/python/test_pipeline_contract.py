@@ -780,6 +780,31 @@ class PipelineFileTest(unittest.TestCase):
         self.assertEqual(self.resource.get_node_object("Node").timeout, 1234)
         self.assertEqual(set(self.resource.node_list), {"Node", "New"})
 
+    def test_detect_scalar_threshold_survives_bundle_expected_override(self):
+        self.write_json(
+            "base/default_pipeline.json",
+            {"NeuralNetworkDetect": {"recognition": "NeuralNetworkDetect", "expected": [0, 1], "threshold": 0.75}},
+        )
+        self.write_json("base/pipeline/main.json", {"Old": {"recognition": "NeuralNetworkDetect"}})
+        self.write_json(
+            "overlay/default_pipeline.json",
+            {"NeuralNetworkDetect": {"recognition": "NeuralNetworkDetect", "expected": [2, 3, 4]}},
+        )
+        self.write_json("overlay/pipeline/main.json", {"New": {"recognition": "NeuralNetworkDetect"}})
+
+        for bundle in ("base", "overlay"):
+            self.assertTrue(self.resource.post_bundle(self.root / bundle).wait().succeeded)
+        old = self.resource.get_node_object("Old").recognition.param
+        new = self.resource.get_node_object("New").recognition.param
+        self.assertEqual(old.expected, [0, 1])
+        self.assertEqual(old.threshold, [0.75, 0.75])
+        self.assertEqual(new.expected, [2, 3, 4])
+        self.assertEqual(new.threshold, [0.75, 0.75, 0.75])
+        self.assertTrue(self.resource.override_pipeline({"New": {"expected": [4]}}))
+        self.assertEqual(self.resource.get_node_object("New").recognition.param.threshold, [0.75])
+        self.assertTrue(self.resource.override_pipeline({"Old": {"threshold": [0.75, 0.75]}}))
+        self.assertFalse(self.resource.override_pipeline({"Old": {"expected": [2, 3, 4]}}))
+
     def test_post_pipeline_file_and_jsonc(self):
         path = self.root / "配置.jsonc"
         path.write_text(
@@ -864,6 +889,101 @@ class PipelineFileTest(unittest.TestCase):
         self.assertEqual(explicit.action.param.pressure, 50)
         self.assertEqual(explicit.action.param.target_method, "UniformInset")
         self.assertEqual(explicit.timeout, 789)
+
+    def test_bundle_defaults_merge_without_changing_loaded_nodes(self):
+        node = {"recognition": "OCR", "action": "Click"}
+        self.write_json(
+            "base/default_pipeline.json",
+            {
+                "Default": {"timeout": 333, "attach": {"keep": 1, "replace": "old"}},
+                "OCR": {"recognition": "OCR", "model": "base", "expected": ["old"], "text": ["legacy"]},
+                "Click": {"action": "Click", "target": [10, 20], "pressure": 90},
+            },
+        )
+        self.write_json("base/pipeline/main.json", {"Old": node})
+        self.write_json(
+            "overlay/default_pipeline.json",
+            {
+                "Default": {"rate_limit": 77, "attach": {"replace": None, "empty": []}},
+                "OCR": {"recognition": {"type": "OCR", "param": {"text": []}}},
+                "Click": {"action": {"type": "Click", "param": {"pressure": 50}}},
+            },
+        )
+        self.write_json("overlay/pipeline/main.json", {"New": node})
+
+        self.assertTrue(self.resource.post_bundle(self.root / "base").wait().succeeded)
+        old = self.resource.get_node_object("Old")
+        self.assertEqual(old.timeout, 333)
+        self.assertEqual(old.recognition.param.expected, ["old"])
+        self.assertEqual(old.action.param.pressure, 90)
+
+        self.assertTrue(self.resource.post_bundle(self.root / "overlay").wait().succeeded)
+        self.assertEqual(self.resource.get_node_object("Old"), old)
+        new = self.resource.get_node_object("New")
+        self.assertEqual(new.timeout, 333)
+        self.assertEqual(new.rate_limit, 77)
+        self.assertEqual(new.attach, {"keep": 1, "replace": None, "empty": []})
+        self.assertEqual(new.recognition.param.model, "base")
+        self.assertEqual(new.recognition.param.expected, [])
+        self.assertEqual(new.action.param.target, [10, 20, 1, 1])
+        self.assertEqual(new.action.param.pressure, 50)
+
+    def test_named_defaults_override_matching_default_types_per_field(self):
+        self.write_json(
+            "base/default_pipeline.json",
+            {
+                "Default": {"roi_offset": [1, 2, 3, 4], "action": "Click", "target": [10, 20], "pressure": 1},
+                "DirectHit": {"recognition": "DirectHit", "roi": [10, 20, 30, 40]},
+                "Click": {"action": "Click", "pressure": 50},
+            },
+        )
+        self.write_json("base/pipeline/main.json", {"Old": {}})
+        self.assertTrue(self.resource.post_bundle(self.root / "base").wait().succeeded)
+        old = self.resource.get_node_object("Old")
+        self.assertEqual(old.recognition.param, p.JDirectHit(roi=[10, 20, 30, 40], roi_offset=[1, 2, 3, 4]))
+        self.assertEqual(old.action.param.target, [10, 20, 1, 1])
+        self.assertEqual(old.action.param.pressure, 50)
+
+        self.write_json(
+            "overlay/default_pipeline.json",
+            {
+                "Default": {"recognition": "DirectHit", "roi": [0, 0, 5, 5], "target": [20, 30], "pressure": 5},
+                "DirectHit": {"recognition": "DirectHit", "roi_offset": [5, 6, 7, 8]},
+            },
+        )
+        self.write_json("overlay/pipeline/main.json", {"New": {}})
+        self.assertTrue(self.resource.post_bundle(self.root / "overlay").wait().succeeded)
+        new = self.resource.get_node_object("New")
+        self.assertEqual(new.recognition.param, p.JDirectHit(roi=[10, 20, 30, 40], roi_offset=[5, 6, 7, 8]))
+        self.assertEqual(new.action.param.target, [20, 30, 1, 1])
+        self.assertEqual(new.action.param.pressure, 50)
+        self.assertEqual(self.resource.get_node_object("Old"), old)
+
+    def test_clear_restores_fresh_resource_defaults(self):
+        self.write_json(
+            "custom/default_pipeline.json",
+            {
+                "Default": {"rate_limit": 77},
+                "OCR": {"recognition": "OCR", "model": "custom"},
+                "Click": {"action": "Click", "pressure": 90},
+            },
+        )
+        self.write_json("plain/pipeline/main.json", {"Node": {"recognition": "OCR", "action": "Click"}})
+        self.assertTrue(self.resource.post_bundle(self.root / "custom").wait().succeeded)
+        self.assertTrue(self.resource.clear())
+
+        fresh = Resource()
+        self.assertEqual(
+            self.resource.get_default_recognition_param(p.JRecognitionType.OCR),
+            fresh.get_default_recognition_param(p.JRecognitionType.OCR),
+        )
+        self.assertEqual(
+            self.resource.get_default_action_param(p.JActionType.Click),
+            fresh.get_default_action_param(p.JActionType.Click),
+        )
+        for resource in (self.resource, fresh):
+            self.assertTrue(resource.post_bundle(self.root / "plain").wait().succeeded)
+        self.assertEqual(self.resource.get_node_object("Node"), fresh.get_node_object("Node"))
 
 
 def recognition_case_test(type_name, param_class, params):

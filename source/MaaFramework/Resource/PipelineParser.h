@@ -25,6 +25,8 @@ public:
         const PipelineData& parent_values,
         const DefaultPipelineMgr& default_mgr);
 
+    static bool unpack_algorithm(const json::value& input, const std::string& key, std::string& type_name, json::value& params);
+
     static bool parse_recognition(
         const json::value& input,
         Recognition::Type& out_type,

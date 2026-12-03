@@ -209,7 +209,9 @@ void NeuralNetworkDetector::add_results(
         return;
     }
 
-    if (expected_indices_.size() != thresholds.size()) {
+    const bool shared_threshold = thresholds.size() == 1;
+    const auto threshold_count = shared_threshold ? expected.size() : thresholds.size();
+    if (expected_indices_.size() != threshold_count) {
         LogError << name_ << "expected.size() != thresholds.size()" << VAR(expected) << VAR(thresholds);
         return;
     }
@@ -221,7 +223,7 @@ void NeuralNetworkDetector::add_results(
             continue;
         }
         const Result& res = *it;
-        double thres = thresholds.at(i);
+        double thres = thresholds.at(shared_threshold ? 0 : i);
         if (res.score < thres) {
             continue;
         }

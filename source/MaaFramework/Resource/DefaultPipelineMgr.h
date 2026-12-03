@@ -20,7 +20,7 @@ public:
     void clear();
 
 public:
-    const PipelineData& get_pipeline() const { return pipeline_param_; }
+    const PipelineData& get_pipeline() const { return state_.pipeline; }
 
     template <typename T>
     struct is_shared_ptr : std::false_type
@@ -35,8 +35,8 @@ public:
     template <typename RecoParam>
     RecoParam get_recognition_param(Recognition::Type type) const
     {
-        auto iter = recognition_param_.find(type);
-        if (iter == recognition_param_.end()) {
+        auto iter = state_.recognitions.find(type);
+        if (iter == state_.recognitions.end()) {
             if constexpr (is_shared_ptr<RecoParam>::value) {
                 return std::make_shared<typename RecoParam::element_type>();
             }
@@ -44,31 +44,36 @@ public:
                 return { };
             }
         }
-        return std::get<RecoParam>(iter->second);
+        return std::get<RecoParam>(iter->second.param);
     }
 
     template <typename ActParam>
     ActParam get_action_param(Action::Type type) const
     {
-        auto iter = action_param_.find(type);
-        if (iter == action_param_.end()) {
+        auto iter = state_.actions.find(type);
+        if (iter == state_.actions.end()) {
             return { };
         }
-        return std::get<ActParam>(iter->second);
+        return std::get<ActParam>(iter->second.param);
     }
 
 private:
-    bool parse_pipeline(const json::value& input);
-    bool parse_recognition(const json::value& input);
-    bool parse_action(const json::value& input);
+    template <typename Param>
+    struct TypeDefaults
+    {
+        json::object fields;
+        Param param;
+    };
 
-    void add_recognition_param(Recognition::Type, Recognition::Param param);
-    void add_action_param(Action::Type, Action::Param param);
+    struct State
+    {
+        PipelineData common;   // Accumulated Default section.
+        PipelineData pipeline; // New-node defaults after applying matching type sections.
+        std::unordered_map<Recognition::Type, TypeDefaults<Recognition::Param>> recognitions;
+        std::unordered_map<Action::Type, TypeDefaults<Action::Param>> actions;
+    };
 
-private:
-    PipelineData pipeline_param_;
-    std::unordered_map<Recognition::Type, Recognition::Param> recognition_param_;
-    std::unordered_map<Action::Type, Action::Param> action_param_;
+    State state_;
 };
 
 MAA_RES_NS_END

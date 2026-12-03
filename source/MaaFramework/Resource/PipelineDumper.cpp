@@ -215,13 +215,17 @@ PipelineV2::JRecognition PipelineDumper::dump_reco(Recognition::Type type, const
 
     case Recognition::Type::NeuralNetworkDetect: {
         const auto& p = std::get<MAA_VISION_NS::NeuralNetworkDetectorParam>(param);
+        auto thresholds = p.thresholds;
+        if (thresholds.size() == 1 && p.expected.size() > 1) {
+            thresholds.resize(p.expected.size(), p.thresholds.front());
+        }
         reco.param = PipelineV2::JNeuralNetworkDetect {
             .roi = dump_target(p.roi_target),
             .roi_offset = dump_rect(p.roi_target.offset),
             .labels = p.labels,
             .model = p.model,
             .expected = p.expected,
-            .threshold = p.thresholds,
+            .threshold = std::move(thresholds),
             .order_by = dump_order_by(p.order_by),
             .index = p.result_index,
         };
