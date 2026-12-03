@@ -13,6 +13,18 @@
 
 MAA_RES_NS_BEGIN
 
+// InferenceSession on top of the generic MaaBackendApi C ABI.
+//
+// Locking contract (why session_infer gets caller_holds_lock = 0 and why the host's shared GPU lock is not taken):
+//   - MaaBackendApi has two independent serialization layers. The host's InferenceContext lock (#1591) protects
+//     ONNXRuntime/DirectML driver state that several sessions of *that* runtime share inside one process. An external
+//     backend owns its own runtime state, and BackendPlugin::get_or_load hands the same plugin instance to every
+//     resource, so two resources on one backend already share the backend's internal device lock.
+//   - caller_holds_lock is the host telling the backend "I already hold maa_backend_lock_acquire(device) on this
+//     thread". The host never acquires it, so the flag must stay 0: passing 1 while the lock is free lets a backend
+//     skip its own guard, and acquiring it and then calling with 0 deadlocks backends whose device lock is not
+//     recursive. Adopting maa_backend_lock_acquire is a backend-visible protocol change and is tracked separately.
+//   - mutex_ below only guards this session's handle and output buffer.
 class BackendInferenceSession : public MAA_VISION_NS::InferenceSession
 {
 public:
@@ -47,9 +59,12 @@ private:
         const int64_t* input_shape,
         size_t rank,
         std::string& out_exec_device,
-        std::string& out_err) const;
+        std::string& out_err,
+        MaaBackendStatus& out_status) const;
     bool init_session();
-    bool try_fallback_cpu() const;
+    // Moves this session onto the backend's "CPU" device after an inference failure. failure_status decides whether
+    // the device is also put on the process-wide breaker: only a device-level failure may do that.
+    bool try_fallback_cpu(MaaBackendStatus failure_status) const;
 
     std::shared_ptr<BackendPlugin> backend_;
     std::filesystem::path model_path_;
