@@ -388,19 +388,6 @@ bool PipelineParser::parse_node(
     return true;
 }
 
-bool PipelineParser::unpack_algorithm(const json::value& input, const std::string& key, std::string& type_name, json::value& params)
-{
-    static const std::string kDefaultType = "Default";
-    if (const auto* section = input.find_value(key); section && section->is_object()) {
-        params = section->get("param", *section);
-        type_name = section->get("type", kDefaultType);
-        return true;
-    }
-
-    params = input;
-    return get_and_check_value(input, key, type_name, kDefaultType);
-}
-
 bool PipelineParser::parse_recognition(
     const json::value& input,
     Recognition::Type& out_type,
@@ -412,14 +399,22 @@ bool PipelineParser::parse_recognition(
     using namespace Recognition;
     using namespace MAA_VISION_NS;
 
+    static const std::string kDefaultRecognitionFlag = "Default";
     std::string reco_type_name;
-    json::value param_input;
-    if (!unpack_algorithm(input, "recognition", reco_type_name, param_input)) {
+
+    json::value param_input = input;
+
+    if (auto reco_opt = input.find("recognition"); reco_opt && reco_opt->is_object()) {
+        param_input = reco_opt->get("param", *reco_opt);
+        reco_type_name = reco_opt->get("type", kDefaultRecognitionFlag);
+    }
+    else if (!get_and_check_value(input, "recognition", reco_type_name, kDefaultRecognitionFlag)) {
+        LogError << "failed to get_and_check_value recognition" << VAR(input);
         return false;
     }
 
     auto rec_type_map = kTypeMap;
-    rec_type_map.insert_or_assign("Default", parent_type);
+    rec_type_map.insert_or_assign(kDefaultRecognitionFlag, parent_type);
 
     auto reco_type_iter = rec_type_map.find(reco_type_name);
     if (reco_type_iter == rec_type_map.end()) {
@@ -929,10 +924,16 @@ bool PipelineParser::parse_nn_detector_param(
     if (output.thresholds.empty()) {
         output.thresholds = default_value.thresholds;
     }
-    // Keep a single threshold broadcastable when a later override changes expected.
-    if (!output.expected.empty() && output.thresholds.size() != 1 && output.thresholds.size() != output.expected.size()) {
-        LogError << "thresholds.size() != expected.size()" << VAR(output.thresholds.size()) << VAR(output.expected.size());
-        return false;
+    if (!output.expected.empty() && output.thresholds.size() != output.expected.size()) {
+        if (output.thresholds.size() == 1) {
+            double threshold = output.thresholds.front();
+            output.thresholds.resize(output.expected.size(), threshold);
+            LogDebug << "thresholds.size() != expected.size(), auto fill" << threshold << VAR(output.expected.size());
+        }
+        else {
+            LogError << "thresholds.size() != expected.size()" << VAR(output.thresholds.size()) << VAR(output.expected.size());
+            return false;
+        }
     }
 
     return true;
@@ -1110,14 +1111,22 @@ bool PipelineParser::parse_action(
 {
     using namespace Action;
 
+    static const std::string kDefaultActionFlag = "Default";
     std::string act_type_name;
-    json::value param_input;
-    if (!unpack_algorithm(input, "action", act_type_name, param_input)) {
+
+    json::value param_input = input;
+
+    if (auto reco_opt = input.find("action"); reco_opt && reco_opt->is_object()) {
+        param_input = reco_opt->get("param", *reco_opt);
+        act_type_name = reco_opt->get("type", kDefaultActionFlag);
+    }
+    else if (!get_and_check_value(param_input, "action", act_type_name, kDefaultActionFlag)) {
+        LogError << "failed to get_and_check_value action" << VAR(input);
         return false;
     }
 
     auto act_type_map = kTypeMap;
-    act_type_map.insert_or_assign("Default", parent_type);
+    act_type_map.insert_or_assign(kDefaultActionFlag, parent_type);
 
     auto act_type_iter = act_type_map.find(act_type_name);
     if (act_type_iter == act_type_map.cend()) {
