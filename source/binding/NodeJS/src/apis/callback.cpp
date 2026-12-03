@@ -1,5 +1,9 @@
 #include "callback.h"
 
+#include <string_view>
+
+#include <MaaFramework/MaaMsg.h>
+
 #include "../foundation/spec.h"
 
 #include "buffer.h"
@@ -50,13 +54,43 @@ void ControllerSink(void* controller, const char* message, const char* details_j
     });
 }
 
+static MaaStatus TaskNotificationStatus([[maybe_unused]] MaaTasker* tasker, std::string_view message, maajs::ObjectType& detail)
+{
+    if (message == MaaMsg_Tasker_Task_Starting) {
+        return MaaStatus_Running;
+    }
+    if (message == MaaMsg_Tasker_Task_Cancelled) {
+        return MaaStatus_Cancelled;
+    }
+    const bool succeeded = message == MaaMsg_Tasker_Task_Succeeded;
+    if (!succeeded && message != MaaMsg_Tasker_Task_Failed) {
+        return MaaStatus_Invalid;
+    }
+    auto reason = detail["reason"].AsValue();
+    if (!reason.IsString() || reason.As<maajs::StringType>().Utf8Value() != "cancelled") {
+        return succeeded ? MaaStatus_Succeeded : MaaStatus_Failed;
+    }
+#ifdef MAA_JS_BUILD_CLIENT
+    // A local beta.3 StopTask sent Succeeded/cancelled while the Tasker was not stopping.
+    // A forwarded agent event can arrive after the external stop has finished.
+    if (succeeded && !MaaTaskerStopping(tasker)) {
+        return MaaStatus_Succeeded;
+    }
+#endif
+    return MaaStatus_Cancelled;
+}
+
 void TaskerSink(void* tasker, const char* message, const char* details_json, void* callback_arg)
 {
     auto ctx = reinterpret_cast<maajs::CallbackContext*>(callback_arg);
     ctx->Call<void>([=](maajs::FunctionType fn) {
-        auto tsk = TaskerImpl::locate_object(fn.Env(), reinterpret_cast<MaaTasker*>(tasker));
+        auto* handle = static_cast<MaaTasker*>(tasker);
+        auto tsk = TaskerImpl::locate_object(fn.Env(), handle);
         auto detail = maajs::JsonParse(fn.Env(), details_json).As<maajs::ObjectType>();
         detail["msg"] = maajs::StringType::New(fn.Env(), RemovePrefix(message, "Tasker."));
+        if (auto status = TaskNotificationStatus(handle, message, detail); status != MaaStatus_Invalid) {
+            detail["status"] = maajs::JSConvert<MaaStatus>::to_value(fn.Env(), status);
+        }
         return fn.Call(
             {
                 tsk,
