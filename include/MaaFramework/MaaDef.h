@@ -213,6 +213,8 @@ enum MaaResOptionEnum
 
     /// Use the specified inference device.
     /// Please set this option before loading the model.
+    /// Changing it while a model is being created does not block the call; that model is dropped and
+    /// loaded again with the new device on next use.
     ///
     /// value: MaaInferenceDevice, eg: 0; val_size: sizeof(MaaInferenceDevice)
     /// default value is MaaInferenceDevice_Auto
@@ -221,6 +223,7 @@ enum MaaResOptionEnum
     /// Use the specified inference execution provider
     /// Please set this option before loading the model.
     /// Once resource loading starts (any MaaResourcePost*), switching to or from NCNN / External fails until MaaResourceClear().
+    /// A model that is still being created when the provider changes is not cached; it is loaded again on next use.
     ///
     /// value: MaaInferenceExecutionProvider, eg: 0; val_size: sizeof(MaaInferenceExecutionProvider)
     /// default value is MaaInferenceExecutionProvider_Auto
