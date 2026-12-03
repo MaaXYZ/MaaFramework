@@ -219,7 +219,14 @@ extern "C"
         const std::string_view dev_sv(device_id_utf8);
 
         if (dev_sv == "NPU" && contains_ci(model_sv, "detector_fail_npu")) {
-            write_cstr(err_buf, err_cap, "simulated NPU compile failure");
+            // A device-level fault: the host may mark this device unavailable for the whole process after it.
+            write_cstr(err_buf, err_cap, "simulated NPU device init failure");
+            return MAA_BACKEND_ERR_INIT_FAILED;
+        }
+        if (dev_sv == "NPU" && contains_ci(model_sv, "detector_model_bad")) {
+            // A fault of the model put on the device: the host must fall back for this session only and keep the
+            // device for everything else.
+            write_cstr(err_buf, err_cap, "simulated model compile failure on NPU");
             return MAA_BACKEND_ERR_COMPILE_FAILED;
         }
 

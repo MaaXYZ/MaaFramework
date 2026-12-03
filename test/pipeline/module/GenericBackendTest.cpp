@@ -202,8 +202,22 @@ bool test_generic_backend(
         return false;
     }
 
-    // Verify metadata introspection + NPU compile failure fallback to CPU + device circuit breaker.
+    // Verify metadata introspection + the two fallback scopes + the device circuit breaker.
     std::filesystem::create_directories(work_dir);
+
+    // This case has to run first: the device-level case below leaves NPU marked unavailable for the process, which
+    // is exactly the difference being asserted here.
+    const auto model_bad_det = work_dir / "detector_model_bad.onnx";
+    if (!copy_file_binary(model_dir / "detector.onnx", model_bad_det)) {
+        std::cerr << "Failed to stage detector_model_bad fixture\n";
+        return false;
+    }
+    auto model_bad = MAA_RES_NS::BackendInferenceSession::create(backend, model_bad_det, "NPU");
+    if (!model_bad || model_bad->exec_device() != "CPU [Mock]" || backend->device_unavailable("NPU")) {
+        std::cerr << "A model the device cannot compile must fall back for that model only, not disable the device\n";
+        return false;
+    }
+
     const auto fail_npu_det = work_dir / "detector_fail_npu.onnx";
     if (!copy_file_binary(model_dir / "detector.onnx", fail_npu_det)) {
         std::cerr << "Failed to stage detector_fail_npu fixture\n";
