@@ -1,5 +1,6 @@
 var NAVTREEINDEX3 =
 {
+"globals_r.html":[4,1,0,1],
 "globals_type.html":[4,1,2],
 "group__MaaMsg.html":[2,0],
 "group__MaaMsg.html#ga0397f9d6defd4c3825775e57400b6175":[2,0,27],

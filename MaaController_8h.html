@@ -133,6 +133,8 @@ Functions</h2></td></tr>
 <tr class="separator:a5c2f51f37d79fd393442956884a7ba3c"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a2ff145414faed5fdeedc36e97729677e" id="r_a2ff145414faed5fdeedc36e97729677e"><td class="memItemLeft" align="right" valign="top"><a class="el" href="MaaPort_8h.html#a67006334d91d228121dbba7a8bf8fe05">MAA_FRAMEWORK_API</a> <a class="el" href="MaaDef_8h.html#aa6c9c6967753196880a2a7f778fbb706">MaaController</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2ff145414faed5fdeedc36e97729677e">MaaCustomControllerCreate</a> (<a class="el" href="structMaaCustomControllerCallbacks.html">MaaCustomControllerCallbacks</a> *controller, void *controller_arg)</td></tr>
 <tr class="separator:a2ff145414faed5fdeedc36e97729677e"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a2b17fb7480679a003ccde903cca304c2" id="r_a2b17fb7480679a003ccde903cca304c2"><td class="memItemLeft" align="right" valign="top"><a class="el" href="MaaPort_8h.html#a67006334d91d228121dbba7a8bf8fe05">MAA_FRAMEWORK_API</a> <a class="el" href="MaaDef_8h.html#aa6c9c6967753196880a2a7f778fbb706">MaaController</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2b17fb7480679a003ccde903cca304c2">MaaCustomControllerCreateFromLibrary</a> (const char *library_path, const char *config_json)</td></tr>
+<tr class="separator:a2b17fb7480679a003ccde903cca304c2"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:aadb57e80415b69b895a4ea1fd26dfa75" id="r_aadb57e80415b69b895a4ea1fd26dfa75"><td class="memItemLeft" align="right" valign="top"><a class="el" href="MaaPort_8h.html#a67006334d91d228121dbba7a8bf8fe05">MAA_FRAMEWORK_API</a> <a class="el" href="MaaDef_8h.html#aa6c9c6967753196880a2a7f778fbb706">MaaController</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aadb57e80415b69b895a4ea1fd26dfa75">MaaDbgControllerCreate</a> (const char *read_path)</td></tr>
 <tr class="memdesc:aadb57e80415b69b895a4ea1fd26dfa75"><td class="mdescLeft">&#160;</td><td class="mdescRight">Create a debug controller that serves images from a directory.  <br /></td></tr>
 <tr class="separator:aadb57e80415b69b895a4ea1fd26dfa75"><td class="memSeparator" colspan="2">&#160;</td></tr>
@@ -461,6 +463,28 @@ Multi-touch is supported: contact is the finger id (0 for the first finger). The
 
 </div>
 </div>
+<a id="a2b17fb7480679a003ccde903cca304c2" name="a2b17fb7480679a003ccde903cca304c2"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a2b17fb7480679a003ccde903cca304c2">&#9670;&#160;</a></span>MaaCustomControllerCreateFromLibrary()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="MaaPort_8h.html#a67006334d91d228121dbba7a8bf8fe05">MAA_FRAMEWORK_API</a> <a class="el" href="MaaDef_8h.html#aa6c9c6967753196880a2a7f778fbb706">MaaController</a> * MaaCustomControllerCreateFromLibrary </td>
+          <td>(</td>
+          <td class="paramtype">const char *</td>          <td class="paramname"><span class="paramname"><em>library_path</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">const char *</td>          <td class="paramname"><span class="paramname"><em>config_json</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<p>Load an exact UTF-8 library path and call its native controller factory. config_json is a UTF-8 JSON object string. Pass NULL to use "{}". Returns a new controller to connect and destroy, or NULL on failure (see the log). </p>
+
+</div>
+</div>
 <a id="aadb57e80415b69b895a4ea1fd26dfa75" name="aadb57e80415b69b895a4ea1fd26dfa75"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#aadb57e80415b69b895a4ea1fd26dfa75">&#9670;&#160;</a></span>MaaDbgControllerCreate()</h2>
 
@@ -656,7 +680,7 @@ Some features are not supported: start_app, input_text, click_key, key_down, key
   <table class="params">
     <tr><td class="paramname">config_json</td><td>JSON config for the control unit. Required fields:<ul>
 <li>screencap_method: screencap method to use, see MaaLinuxScreencapMethod.</li>
-<li>input_method: input method to use, see MaaLinuxInputMethod. Wlroots Required fields:</li>
+<li>input_method: input method to use, see MaaLinuxInputMethod. Wlroots / ExtImage Required fields:</li>
 <li>wlr_socket_path: wayland socket path (e.g., "/run/user/1000/wayland-0"). PipeWire monitor capture (via xdg-desktop-portal):</li>
 <li>pw_socket_fd: The PipeWire socket FD (from the ScreenCast portal).</li>
 <li>pw_node_id: The PipeWire Node ID. PipeWire session-daemon node capture (gamescope etc.):</li>
@@ -1657,7 +1681,7 @@ For other controllers, this is a no-op that always succeeds. </dd></dl>
 <div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
   <ul>
     <li class="navelem"><a class="el" href="dir_d44c64559bbebec7f509842c48db8b23.html">include</a></li><li class="navelem"><a class="el" href="dir_370cd1367c21b1a87c5c9c6803b8d0b9.html">MaaFramework</a></li><li class="navelem"><a class="el" href="dir_0debf1eee29073ebb629a4e1dfd2a5f6.html">Instance</a></li><li class="navelem"><a class="el" href="MaaController_8h.html">MaaController.h</a></li>
-    <li class="footer">Generated on Wed Nov 18 2026 for MaaFramework by <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.12.0 </li>
+    <li class="footer">Generated on Thu Dec 3 2026 for MaaFramework by <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.12.0 </li>
   </ul>
 </div>
 </body>

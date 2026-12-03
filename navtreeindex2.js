@@ -1,5 +1,6 @@
 var NAVTREEINDEX2 =
 {
+"MaaTasker_8h.html#a5e00add0d572f3baaf90873443af08ec":[4,0,0,3,1,4,30],
 "MaaTasker_8h.html#a66bcb6d294dd92c294555c826ef2d749":[4,0,0,3,1,4,20],
 "MaaTasker_8h.html#a7211fa8675cadb5b95c3394f0bbbc8f2":[4,0,0,3,1,4,18],
 "MaaTasker_8h.html#a764d15d4825e8b7c42da8bec00749632":[4,0,0,3,1,4,14],
@@ -248,6 +249,5 @@ var NAVTREEINDEX2 =
 "globals_enum.html":[4,1,3],
 "globals_eval.html":[4,1,4],
 "globals_func.html":[4,1,1],
-"globals_func.html":[4,1,1,0],
-"globals_r.html":[4,1,0,1]
+"globals_func.html":[4,1,1,0]
 };

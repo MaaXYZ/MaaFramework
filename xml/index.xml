@@ -366,6 +366,7 @@
     <member refid="MaaController_8h_1af8ff627f00593364f9654343461af20c" kind="function"><name>MaaMacOSControllerCreate</name></member>
     <member refid="MaaController_8h_1a5c2f51f37d79fd393442956884a7ba3c" kind="function"><name>MaaAndroidNativeControllerCreate</name></member>
     <member refid="MaaController_8h_1a2ff145414faed5fdeedc36e97729677e" kind="function"><name>MaaCustomControllerCreate</name></member>
+    <member refid="MaaController_8h_1a2b17fb7480679a003ccde903cca304c2" kind="function"><name>MaaCustomControllerCreateFromLibrary</name></member>
     <member refid="MaaController_8h_1aadb57e80415b69b895a4ea1fd26dfa75" kind="function"><name>MaaDbgControllerCreate</name></member>
     <member refid="MaaController_8h_1ac617f958211e394d69a38e1177d4f996" kind="function"><name>MaaReplayControllerCreate</name></member>
     <member refid="MaaController_8h_1a801ccbca7db84ce9a6f6333183b6cc3c" kind="function"><name>MaaRecordControllerCreate</name></member>
