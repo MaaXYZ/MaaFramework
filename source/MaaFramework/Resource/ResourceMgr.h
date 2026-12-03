@@ -134,7 +134,7 @@ private:
 
     MaaResId post_path(PostPathType type, const std::filesystem::path& path);
 
-    MaaStatusEnum run_load(typename AsyncRunner<PostPathItem>::Id id, PostPathItem item);
+    bool run_load(typename AsyncRunner<PostPathItem>::Id id, PostPathItem item);
     bool load_bundle(const std::filesystem::path& path, json::array& errors);
     bool load_ocr_model(const std::filesystem::path& path);
     bool load_pipeline(const std::filesystem::path& path, json::array& errors);

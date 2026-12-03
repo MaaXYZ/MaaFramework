@@ -11,7 +11,6 @@
 
 struct TaskJobImpl : public JobImpl
 {
-    MaaStatus get_status() override;
     virtual maajs::ValueType get() override;
 
     constexpr static char name[] = "TaskJob";

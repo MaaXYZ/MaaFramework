@@ -190,7 +190,7 @@ MaaStatus ControllerAgent::status(MaaCtrlId ctrl_id) const
         LogError << "action_runner_ is nullptr";
         return MaaStatus_Invalid;
     }
-    return action_runner_->status(ctrl_id);
+    return static_cast<MaaStatus>(action_runner_->status(ctrl_id));
 }
 
 MaaStatus ControllerAgent::wait(MaaCtrlId ctrl_id) const
@@ -1124,7 +1124,7 @@ void ControllerAgent::auto_release_pressed()
     }
 }
 
-MaaStatusEnum ControllerAgent::run_action(typename AsyncRunner<Action>::Id id, Action action)
+bool ControllerAgent::run_action(typename AsyncRunner<Action>::Id id, Action action)
 {
     bool ret = false;
     const bool notify = action.notify;
@@ -1228,7 +1228,7 @@ MaaStatusEnum ControllerAgent::run_action(typename AsyncRunner<Action>::Id id, A
         notifier_.notify(this, MaaMsg_Controller_Action_Failed, cb_detail);
     }
 
-    return ret ? MaaStatus_Succeeded : MaaStatus_Failed;
+    return ret;
 }
 
 cv::Point ControllerAgent::preproc_touch_point(const cv::Point& p)

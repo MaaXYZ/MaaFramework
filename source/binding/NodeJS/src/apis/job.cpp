@@ -6,11 +6,6 @@
 #include "../foundation/spec.h"
 #include "ext.h"
 
-static bool is_done(MaaStatus status)
-{
-    return status == MaaStatus_Succeeded || status == MaaStatus_Failed || status == MaaStatus_Cancelled;
-}
-
 maajs::ValueType JobImpl::get_source()
 {
     return source.Value();
@@ -23,7 +18,7 @@ MaaId JobImpl::get_id()
 
 MaaStatus JobImpl::get_status()
 {
-    if (!status || !is_done(*status)) {
+    if (!cache_terminal_status || !status || (*status != MaaStatus_Succeeded && *status != MaaStatus_Failed)) {
         status = maajs::CallMemberHelper<MaaStatus>(source.Value(), "status", id);
     }
     return *status;
@@ -36,7 +31,7 @@ maajs::PromiseType JobImpl::wait(maajs::ValueType self, maajs::EnvType)
     auto newPro =
         maajs::PromiseThen(pro, self.As<maajs::ObjectType>(), [](const maajs::CallbackInfo&, maajs::ObjectType self) { return self; });
 
-    std::vector<std::string> forwards = { "status", "done", "succeeded", "failed", "cancelled" };
+    std::vector<std::string> forwards = { "status", "done", "succeeded", "failed" };
     for (auto key : forwards) {
         auto newProPtr = std::make_shared<maajs::ObjectRefType>(maajs::PersistentObject(newPro));
 
@@ -102,7 +97,8 @@ maajs::ValueType JobImpl::get()
 
 bool JobImpl::get_done()
 {
-    return is_done(get_status());
+    const auto state = get_status();
+    return state == MaaStatus_Succeeded || state == MaaStatus_Failed || state == MaaStatus_Cancelled;
 }
 
 bool JobImpl::get_succeeded()
@@ -113,11 +109,6 @@ bool JobImpl::get_succeeded()
 bool JobImpl::get_failed()
 {
     return get_status() == MaaStatus_Failed;
-}
-
-bool JobImpl::get_cancelled()
-{
-    return get_status() == MaaStatus_Cancelled;
 }
 
 bool JobImpl::get_running()
@@ -152,7 +143,6 @@ void JobImpl::init_proto(maajs::ObjectType proto, maajs::FunctionType)
     MAA_BIND_GETTER(proto, "done", JobImpl::get_done);
     MAA_BIND_GETTER(proto, "succeeded", JobImpl::get_succeeded);
     MAA_BIND_GETTER(proto, "failed", JobImpl::get_failed);
-    MAA_BIND_GETTER(proto, "cancelled", JobImpl::get_cancelled);
     MAA_BIND_GETTER(proto, "running", JobImpl::get_running);
     MAA_BIND_GETTER(proto, "pending", JobImpl::get_pending);
 }

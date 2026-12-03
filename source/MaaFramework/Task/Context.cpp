@@ -43,6 +43,7 @@ Context::Context(MaaTaskId id, Tasker* tasker, PrivateArg)
     , task_id_(id)
     , tasker_(tasker)
     , task_state_(std::make_shared<TaskState>())
+    , need_to_stop_(std::make_shared<std::atomic_bool>(false))
 {
     LogDebug << VAR(id) << VAR_VOIDP(tasker);
 }
@@ -58,6 +59,7 @@ Context::Context(const Context& other)
     , pipeline_override_(other.pipeline_override_)
     , image_override_(other.image_override_)
     , task_state_(other.task_state_)
+    , need_to_stop_(other.need_to_stop_)
 // don't copy clone_holder_
 {
     LogDebug << VAR(other.getptr());
@@ -128,12 +130,12 @@ MaaTaskId Context::run_task(const std::string& entry, const json::value& pipelin
 
     json::value details { { "task_id", subtask.task_id() }, { "entry", entry }, { "parent", operation_ } };
     child_context->notify(MaaMsg_Context_Task_Starting, details);
-    const auto status = subtask.termination_status(subtask.run());
-    runtime_cache.set_task_status(subtask.task_id(), entry, status);
-    details["reason"] = subtask.termination_reason(status);
+    bool ret = subtask.run();
+    details["reason"] = subtask.termination_reason(ret);
+    const bool cancelled = details.at("reason").as_string() == "cancelled";
+    runtime_cache.set_task_status(subtask.task_id(), entry, cancelled ? MaaStatus_Cancelled : (ret ? MaaStatus_Succeeded : MaaStatus_Failed));
     child_context->notify(
-        status == MaaStatus_Cancelled ? MaaMsg_Context_Task_Cancelled
-                                      : (status == MaaStatus_Succeeded ? MaaMsg_Context_Task_Succeeded : MaaMsg_Context_Task_Failed),
+        cancelled ? MaaMsg_Context_Task_Cancelled : (ret ? MaaMsg_Context_Task_Succeeded : MaaMsg_Context_Task_Failed),
         details);
 
     return subtask.task_id();
@@ -435,6 +437,11 @@ std::vector<cv::Mat> Context::get_images(const std::vector<std::string>& names)
     }
 
     return results;
+}
+
+std::atomic_bool& Context::need_to_stop()
+{
+    return *need_to_stop_;
 }
 
 bool Context::check_hit_count(const PipelineData& data)
