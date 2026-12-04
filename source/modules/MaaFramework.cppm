@@ -172,7 +172,6 @@ export using ::MaaCustomControllerCallbacks;
 export using ::MaaAdbControllerCreate;
 export using ::MaaIOSControllerCreate;
 export using ::MaaWin32ControllerCreate;
-export using ::MaaWin32ControllerCreateDeferred;
 export using ::MaaMacOSControllerCreate;
 export using ::MaaAndroidNativeControllerCreate;
 export using ::MaaCustomControllerCreate;

@@ -108,30 +108,52 @@ def run_window_fixture(directory):
 def run_reentrant_input():
     from maa.controller import Win32Controller
     from maa.define import MaaWin32InputMethodEnum as Input, MaaWin32ScreencapMethodEnum as Capture
+    from maa.resource import Resource
+    from maa.tasker import Tasker
 
     observed = []
+    clicks = []
+    stop_jobs = []
+    released = []
 
     @ctypes.WINFUNCTYPE(ctypes.c_ssize_t, w.HWND, w.UINT, w.WPARAM, w.LPARAM)
     def wnd_proc(hwnd, message, wparam, lparam):
         if message == 0x0100 and wparam == VK_F24:
             # SendMessage waits for this procedure on the window's thread.
             observed.append(controller.info.get("hwnd"))
+        elif message == 0x0100 and wparam == VK_F23:
+            stop_jobs.append(tasker.post_stop())
+        elif message == 0x0101 and wparam == VK_F23:
+            released.append(wparam)
+        elif message == 0x0201:  # WM_LBUTTONDOWN
+            clicks.append((lparam & 0xFFFF, (lparam >> 16) & 0xFFFF))
         return ctypes.windll.user32.DefWindowProcW(hwnd, message, wparam, lparam)
 
     with tempfile.TemporaryDirectory(prefix="MaaSendMessage-") as tmp:
         user32, Message, open_window = create_window_fixture(Path(tmp), wnd_proc)
         hwnd = open_window("Input", 160)
-        controller = Win32Controller(hwnd, Capture.Null, Input.Null, Input.SendMessage)
+        controller = Win32Controller(hwnd, Capture.Null, Input.SendMessage, Input.SendMessage)
         assert controller.post_connection().wait().succeeded
         msg = Message()
-        for submit in (controller.post_key_down, controller.post_key_up):
-            job = submit(VK_F24)
-            while not job.done:
+
+        def pump_until(done):
+            while not done():
                 while user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, 1):
                     user32.DispatchMessageW(ctypes.byref(msg))
                 time.sleep(0.005)
+
+        for job in (controller.post_key_down(VK_F24), controller.post_key_up(VK_F24), controller.post_click(37, 61)):
+            pump_until(lambda: job.done)
             assert job.succeeded
         assert observed == [hwnd], observed
+        assert clicks == [(37, 61)], clicks
+
+        resource = Resource()
+        tasker = Tasker()
+        assert tasker.bind(resource, controller)
+        tasker.post_task("Hold", {"Hold": {"action": "KeyDown", "key": VK_F23, "auto_up": True}})
+        pump_until(lambda: stop_jobs and stop_jobs[0].done and released)
+        assert stop_jobs[0].succeeded and released == [VK_F23]
         user32.DestroyWindow(hwnd)
 
 
@@ -195,19 +217,20 @@ class Win32TargetFixture(unittest.TestCase):
 
 
 class Win32TargetBindingTest(Win32TargetFixture):
-    def test_bind_desktop_without_capture(self):
+    def test_null_window_preserves_desktop_without_capture(self):
         from maa.controller import Win32Controller
         from maa.define import MaaWin32InputMethodEnum as Input, MaaWin32ScreencapMethodEnum as Capture
 
-        controller = Win32Controller(None, Capture.Null, Input.Null, Input.Null, deferred_binding=True)
-        self.assertTrue(self.bind_target(self.make_tasker(controller), {"win32": {"method": "Desktop"}}))
+        controller = Win32Controller(None, Capture.Null, Input.Seize, Input.Seize)
+        tasker = self.make_tasker(controller)
         self.assertEqual(controller.info["target_state"], "Desktop")
+        self.assertTrue(self.bind_target(tasker, {"win32": {"method": "Desktop"}}))
 
     def test_start_bind_and_replace_window(self):
         from maa.controller import Win32Controller
         from maa.define import MaaWin32InputMethodEnum as Input, MaaWin32ScreencapMethodEnum as Capture
 
-        controller = Win32Controller(None, Capture.GDI, Input.PostMessage, Input.PostMessage, deferred_binding=True)
+        controller = Win32Controller(None, Capture.GDI, Input.PostMessage, Input.PostMessage)
         tasker = self.make_tasker(controller)
         session_uuid = controller.uuid
         self.assertTrue(controller.connected)

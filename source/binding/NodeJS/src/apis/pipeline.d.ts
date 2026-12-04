@@ -313,7 +313,9 @@ declare global {
 
         type ActionBindTarget<Mode> = Mode extends ModeFragment
             ? { win32?: Partial<BindTargetParam['win32']>; bind_timeout?: number }
-            : BindTargetParam
+            : Mode extends ModeStrict
+                ? { win32: BindTargetParam['win32']; bind_timeout?: number }
+                : BindTargetParam
 
         type ActionStartApp<Mode> = RequiredIfStrict<
             {

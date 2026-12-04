@@ -56,7 +56,7 @@ declare global {
                     | { class_regex: string; window_regex?: string }
                     | { class_regex?: string; window_regex: string }
                 ))
-            bind_timeout?: number
+            bind_timeout: number
         }
 
         type AppParam = {
@@ -295,7 +295,6 @@ declare global {
                 screencap_method: ScreencapOrInputMethods,
                 mouse_method: ScreencapOrInputMethods,
                 keyboard_method: ScreencapOrInputMethods,
-                deferred_binding?: boolean,
             )
 
             static find(): Promise<DesktopDevice[] | null>

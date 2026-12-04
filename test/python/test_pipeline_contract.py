@@ -337,7 +337,6 @@ INVALID_NODES = {
     "bind_missing_selector": {"action": "BindTarget"},
     "bind_selector_type": {"action": "BindTarget", "win32": []},
     "bind_unknown_method": {"action": "BindTarget", "win32": {"method": "Active"}},
-    "bind_unknown_field": {"action": "BindTarget", "win32": {"method": "Desktop", "windwow_regex": "Game"}},
     "bind_unfiltered": {"action": "BindTarget", "win32": {"method": "Window", "class_regex": ""}},
     "bind_bad_regex": {"action": "BindTarget", "win32": {"method": "Window", "window_regex": "("}},
     "bind_filtered_desktop": {"action": "BindTarget", "win32": {"method": "Desktop", "class_regex": ".+"}},
@@ -419,7 +418,7 @@ class PipelineContractTest(unittest.TestCase):
 
     def test_bind_target_partial_overrides(self):
         self.assertTrue(self.resource.override_pipeline({"Node": {
-            "action": "BindTarget", "win32": {"method": "Window", "class_regex": "Alpha"}
+            "action": "BindTarget", "win32": {"method": "Window", "class_regex": "Alpha", "class_regex_doc": "Fixture class"}
         }}))
         for patch, win32, timeout in (
             ({"action": {"param": {"win32": {"window_regex": "Beta"}, "bind_timeout": 0}}},

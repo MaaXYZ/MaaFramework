@@ -10,7 +10,6 @@
 #include "MaaUtils/Encoding.h"
 #include "MaaUtils/Logger.h"
 #include "MaaUtils/Time.hpp"
-#include "MaaUtils/Uuid.h"
 
 #include <tlhelp32.h>
 
@@ -43,7 +42,6 @@ Win32ControlUnitMgr::Win32ControlUnitMgr(
     , keyboard_method_(keyboard_method)
 {
     target_->hwnd = hWnd;
-    target_->background_keyboard = std::make_shared<BackgroundManagedKeyInput>(hWnd);
 }
 
 Win32ControlUnitMgr::~Win32ControlUnitMgr()
@@ -94,19 +92,16 @@ bool Win32ControlUnitMgr::Target::available() const
     return !lost;
 }
 
-bool Win32ControlUnitMgr::set_deferred_binding()
+bool Win32ControlUnitMgr::Target::set_managed_keys(const std::vector<int>& keycodes)
 {
-    std::scoped_lock lock(connection_mutex_, mutex_);
-    if (connected_ || target_->hwnd) {
+    if (!background_keyboard && keycodes.empty()) {
+        return true;
+    }
+    auto guard = background_keyboard ? background_keyboard : std::make_shared<BackgroundManagedKeyInput>(hwnd);
+    if (!guard->set_managed_keys(keycodes)) {
         return false;
     }
-    auto unbound = std::make_unique<Target>();
-    std::lock_guard state_lock(state_mutex_);
-    independent_connection_ = true;
-    target_.swap(unbound);
-    if (session_uuid_.empty()) {
-        session_uuid_ = make_uuid();
-    }
+    background_keyboard = std::move(guard);
     return true;
 }
 
@@ -126,8 +121,6 @@ bool Win32ControlUnitMgr::connect()
 #endif
 
     if (independent_connection_) {
-        std::lock_guard state_lock(state_mutex_);
-        connected_ = true;
         return true;
     }
 
@@ -141,7 +134,15 @@ bool Win32ControlUnitMgr::connect()
     auto candidate = std::make_unique<Target>();
     candidate->hwnd = target_->hwnd;
     candidate->background_keyboard = target_->background_keyboard;
-    const bool connected = prepare_target(*candidate, false);
+    bool ready = prepare_target(*candidate, false);
+    if (ready && !candidate->background_keyboard && !managed_keys_.empty()) {
+        ready = candidate->set_managed_keys({ managed_keys_.begin(), managed_keys_.end() });
+    }
+    if (!ready) {
+        candidate->ready = false;
+        candidate->background_keyboard.reset();
+    }
+    const bool connected = ready || !candidate->hwnd;
     {
         std::lock_guard state_lock(state_mutex_);
         connected_ = connected;
@@ -176,11 +177,15 @@ bool Win32ControlUnitMgr::prepare_target(Target& target, bool explicit_bind, con
             return false;
         }
     }
-    else if (explicit_bind) {
-        if (!supports_desktop_input(mouse_method_) || !supports_desktop_input(keyboard_method_)
-            || (capture_methods && !(capture_methods & MaaWin32ScreencapMethod_DXGI_DesktopDup))) {
-            LogError << "Requested methods cannot operate on the primary desktop" << VAR(capture_methods) << VAR(mouse_method_)
-                     << VAR(keyboard_method_);
+    else {
+        if (capture_methods && !(capture_methods & MaaWin32ScreencapMethod_DXGI_DesktopDup)) {
+            if (explicit_bind) {
+                LogError << "Requested screencap methods cannot capture the primary desktop" << VAR(capture_methods);
+            }
+            return false;
+        }
+        if (explicit_bind && (!supports_desktop_input(mouse_method_) || !supports_desktop_input(keyboard_method_))) {
+            LogError << "Requested input methods cannot operate on the primary desktop" << VAR(mouse_method_) << VAR(keyboard_method_);
             return false;
         }
         capture_methods &= MaaWin32ScreencapMethod_DXGI_DesktopDup;
@@ -253,12 +258,11 @@ bool Win32ControlUnitMgr::bind_target(
 
     auto candidate = std::make_unique<Target>();
     candidate->hwnd = *hwnd;
-    candidate->background_keyboard = std::make_shared<BackgroundManagedKeyInput>(*hwnd);
     if (!prepare_target(*candidate, true, cancelled) || (cancelled && cancelled())) {
         return false;
     }
 
-    // The callback can call key_up/touch_up on this control unit.
+    // Synchronize with task cleanup before locking the input backend.
     if (before_switch) {
         before_switch();
     }
@@ -275,11 +279,8 @@ bool Win32ControlUnitMgr::bind_target(
         }
         candidate->background_keyboard = std::move(target_->background_keyboard);
     }
-    else if (!managed_keys_.empty()) {
-        const std::vector<int> keys(managed_keys_.begin(), managed_keys_.end());
-        if (!candidate->background_keyboard->set_managed_keys(keys)) {
-            return false;
-        }
+    else if (!candidate->set_managed_keys({ managed_keys_.begin(), managed_keys_.end() })) {
+        return false;
     }
     // Destroying the old capture restores the user's original minimized state.
     target_->screencap.reset();
@@ -449,7 +450,7 @@ Win32ControlUnitMgr::ScreencapMethod Win32ControlUnitMgr::speed_test(
 bool Win32ControlUnitMgr::connected() const
 {
     std::lock_guard lock(state_mutex_);
-    return connected_ && (independent_connection_ || target_->available());
+    return connected_ && (!target_->hwnd || independent_connection_ || target_->available());
 }
 
 bool Win32ControlUnitMgr::target_available() const
@@ -460,11 +461,6 @@ bool Win32ControlUnitMgr::target_available() const
 
 bool Win32ControlUnitMgr::request_uuid(std::string& uuid)
 {
-    std::lock_guard lock(state_mutex_);
-    if (!session_uuid_.empty()) {
-        uuid = session_uuid_;
-        return true;
-    }
     std::stringstream ss;
     ss << initial_hwnd_;
     uuid = std::move(ss).str();
@@ -479,6 +475,9 @@ MaaControllerFeature Win32ControlUnitMgr::get_features() const
         return MaaControllerFeature_None;
     }
     MaaControllerFeature feat = MaaControllerFeature_None;
+    if (screencap_method_ == MaaWin32ScreencapMethod_None) {
+        feat |= MaaControllerFeature_NoScalingTouchPoints;
+    }
     if (target_->mouse) {
         feat |= target_->mouse->get_features() & MaaControllerFeature_UseMouseDownAndUpInsteadOfClick;
     }
@@ -567,14 +566,7 @@ bool Win32ControlUnitMgr::stop_app(const std::string& intent)
             return false;
         }
 
-        DWORD processId = 0;
-        GetWindowThreadProcessId(target_->hwnd, &processId);
-        if (processId == 0) {
-            LogError << "GetWindowThreadProcessId failed, error:" << GetLastError();
-            return false;
-        }
-
-        HANDLE hProcess = OpenProcess(PROCESS_TERMINATE, FALSE, processId);
+        HANDLE hProcess = OpenProcess(PROCESS_TERMINATE, FALSE, target_->process_id);
         if (!hProcess) {
             LogError << "OpenProcess failed, error:" << GetLastError();
             return false;
@@ -587,7 +579,7 @@ bool Win32ControlUnitMgr::stop_app(const std::string& intent)
         }
 
         CloseHandle(hProcess);
-        LogInfo << "Process" << processId << "terminated successfully by hwnd";
+        LogInfo << "Process" << target_->process_id << "terminated successfully by hwnd";
         return true;
     }
 
@@ -728,10 +720,6 @@ bool Win32ControlUnitMgr::click_key(int key)
         return false;
     }
     if (managed_keys_.contains(key)) {
-        if (!target_->background_keyboard) {
-            LogError << "target_->background_keyboard is null";
-            return false;
-        }
         const bool key_down_ok = target_->guarded_keys.down(key, target_->background_keyboard->key_down(key));
         const bool key_up_ok =
             target_->guarded_keys.up(key, target_->available(), [this](int code) { return target_->release_guarded_key(code); });
@@ -767,10 +755,6 @@ bool Win32ControlUnitMgr::key_down(int key)
         return false;
     }
     if (managed_keys_.contains(key)) {
-        if (!target_->background_keyboard) {
-            LogError << "target_->background_keyboard is null";
-            return false;
-        }
         return target_->guarded_keys.down(key, target_->background_keyboard->key_down(key));
     }
 
@@ -838,8 +822,8 @@ bool Win32ControlUnitMgr::set_background_managed_keys_option(const int32_t* keyc
     if (std::ranges::any_of(keys, [](int key) { return key <= 0 || key > 0xFF; })) {
         return false;
     }
-    // Deferred sessions remember the configuration without starting a global keyboard guard.
-    if (target_->background_keyboard && !target_->background_keyboard->set_managed_keys(keys)) {
+    // Keep the configuration until an unbound controller gets a target.
+    if ((target_->hwnd || target_->ready) && !target_->set_managed_keys(keys)) {
         LogError << "set_managed_keys failed";
         return false;
     }

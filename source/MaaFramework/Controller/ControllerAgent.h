@@ -263,7 +263,6 @@ public: // for Actuator
 private:
     bool handle_connect();
     bool handle_bind_target(const MAA_CTRL_UNIT_NS::BindTargetParam& target);
-    void release_pressed(bool all);
     bool handle_click(const ClickParam& param);
     bool handle_long_press(const LongPressParam& param);
     bool handle_swipe(const SwipeParam& param);

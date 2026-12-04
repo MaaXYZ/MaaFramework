@@ -594,13 +594,8 @@ maajs::PromiseType Win32ControllerImpl::find(maajs::EnvType env)
 
 Win32ControllerImpl* Win32ControllerImpl::ctor(const maajs::CallbackInfo& info)
 {
-    auto [hwnd, screencap_method, mouse_method, keyboard_method, deferred_binding] = maajs::UnWrapArgs<Win32ControllerCtorParam, void>(info);
-    auto handle = reinterpret_cast<void*>(hwnd.value_or(0));
-    if (deferred_binding.value_or(false) && handle) {
-        throw maajs::MaaError { "deferred binding requires a null window handle" };
-    }
-    auto ctrl = deferred_binding.value_or(false) ? MaaWin32ControllerCreateDeferred(screencap_method, mouse_method, keyboard_method)
-                                                 : MaaWin32ControllerCreate(handle, screencap_method, mouse_method, keyboard_method);
+    auto [hwnd, screencap_method, mouse_method, keyboard_method] = maajs::UnWrapArgs<Win32ControllerCtorParam, void>(info);
+    auto ctrl = MaaWin32ControllerCreate(reinterpret_cast<void*>(hwnd.value_or(0)), screencap_method, mouse_method, keyboard_method);
     if (!ctrl) {
         return nullptr;
     }

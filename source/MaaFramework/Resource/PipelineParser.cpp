@@ -1609,12 +1609,6 @@ bool PipelineParser::parse_bind_target(
         LogError << "Expected win32 selector object" << VAR(input);
         return false;
     }
-    for (const auto& [field, _] : selector.as_object()) {
-        if (field != "method" && field != "class_regex" && field != "window_regex") {
-            LogError << "Unknown win32 selector field" << VAR(field);
-            return false;
-        }
-    }
 
     using Method = Action::BindTargetParam::Method;
     output.method = default_value.method;

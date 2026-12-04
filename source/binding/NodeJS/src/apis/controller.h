@@ -132,8 +132,7 @@ struct IOSControllerImpl : public ControllerImpl
 };
 
 using Win32Device = std::tuple<uintptr_t, std::string, std::string>;
-using Win32ControllerCtorParam =
-    std::tuple<std::optional<uintptr_t>, MaaWin32ScreencapMethod, MaaWin32InputMethod, MaaWin32InputMethod, maajs::OptionalParam<bool>>;
+using Win32ControllerCtorParam = std::tuple<std::optional<uintptr_t>, MaaWin32ScreencapMethod, MaaWin32InputMethod, MaaWin32InputMethod>;
 
 struct Win32ControllerImpl : public ControllerImpl
 {

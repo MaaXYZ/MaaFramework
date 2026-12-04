@@ -3223,59 +3223,36 @@
                     "type": "string"
                 }
             },
-            "additionalProperties": false
+            "$ref": "#/$defs/jsonComments",
+            "unevaluatedProperties": false,
+            "if": {
+                "required": [
+                    "method"
+                ],
+                "properties": {
+                    "method": {
+                        "const": "Desktop"
+                    }
+                }
+            },
+            "then": {
+                "properties": {
+                    "class_regex": {
+                        "maxLength": 0
+                    },
+                    "window_regex": {
+                        "maxLength": 0
+                    }
+                }
+            }
         },
         "BindTarget": {
             "type": "object",
             "properties": {
                 "win32": {
                     "title": "Win32 Target",
-                    "description": "Win32 目标选择器。",
-                    "$ref": "#/$defs/Win32TargetFields",
-                    "required": [
-                        "method"
-                    ],
-                    "if": {
-                        "properties": {
-                            "method": {
-                                "const": "Window"
-                            }
-                        }
-                    },
-                    "then": {
-                        "anyOf": [
-                            {
-                                "required": [
-                                    "class_regex"
-                                ],
-                                "properties": {
-                                    "class_regex": {
-                                        "minLength": 1
-                                    }
-                                }
-                            },
-                            {
-                                "required": [
-                                    "window_regex"
-                                ],
-                                "properties": {
-                                    "window_regex": {
-                                        "minLength": 1
-                                    }
-                                }
-                            }
-                        ]
-                    },
-                    "else": {
-                        "properties": {
-                            "class_regex": {
-                                "maxLength": 0
-                            },
-                            "window_regex": {
-                                "maxLength": 0
-                            }
-                        }
-                    }
+                    "description": "Win32 目标选择器。合并默认值和覆写后，Window 至少需要一个非空筛选条件。",
+                    "$ref": "#/$defs/Win32TargetFields"
                 },
                 "bind_timeout": {
                     "title": "Bind Timeout",
@@ -3285,10 +3262,7 @@
                     "maximum": 2147483647,
                     "default": 20000
                 }
-            },
-            "required": [
-                "win32"
-            ]
+            }
         },
         "BindTargetV1": {
             "properties": {
@@ -3317,11 +3291,6 @@
                             "$ref": "#/$defs/jsonComments"
                         }
                     ]
-                }
-            },
-            "dependentSchemas": {
-                "type": {
-                    "$ref": "#/$defs/TypeWithDependent"
                 }
             }
         },

@@ -59,7 +59,6 @@ class MAA_CONTROL_UNIT_TYPES_API BindableUnit
 public:
     virtual ~BindableUnit();
 
-    virtual bool set_deferred_binding() = 0;
     virtual bool
         bind_target(const BindTargetParam& target, const std::function<bool()>& cancelled, const std::function<void()>& before_switch) = 0;
     virtual bool target_available() const = 0;

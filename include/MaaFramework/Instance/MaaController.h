@@ -47,14 +47,9 @@ extern "C"
         MaaIOSConnectionMethod connection_method,
         const char* config_json);
 
+    /** Pass a null hWnd to connect to the host and use the desktop or select a window later with BindTarget. */
     MAA_FRAMEWORK_API MaaController* MaaWin32ControllerCreate(
         void* hWnd,
-        MaaWin32ScreencapMethod screencap_method,
-        MaaWin32InputMethod mouse_method,
-        MaaWin32InputMethod keyboard_method);
-
-    /** Create a Win32 controller that connects to the host and awaits an explicit target. */
-    MAA_FRAMEWORK_API MaaController* MaaWin32ControllerCreateDeferred(
         MaaWin32ScreencapMethod screencap_method,
         MaaWin32InputMethod mouse_method,
         MaaWin32InputMethod keyboard_method);

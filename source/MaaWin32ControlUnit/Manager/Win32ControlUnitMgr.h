@@ -33,7 +33,6 @@ public: // from ControlUnitAPI
     virtual bool connect() override;
     virtual bool connected() const override;
 
-    bool set_deferred_binding() override;
     bool bind_target(const BindTargetParam& target, const std::function<bool()>& cancelled, const std::function<void()>& before_switch)
         override;
     bool target_available() const override;
@@ -100,6 +99,7 @@ private:
         HeldInput guarded_keys;
 
         bool available() const;
+        bool set_managed_keys(const std::vector<int>& keys);
         bool release_key(int key);
         bool release_contact(int contact);
         bool release_guarded_key(int key);
@@ -131,7 +131,6 @@ private:
     std::unique_ptr<Target> target_ = std::make_unique<Target>();
     bool connected_ = false;
     bool independent_connection_ = false;
-    std::string session_uuid_;
     std::unordered_set<int> managed_keys_;
 };
 

@@ -282,7 +282,16 @@ void ControllerAgent::post_stop()
         action_runner_->clear();
     }
 
-    auto_release_pressed();
+    // A Win32 window can request a stop from inside SendMessage. The task worker
+    // releases its input on exit, once the window procedure has returned.
+    if (!bindable_unit_) {
+        auto_release_pressed();
+    }
+    else if (!connected()) {
+        // The tasker cannot queue its stop task after a legacy window disconnects.
+        // Let the controller worker release any global input owned by the lost target.
+        action_runner_->post({ .type = Action::Type::inactive });
+    }
 }
 
 bool ControllerAgent::running() const
@@ -471,8 +480,9 @@ bool ControllerAgent::handle_bind_target(const MAA_CTRL_UNIT_NS::BindTargetParam
         return false;
     }
 
-    const auto before_switch = [this] {
-        release_pressed(true);
+    std::unique_lock release_lock(target_release_mutex_, std::defer_lock);
+    const auto before_switch = [&] {
+        release_lock.lock();
         std::scoped_lock lock(image_mutex_);
         switching_target_ = true;
     };
@@ -480,6 +490,12 @@ bool ControllerAgent::handle_bind_target(const MAA_CTRL_UNIT_NS::BindTargetParam
     // Window procedures can query the cache synchronously during backend cleanup.
     std::scoped_lock lock(image_mutex_);
     if (bound && switching_target_) {
+        // The old backend has already released the inputs it actually pressed.
+        std::scoped_lock pressed_lock(pressed_mutex_);
+        held_contacts_.clear();
+        auto_up_contacts_.clear();
+        held_keys_.clear();
+        auto_up_keys_.clear();
         image_.release();
         image_raw_width_ = 0;
         image_raw_height_ = 0;
@@ -1127,30 +1143,21 @@ bool ControllerAgent::release_key_if_held(int keycode)
 
 void ControllerAgent::auto_release_pressed()
 {
-    {
-        std::scoped_lock lock(pressed_mutex_);
-        if (held_contacts_.empty() && held_keys_.empty()) {
-            return;
-        }
-    }
-    release_pressed(false);
-}
-
-void ControllerAgent::release_pressed(bool all)
-{
-    // A stop can release input from another thread while the queue is switching targets.
-    // Finish those releases on the old backend before committing the switch.
+    // Keep task cleanup on the same target as its down events.
     std::unique_lock release_lock(target_release_mutex_, std::defer_lock);
     if (bindable_unit_) {
         release_lock.lock();
-        // A lost target cannot receive a later explicit release from the task.
-        all = all || !bindable_unit_->target_available();
     }
 
     std::set<int> contacts;
     std::set<int> keys;
     {
         std::scoped_lock lock(pressed_mutex_);
+        if (held_contacts_.empty() && held_keys_.empty()) {
+            return;
+        }
+        // A lost target cannot receive a later explicit release from the task.
+        const bool all = bindable_unit_ && !bindable_unit_->target_available();
         contacts.swap(all ? held_contacts_ : auto_up_contacts_);
         keys.swap(all ? held_keys_ : auto_up_keys_);
         if (all) {
@@ -1421,10 +1428,21 @@ void ControllerAgent::clear_target_image_size()
 
 std::string ControllerAgent::read_uuid(bool refresh)
 {
+    {
+        std::scoped_lock lock(uuid_mutex_);
+        if (!refresh && !uuid_cache_.empty()) {
+            return uuid_cache_;
+        }
+    }
+
+    // Custom controllers may dispatch this callback to the caller's event loop.
+    std::string uuid;
+    if (control_unit_) {
+        control_unit_->request_uuid(uuid);
+    }
     std::scoped_lock lock(uuid_mutex_);
-    if (control_unit_ && (refresh || uuid_cache_.empty())) {
-        uuid_cache_.clear();
-        control_unit_->request_uuid(uuid_cache_);
+    if (refresh || uuid_cache_.empty()) {
+        uuid_cache_ = std::move(uuid);
     }
     return uuid_cache_;
 }
