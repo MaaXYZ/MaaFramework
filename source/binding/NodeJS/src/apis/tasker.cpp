@@ -463,9 +463,11 @@ static void bind_tasker_sink_and_wait(Napi::Object proto)
                         storage = new (process.getBuiltinModule('node:async_hooks').AsyncLocalStorage)();
                     } else if (process.mainModule) {
                         storage = new (process.mainModule.require('node:async_hooks').AsyncLocalStorage)();
-                    } else {
+                    } else if (importHooks) {
                         ready = importHooks()
                             .then(({ AsyncLocalStorage }) => { storage = new AsyncLocalStorage(); });
+                    } else {
+                        return native.add_sink.call(this, sink);
                     }
                 }
                 return native.add_sink.call(this, async (tasker, event) => {
@@ -493,12 +495,23 @@ static void bind_tasker_sink_and_wait(Napi::Object proto)
         maajs::BindValue(proto, "add_sink", add_sink);
     }
     else {
-        // Node < 20.16 ESM needs the application module's import context.
+        // Older Node.js ESM releases need the application module's import context.
         auto add = Napi::Persistent(add_sink);
         maajs::BindValue(proto, "add_sink", Napi::Function::New(env, [add = std::move(add)](const Napi::CallbackInfo& info) {
             auto env = info.Env();
-            auto ctor = env.Global().Get("Function").As<Napi::Function>();
-            auto importer = ctor.New({ Napi::String::New(env, "return import('node:async_hooks')") });
+            auto method = info.This().As<Napi::Object>().Get("add_sink").As<Napi::Object>();
+            auto importer = method.Get(Napi::Symbol::For(env, "maa.tasker.loadAsyncHooks"));
+            if (!importer.IsFunction()) {
+                try {
+                    auto ctor = env.Global().Get("Function").As<Napi::Function>();
+                    importer = ctor.New({ Napi::String::New(env, "return import('node:async_hooks')") });
+                }
+                catch (const Napi::Error& error) {
+                    if (error.Value().Get("name").ToString().Utf8Value() != "EvalError") {
+                        throw;
+                    }
+                }
+            }
             return add.Value().Call(info.This(), { info[0], importer });
         }));
     }

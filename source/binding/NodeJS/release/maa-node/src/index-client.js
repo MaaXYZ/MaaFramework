@@ -24,4 +24,9 @@ if (!globalThis.maa) {
     }
 }
 
+// Older Node.js ESM releases have no synchronous builtin loader on process.
+if (globalThis.maa.Tasker && !process.getBuiltinModule && !process.mainModule) {
+    globalThis.maa.Tasker.prototype.add_sink[Symbol.for('maa.tasker.loadAsyncHooks')] = () => import('node:async_hooks')
+}
+
 module.exports = globalThis.maa
