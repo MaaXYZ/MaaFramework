@@ -34,7 +34,8 @@
                         "IOS",
                         "Win32",
                         "PlayCover",
-                        "Linux"
+                        "Linux",
+                        "Custom"
                     ]
                 }
             }
@@ -112,6 +113,10 @@
             "properties": {
                 "wlr_socket_path": {
                     "title": "Wayland Socket 路径",
+                    "type": "string"
+                },
+                "weston_socket_path": {
+                    "title": "Weston Wayland Socket 路径",
                     "type": "string"
                 },
                 "uinput_screen_width": {

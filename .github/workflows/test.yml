@@ -228,7 +228,7 @@ jobs:
             - name: Install dep
               run: |
                   sudo apt-get update -y
-                  sudo apt-get install -y ninja-build cmake ccache libpipewire-0.3-dev libdbus-1-dev meson python3-jinja2
+                  sudo apt-get install -y ninja-build cmake ccache libpipewire-0.3-dev libdbus-1-dev libglib2.0-dev meson python3-jinja2
 
             # noble 自带 libei 1.2.1，缺少 1.6 才引入的文本输入；从源码构建 1.6.0 保证发布产物功能完整
             - name: Build libei 1.6.0 (host)
@@ -349,9 +349,13 @@ jobs:
                     -DMAA_HASH_VERSION='${{ needs.meta.outputs.tag }}' \
                     -DWITH_NODEJS_BINDING=ON -DWITH_QUICKJS_BINDING=ON \
                     -DWITH_REPLAY_CONTROLLER=ON -DWITH_DBG_CONTROLLER=ON -DBUILD_PIPELINE_TESTING=ON \
-                    -DBUILD_DLOPEN_TESTING=ON -DBUILD_IOS_TEST=ON -DBUILD_TOOLKIT_VBOX_TESTING=ON -DBUILD_ADB_PIPE_TESTING=ON
+                    -DBUILD_DLOPEN_TESTING=ON -DBUILD_IOS_TEST=ON -DBUILD_TOOLKIT_VBOX_TESTING=ON -DBUILD_ADB_PIPE_TESTING=ON \
+                    -DBUILD_LINUX_TEST=ON
 
                   cmake --build build --preset 'NinjaMulti Linux ${{ matrix.arch == 'x86_64' && 'x64' || 'arm64' }} - Debug' -j 16
+
+            - name: Run Weston capture tests
+              run: ctest --test-dir build -C Debug -R '^weston_screencap' --output-on-failure --no-tests=error
 
             - name: Run Toolkit VBox discovery tests
               shell: bash

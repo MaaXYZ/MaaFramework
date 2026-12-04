@@ -5,8 +5,10 @@
 #include "Input/UInput.h"
 #include "Input/VkToEvdev.h"
 #include "Input/WlrInput.h"
+#include "Screencap/ExtImageScreencap.h"
 #include "Screencap/NoneScreencap.h"
 #include "Screencap/PipeWireScreencap.h"
+#include "Screencap/WestonScreencap.h"
 #include "Screencap/WlrScreencap.h"
 
 #include "MaaUtils/Logger.h"
@@ -33,7 +35,8 @@ bool LinuxControlUnitMgr::connect()
         }
     });
 
-    if (config_.screencap_method == MaaLinuxScreencapMethod_Wlr || config_.input_method == MaaLinuxInputMethod_Wlr) {
+    if (config_.screencap_method == MaaLinuxScreencapMethod_Wlr || config_.screencap_method == MaaLinuxScreencapMethod_ExtImage
+        || config_.screencap_method == MaaLinuxScreencapMethod_Weston || config_.input_method == MaaLinuxInputMethod_Wlr) {
         if (!create_wl_client()) {
             LogError << "Failed to create WaylandClient";
             return false;
@@ -80,6 +83,9 @@ bool LinuxControlUnitMgr::request_uuid(std::string& uuid)
     case MaaLinuxScreencapMethod_Wlr:
     case MaaLinuxScreencapMethod_ExtImage:
         ss << config_.wlr_socket_path;
+        break;
+    case MaaLinuxScreencapMethod_Weston:
+        ss << "weston:" << config_.weston_socket_path;
         break;
     case MaaLinuxScreencapMethod_PipeWire:
         ss << config_.pw_socket_fd << '_' << config_.pw_node_id;
@@ -292,6 +298,12 @@ bool LinuxControlUnitMgr::create_screencap()
     case MaaLinuxScreencapMethod_Wlr:
         screencap_ = std::make_shared<WlrScreencap>(wl_client_);
         return true;
+    case MaaLinuxScreencapMethod_ExtImage:
+        screencap_ = std::make_shared<ExtImageScreencap>(wl_client_);
+        return true;
+    case MaaLinuxScreencapMethod_Weston:
+        screencap_ = std::make_shared<WestonScreencap>(wl_client_);
+        return true;
     case MaaLinuxScreencapMethod_PipeWire:
         if (config_.pw_socket_fd < 0 && config_.pw_node_id == 0) {
             // 无 portal fd 时必须显式指定节点, 否则会误连到任意节点
@@ -332,8 +344,37 @@ bool LinuxControlUnitMgr::create_wl_client()
     if (wl_client_ != nullptr) {
         return true;
     }
+
+    uint32_t requirements = WlProtocolRequirement_None;
+    if (config_.screencap_method == MaaLinuxScreencapMethod_Wlr) {
+        requirements |= WlProtocolRequirement_WlrScreencopy;
+    }
+    if (config_.screencap_method == MaaLinuxScreencapMethod_ExtImage) {
+        requirements |= WlProtocolRequirement_ExtImageCapture;
+    }
+    if (config_.screencap_method == MaaLinuxScreencapMethod_Weston) {
+        requirements |= WlProtocolRequirement_WestonCapture;
+    }
+    if (config_.input_method == MaaLinuxInputMethod_Wlr) {
+        requirements |= WlProtocolRequirement_VirtualKeyboard | WlProtocolRequirement_VirtualPointer;
+    }
+
+    // Weston connects to its own configurable socket; every other backend
+    // shares the wlroots socket. The combinations never mix, since a single
+    // screencap method is selected per controller. Both are passed through
+    // as-is: libwayland resolves a relative name under XDG_RUNTIME_DIR.
+    const auto& socket_path =
+        config_.screencap_method == MaaLinuxScreencapMethod_Weston ? config_.weston_socket_path : config_.wlr_socket_path;
+    if (config_.screencap_method == MaaLinuxScreencapMethod_Weston && config_.weston_socket_path.empty()) {
+        // Socket discovery is the Toolkit's job (MaaToolkitDesktopWindowFindAll);
+        // the control unit only connects to an explicit path.
+        LogError << "weston_socket_path is required for Weston screencap,"
+                 << " discover online compositors with MaaToolkitDesktopWindowFindAll";
+        return false;
+    }
+
     wl_client_ = std::make_shared<WaylandClient>();
-    return wl_client_->connect(config_.wlr_socket_path);
+    return wl_client_->connect(socket_path, requirements);
 }
 
 int LinuxControlUnitMgr::translate_key(int key) const

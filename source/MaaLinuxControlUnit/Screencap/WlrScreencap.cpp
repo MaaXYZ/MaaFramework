@@ -4,6 +4,8 @@
 
 #include <opencv2/imgproc.hpp>
 
+#include "Screencap/ShmFormat.h"
+
 #include "MaaUtils/Logger.h"
 
 MAA_CTRL_UNIT_NS_BEGIN
@@ -73,10 +75,9 @@ bool WlrScreencap::screencap(cv::Mat& image)
     capture_successful_ = false;
     zwlr_screencopy_frame_v1_add_listener(screencopy_frame.get(), &frame_listener, this);
 
-    while (capture_waiting_) {
-        if (!client_->process_requests()) {
-            return false;
-        }
+    if (!wait_until(*client_, kFrameTimeoutSec, [this] { return !capture_waiting_; })) {
+        LogError << "Timed out or failed waiting for capture frame";
+        return false;
     }
 
     if (!capture_successful_) {
@@ -84,47 +85,22 @@ bool WlrScreencap::screencap(cv::Mat& image)
         return false;
     }
 
-    std::optional<int> cvt_mode;
-    int cv_format = -1;
-    switch (buffer_format_) { // TODO: Other possible format?
-    case WL_SHM_FORMAT_XBGR8888:
-    case WL_SHM_FORMAT_ABGR8888:
-        cvt_mode = cv::COLOR_RGBA2BGR;
-        cv_format = CV_8UC4;
-        break;
-    case WL_SHM_FORMAT_ARGB8888:
-    case WL_SHM_FORMAT_XRGB8888:
-        cvt_mode = cv::COLOR_BGRA2BGR;
-        cv_format = CV_8UC4;
-        break;
-    case WL_SHM_FORMAT_RGB888:
-        // no need to cvtColor
-        cvt_mode = { };
-        cv_format = CV_8UC3;
-        break;
-    case WL_SHM_FORMAT_BGR888:
-        cvt_mode = cv::COLOR_RGB2BGR;
-        cv_format = CV_8UC3;
-        break;
-    default:
-        LogError << "Unsupported wl_shm_format" << VAR(buffer_format_);
+    const auto format = lookup_shm_format(buffer_format_);
+    if (!format.has_value()) {
         return false;
     }
 
-    cv::Mat raw(buffer_height_, buffer_width_, cv_format, buffer_->ptr());
-    if (cvt_mode.has_value()) {
-        LogDebug << "Converting buffer" << VAR(buffer_format_) << VAR(cvt_mode.value());
-        cv::cvtColor(raw, image, cvt_mode.value());
-    }
-    else {
-        raw.copyTo(image);
+    cv::Mat raw(buffer_height_, buffer_width_, format->cv_type, buffer_->ptr());
+    if (!convert_shm_buffer(raw, buffer_format_, image)) {
+        return false;
     }
     return true;
 }
 
 bool WlrScreencap::check_buffer(int format, int width, int height, int stride) const
 {
-    if (!buffer_obj_ && !buffer_) {
+    // Both resources are required: a lone wl_buffer or memfd is not attachable
+    if (!buffer_obj_ || !buffer_) {
         return false;
     }
     if (width != buffer_width_ || height != buffer_height_ || stride != buffer_stride_ || format != buffer_format_) {
@@ -142,21 +118,31 @@ bool WlrScreencap::create_buffer(int format, int width, int height, int stride)
     if (!close_buffer()) {
         LogError << "Failed to close old buffer";
     }
-    buffer_ = std::make_unique<MemfdBuffer>(width, height, stride);
-    if (!buffer_->available()) {
+    auto buffer = std::make_unique<MemfdBuffer>(width, height, stride);
+    if (!buffer->available()) {
         LogError << "Failed to create shm buffer";
         return false;
     }
+    std::unique_ptr<wl_shm_pool> pool(wl_shm_create_pool(shm_.get(), buffer->fd(), buffer->size()));
+    std::unique_ptr<wl_buffer> buffer_obj(wl_shm_pool_create_buffer(pool.get(), 0, width, height, stride, format));
+    if (!pool || !buffer_obj) {
+        LogError << "Failed to create buffer objects";
+        return false;
+    }
+    // Bounded sync instead of a blocking roundtrip: this runs inside the frame
+    // listener during wait_until dispatch, so a blocking roundtrip here would
+    // defeat the caller's frame timeout.
+    if (!client_->sync(kSyncTimeoutSec)) {
+        LogError << "Failed to create buffer objects";
+        return false;
+    }
+    buffer_ = std::move(buffer);
+    shm_pool_ = std::move(pool);
+    buffer_obj_ = std::move(buffer_obj);
     buffer_format_ = format;
     buffer_width_ = width;
     buffer_height_ = height;
     buffer_stride_ = stride;
-    shm_pool_.reset(wl_shm_create_pool(shm_.get(), buffer_->fd(), buffer_->size()));
-    buffer_obj_.reset(wl_shm_pool_create_buffer(shm_pool_.get(), 0, width, height, stride, format));
-    if (!client_->process_requests()) {
-        LogError << "Failed to create buffer objects";
-        return false;
-    }
     return true;
 }
 
@@ -175,7 +161,7 @@ bool WlrScreencap::close_buffer()
     LogDebug << "Closing buffer" << VAR(buffer_);
     buffer_obj_.reset();
     shm_pool_.reset();
-    if (!client_->process_requests()) {
+    if (!client_->sync(kSyncTimeoutSec)) {
         LogError << "Failed to destroy buffer objects";
         return false;
     }

@@ -7,7 +7,8 @@ set_target_properties(LibraryHolder PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(LibraryHolder
     PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${MAA_PRIVATE_INC} ${MAA_PUBLIC_INC})
 
-target_link_libraries(LibraryHolder MaaControlUnit MaaUtils Boost::system ${OpenCV_LIBS} ${CMAKE_DL_LIBS})
+target_link_libraries(LibraryHolder PUBLIC MaaControlUnit MaaUtils Boost::system ${OpenCV_LIBS} ${CMAKE_DL_LIBS}
+    PRIVATE HeaderOnlyLibraries)
 
 add_dependencies(LibraryHolder MaaUtils)
 

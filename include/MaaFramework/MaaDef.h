@@ -564,14 +564,17 @@ typedef uint64_t MaaMacOSInputMethod;
  *
  * | Method          | Description                                                              |
  * |-----------------|--------------------------------------------------------------------------|
- * | Wlr             | Screencap using `wlr-screencopy-unstable-v1` protocol                    |
+ * | Wlr             | Screencap using `wlr-screencopy-unstable-v1` protocol (deprecated upstream, prefer ExtImage) |
+ * | ExtImage        | Screencap using `ext-image-copy-capture-v1` protocol                    |
  * | PipeWire        | Screencap using PipeWire (portal fd or session-daemon node)              |
+ * | Weston          | Output capture using the privileged `weston_capture_v1` protocol        |
  */
 typedef uint64_t MaaLinuxScreencapMethod;
 #define MaaLinuxScreencapMethod_None 0ULL
 #define MaaLinuxScreencapMethod_Wlr 1ULL
 #define MaaLinuxScreencapMethod_ExtImage (1ULL << 1)
 #define MaaLinuxScreencapMethod_PipeWire (1ULL << 2)
+#define MaaLinuxScreencapMethod_Weston (1ULL << 3)
 
 // MaaLinuxInputMethod:
 /**

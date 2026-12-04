@@ -1290,7 +1290,8 @@ def test_binding_init_thread_safety():
     child = textwrap.dedent(
         """
         import ctypes, sys, threading
-        from maa.controller import AdbController
+        from contextlib import suppress
+        from maa.controller import AdbController, CustomController
 
         N = 8
         barrier, errors = threading.Barrier(N), []
@@ -1298,6 +1299,9 @@ def test_binding_init_thread_safety():
         def worker(i):
             barrier.wait()          # 最大化重叠在动态库懒加载上
             try:
+                if i % 2 == 0:
+                    with suppress(RuntimeError):
+                        CustomController.from_library("missing-controller-library")
                 ctrl = AdbController(adb_path="adb", address=f"127.0.0.1:{16384 + i * 32}")
                 ctrl.post_connection().wait()
             except (ctypes.ArgumentError, OSError) as e:

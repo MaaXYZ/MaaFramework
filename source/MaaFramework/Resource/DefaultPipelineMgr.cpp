@@ -28,6 +28,7 @@ void DefaultPipelineMgr::clear()
 {
     LogFunc;
 
+    pipeline_param_ = { };
     recognition_param_.clear();
     action_param_.clear();
 }
@@ -41,7 +42,7 @@ bool DefaultPipelineMgr::parse_pipeline(const json::value& input)
         return true;
     }
 
-    return PipelineParser::parse_node(std::string(), *opt, pipeline_param_, { }, { });
+    return PipelineParser::parse_node(std::string(), *opt, pipeline_param_, pipeline_param_, { });
 }
 
 bool DefaultPipelineMgr::parse_recognition(const json::value& input)
@@ -56,7 +57,16 @@ bool DefaultPipelineMgr::parse_recognition(const json::value& input)
 
         Type parsed_type = Type::Invalid;
         Param parsed_param;
-        bool ret = PipelineParser::parse_recognition(*opt, parsed_type, parsed_param, Type::Invalid, { }, { });
+        auto previous = recognition_param_.find(type);
+        const bool inherit = previous != recognition_param_.end();
+        bool ret = opt->is_object()
+                   && PipelineParser::parse_recognition(
+                       *opt,
+                       parsed_type,
+                       parsed_param,
+                       inherit ? type : Type::Invalid,
+                       inherit ? previous->second : Param { },
+                       { });
         if (!ret) {
             LogError << "parse_recognition failed" << VAR(name);
             return false;
@@ -83,7 +93,16 @@ bool DefaultPipelineMgr::parse_action(const json::value& input)
 
         Type parsed_type = Type::Invalid;
         Param parsed_param;
-        bool ret = PipelineParser::parse_action(*opt, parsed_type, parsed_param, Type::Invalid, { }, { });
+        auto previous = action_param_.find(type);
+        const bool inherit = previous != action_param_.end();
+        bool ret = opt->is_object()
+                   && PipelineParser::parse_action(
+                       *opt,
+                       parsed_type,
+                       parsed_param,
+                       inherit ? type : Type::Invalid,
+                       inherit ? previous->second : Param { },
+                       { });
         if (!ret) {
             LogError << "parse_action failed" << VAR(name);
             return false;

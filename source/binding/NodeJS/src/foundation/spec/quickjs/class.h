@@ -39,9 +39,9 @@ struct NativeClass
             .finalizer = +[](JSRuntime* rt, JSValueConst data) { delete take(rt, data); },
             .gc_mark =
                 +[](JSRuntime* rt, JSValueConst data, JS_MarkFunc* func) {
-                    take(rt, data)->gc_mark([rt, func](const ValueType& value) {
-                        func(rt, reinterpret_cast<JSGCObjectHeader*>(JS_VALUE_GET_OBJ(value.value)));
-                    });
+                    if (auto* impl = take(rt, data)) {
+                        impl->gc_mark([rt, func](const ValueType& value) { JS_MarkValue(rt, value.peek(), func); });
+                    }
                 },
             .call = nullptr,
             .exotic = nullptr,
@@ -59,23 +59,24 @@ struct NativeClass
         auto proto = QjsObject::New(env);
 
         ctor = MakeFunction(env, Inherit::name, 0, [](const CallbackInfo& info) -> ValueType {
-            auto obj = JS_NewObjectClass(info.context, getClassId(info.Env()).classId);
+            QjsObject self { info.context, JS_NewObjectClass(info.context, getClassId(info.Env()).classId) };
 
-            if (JS_IsException(obj)) {
-                return { info.Env(), obj };
+            if (JS_IsException(self.peek())) {
+                return self;
             }
 
             try {
                 auto impl = Inherit::ctor(info);
                 if (!impl) {
-                    return { info.Env(), JS_EXCEPTION };
+                    if (JS_HasException(info.context)) {
+                        return { info.Env(), JS_EXCEPTION };
+                    }
+                    return ThrowTypeError(info.Env(), std::format("maa.{}.ctor: failed to create instance", Inherit::name));
                 }
 
                 impl->env = info.Env();
 
-                JS_SetOpaque(obj, impl);
-
-                auto self = QjsObject { info.Env(), obj };
+                JS_SetOpaque(self.peek(), impl);
                 impl->init_bind(self);
 
                 return self;

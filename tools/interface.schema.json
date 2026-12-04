@@ -544,7 +544,8 @@
                         "MacOS",
                         "PlayCover",
                         "Gamepad",
-                        "Linux"
+                        "Linux",
+                        "Custom"
                     ]
                 },
                 "display_short_side": {
@@ -808,8 +809,14 @@
                             "description": "可选。Linux 控制器的截图方式，不提供则使用默认",
                             "enum": [
                                 "Wlr",
+                                "ExtImage",
                                 "PipeWire"
                             ]
+                        },
+                        "wlr_socket_path": {
+                            "type": "string",
+                            "title": "Wayland Socket 路径",
+                            "description": "可选。Wayland socket 路径（如 /run/user/1000/wayland-0）。当 screencap 为 Wlr 或 ExtImage，或 input 为 Wlr 时必须提供"
                         },
                         "pipewire_source": {
                             "type": "string",
@@ -829,12 +836,34 @@
                         }
                     },
                     "additionalProperties": false
+                },
+                "custom": {
+                    "type": "object",
+                    "title": "自定义控制器配置",
+                    "properties": {
+                        "library": {
+                            "type": "string",
+                            "minLength": 1,
+                            "title": "控制器动态库",
+                            "description": "相对于入口 interface.json 所在目录的动态库文件路径，包含文件名和平台扩展名"
+                        },
+                        "config": {
+                            "type": "object",
+                            "title": "控制器初始化参数",
+                            "description": "创建控制器时作为 JSON 对象传给动态库，字段由项目定义",
+                            "default": {}
+                        }
+                    },
+                    "required": ["library"],
+                    "additionalProperties": false
                 }
             },
             "required": [
                 "name",
                 "type"
             ],
+            "if": { "properties": { "type": { "const": "Custom" } } },
+            "then": { "required": ["custom"] },
             "additionalProperties": false
         },
         "resourceItem": {

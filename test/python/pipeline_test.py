@@ -11,12 +11,16 @@ Pipeline 解析、override_pipeline 和 get_node_data/get_node_object 测试
 """
 
 import os
+from itertools import groupby
 from pathlib import Path
 import sys
 import json
 import io
 import tempfile
+from threading import Event, Timer
+from time import monotonic, sleep
 import unittest
+from unittest.mock import patch
 
 # Fix encoding issues on Windows
 if sys.stdout.encoding != "utf-8":
@@ -1436,6 +1440,7 @@ class TargetController(CustomController):
         self.scale_points = False
         self.use_touch = False
         self.inputs = []
+        self.touch_events = []
 
     def connect(self):
         return True
@@ -1461,14 +1466,17 @@ class TargetController(CustomController):
         return True
 
     def touch_down(self, contact, x, y, pressure):
+        self.touch_events.append((monotonic(), ("down", contact, x, y, pressure)))
         self.inputs.append(("down", x, y))
         return True
 
     def touch_move(self, contact, x, y, pressure):
+        self.touch_events.append((monotonic(), ("move", contact, x, y, pressure)))
         self.inputs.append(("move", x, y))
         return True
 
     def touch_up(self, contact):
+        self.touch_events.append((monotonic(), ("up", contact)))
         return True
 
     def scroll(self, dx, dy):
@@ -1714,12 +1722,255 @@ class DirectHitTargetTest(unittest.TestCase):
         self.assertEqual(self.controller.inputs, [("click", 100, 200)])
         self.assertEqual(self.controller.screenshot_count, 0)
 
+    def test_target_method_after_offset(self):
+        cases = [
+            ("Click", {}, "click"),
+            ("LongPress", {"duration": 1}, "down"),
+            ("TouchDown", {}, "down"),
+            ("TouchMove", {}, "move"),
+            ("Scroll", {"dy": 1}, "move"),
+        ]
+        for action, extra, event in cases:
+            with self.subTest(action=action):
+                self.controller.use_touch = action == "LongPress"
+                self.controller.inputs.clear()
+                self.run_node({
+                    "action": action,
+                    "roi": [10, 20, 4, 3],
+                    "target": True,
+                    "target_offset": [3, 4, 2, 2],
+                    "target_method": "Center",
+                    **extra,
+                })
+                self.assertIn((event, 16, 26), self.controller.inputs)
+
+    def assert_sampled_point(self, point, rect, method):
+        left, top, width, height = rect
+        x, y = point[0] - left, point[1] - top
+        self.assertIn(x, range(width))
+        self.assertIn(y, range(height))
+        if method == "UniformInset":
+            self.assertIn(x, range(width // 4, width - width // 4))
+            self.assertIn(y, range(height // 4, height - height // 4))
+        elif method == "Gaussian" and min(width, height) <= 2:
+            self.assertEqual((x, y), (width // 2, height // 2))
+
+    def test_random_target_methods(self):
+        for method in ("Gaussian", "Uniform", "UniformInset"):
+            for width, height in ((1, 1), (1, 9), (8, 1), (7, 12), (12, 8)):
+                with self.subTest(method=method, size=(width, height)):
+                    self.controller.inputs.clear()
+                    self.run_node({
+                        "action": "Click",
+                        "target": [27, 44, width, height],
+                        "target_offset": [3, -4, 0, 0],
+                        "target_method": method,
+                        "repeat": 16,
+                        "repeat_delay": 0,
+                    })
+                    self.assertEqual(len(self.controller.inputs), 16)
+                    for _, x, y in self.controller.inputs:
+                        self.assert_sampled_point((x, y), (30, 40, width, height), method)
+
+    def test_swipe_waypoint_methods(self):
+        swipe = {
+            "action": "Swipe",
+            "begin": [10, 20, 6, 8],
+            "begin_offset": [1, 0, 0, 0],
+            "begin_method": "UniformInset",
+            "end": [[20, 20, 8, 8], [30, 30, 3, 5], [40, 40, 3, 5]],
+            "end_offset": [1, -1, 0, 0],
+            "end_method": "Center",
+            "duration": 10,
+        }
+        detail = self.run_node(swipe).nodes[0].action.raw_detail
+        self.assert_sampled_point(detail["begin"], (11, 20, 6, 8), "UniformInset")
+        self.assertEqual(detail["end"], [[25, 23], [32, 31], [42, 41]])
+        points = [detail["begin"], *detail["end"]]
+        self.assertEqual(
+            self.controller.inputs,
+            [("swipe", *begin, *end) for begin, end in zip(points, points[1:])],
+        )
+
+    def test_multi_swipe_point_methods(self):
+        self.controller.use_touch = True
+        swipes = [
+            {
+                "begin": [10, 20, 6, 8],
+                "begin_method": "Center",
+                "end": [30, 40, 8, 8],
+                "end_method": "UniformInset",
+                "duration": 10,
+            },
+            {
+                "begin": [60, 70, 8, 8],
+                "begin_method": "UniformInset",
+                "end": [80, 90, 3, 5],
+                "end_method": "Center",
+                "duration": 10,
+            },
+        ]
+        detail = self.run_node({"action": "MultiSwipe", "swipes": swipes}).nodes[0].action.raw_detail
+        first, second = detail["swipes"]
+        self.assertEqual(first["begin"], [13, 24])
+        self.assert_sampled_point(first["end"][0], (30, 40, 8, 8), "UniformInset")
+        self.assert_sampled_point(second["begin"], (60, 70, 8, 8), "UniformInset")
+        self.assertEqual(second["end"], [[81, 92]])
+
     def test_input_scaling_remains_lazy(self):
         self.controller.scale_points = True
         self.controller.image_available = True
         self.run_node({"action": "Click", "target": [100, 200]})
         self.assertEqual(self.controller.inputs, [("click", 100, 200)])
         self.assertEqual(self.controller.screenshot_count, 1)
+
+    def test_hover_swipe_and_long_press_events(self):
+        self.controller.use_touch = True
+        self.run_node({
+            "action": "Swipe", "begin": [10, 20], "end": [[30, 40], [50, 60]],
+            "only_hover": True, "duration": 0, "contact": 2, "pressure": 42,
+        })
+        self.run_node({
+            "action": "LongPress", "target": [70, 80], "duration": 1,
+            "contact": 2, "pressure": 77,
+        })
+        self.assertEqual([event for _, event in self.controller.touch_events], [
+            ("move", 2, 10, 20, 42), ("move", 2, 30, 40, 42), ("move", 2, 50, 60, 42),
+            ("down", 2, 70, 80, 77), ("up", 2),
+        ])
+
+    def test_hover_on_native_swipe_controller(self):
+        hover = {
+            "action": "Swipe", "begin": [10, 20], "end": [[30, 40], [50, 60]],
+            "only_hover": True, "duration": 0, "contact": 2, "pressure": 42,
+            "pre_delay": 0, "post_delay": 0,
+        }
+        self.run_node(hover)
+        self.assertEqual(self.controller.inputs, [("move", 10, 20), ("move", 30, 40), ("move", 50, 60)])
+        self.assertEqual([event[0] for _, event in self.controller.touch_events], ["move"] * 3)
+
+        self.controller.inputs.clear()
+        self.controller.touch_events.clear()
+        with patch.object(self.controller, "touch_move", return_value=False) as move:
+            detail = self.tasker.post_task("Hover", {"Hover": hover}).wait().get()
+        self.assertFalse(detail.nodes[0].action.success)
+        move.assert_called_once_with(2, 10, 20, 42)
+        self.assertEqual(self.controller.inputs, [])
+        self.assertEqual(self.controller.touch_events, [])
+
+    def test_multi_swipe_holds_each_contact_independently(self):
+        self.controller.use_touch = True
+        pressed = {
+            "begin": [10, 20], "end": [[30, 40], [50, 60]], "duration": 0,
+            "end_hold": [500, 120], "pressure": 77,
+        }
+        hover = {
+            "begin": [1, 2], "end": [[16, 17], [31, 32]], "duration": 15,
+            "only_hover": True, "pressure": 42,
+        }
+        # The previous scheduler never completed a segment lasting a fraction of a tick.
+        watchdog = Timer(10, self.tasker.post_stop)
+        watchdog.start()
+        try:
+            self.run_node({"action": "MultiSwipe", "swipes": [pressed, hover]})
+        finally:
+            watchdog.cancel()
+            watchdog.join()
+
+        events = [event for _, event in self.controller.touch_events]
+        first = [event for event in events if event[1] == 0]
+        self.assertEqual(first, [
+            ("down", 0, 10, 20, 77), ("move", 0, 30, 40, 77),
+            ("move", 0, 50, 60, 77), ("up", 0),
+        ])
+        second = [event for event in events if event[1] == 1]
+        waypoints = [("move", 1, 1, 2, 42), ("move", 1, 16, 17, 42), ("move", 1, 31, 32, 42)]
+        self.assertEqual(second[0], waypoints[0])
+        self.assertEqual(second[-1], waypoints[-1])
+        visited = (event for event in second if event in waypoints)
+        self.assertEqual([event for event, _ in groupby(visited)], waypoints)
+        self.assertTrue(all(event[0] == "move" and event[-1] == 42 for event in second))
+
+        times = {event: timestamp for timestamp, event in self.controller.touch_events}
+        self.assertLess(times[first[1]], times[second[-1]])
+        self.assertLess(times[second[-1]], times[first[2]])
+        self.assertGreaterEqual(times[first[2]] - times[first[1]], 0.48)
+        self.assertGreaterEqual(times[first[3]] - times[first[2]], 0.10)
+
+    def test_multi_swipe_duration_starts_after_touch_down(self):
+        self.controller.use_touch = True
+        down = self.controller.touch_down
+
+        def delayed_down(contact, x, y, pressure):
+            sleep(0.08)
+            return down(contact, x, y, pressure)
+
+        with patch.object(self.controller, "touch_down", delayed_down):
+            self.run_node({"action": "MultiSwipe", "swipes": [
+                {"begin": [1, 2], "end": [30, 40], "duration": 40},
+            ]})
+        times = {event: timestamp for timestamp, event in self.controller.touch_events}
+        self.assertGreaterEqual(times[("move", 0, 30, 40, 1)] - times[("down", 0, 1, 2, 1)], 0.025)
+
+    def test_swipe_rejects_empty_path(self):
+        for node in [
+            {"action": "Swipe", "end": []},
+            {"action": "MultiSwipe", "swipes": [{"end": [1, 2]}, {"end": []}]},
+        ]:
+            with self.subTest(action=node["action"]):
+                self.assertFalse(self.resource.override_pipeline({"EmptyPath": node}))
+
+    def test_multi_swipe_reusing_contact(self):
+        self.controller.use_touch = True
+        first = {"begin": [10, 20], "end": [30, 40], "duration": 10, "end_hold": 20}
+        later = {"contact": 1, "begin": [50, 60], "end": [70, 80], "duration": 0}
+        # The second array entry defaults to contact 1 and starts first.
+        overlap = {"action": "MultiSwipe", "swipes": [{**later, "starting": 20}, first]}
+        detail = self.tasker.post_task("Overlap", {"Overlap": {"pre_delay": 0, **overlap}}).wait().get()
+        self.assertFalse(detail.nodes[0].action.success)
+        self.assertEqual(self.controller.touch_events, [])
+
+        self.run_node({"action": "MultiSwipe", "swipes": [{**later, "starting": 30}, first]})
+        self.assertEqual([event for _, event in self.controller.touch_events], [
+            ("down", 1, 10, 20, 1), ("move", 1, 30, 40, 1), ("up", 1),
+            ("down", 1, 50, 60, 1), ("move", 1, 70, 80, 1), ("up", 1),
+        ])
+
+    def test_stop_during_touch_down(self):
+        self.controller.use_touch = True
+        down = self.controller.touch_down
+        up = self.controller.touch_up
+        stop_jobs = []
+        injected = Event()
+        released = Event()
+
+        def stop_before_injection(contact, x, y, pressure):
+            stop_jobs.append(self.tasker.post_stop())
+            result = down(contact, x, y, pressure)
+            injected.set()
+            return result
+
+        def on_up(contact):
+            result = up(contact)
+            released.set()
+            return result
+
+        cases = [
+            ({"action": "MultiSwipe", "swipes": [{"begin": [1, 2], "end": [3, 4]}]}, ["down", "up"]),
+            ({"action": "TouchDown", "target": [1, 2], "auto_up": False}, ["down"]),
+        ]
+        for node, expected in cases:
+            with self.subTest(action=node["action"]):
+                self.controller.touch_events.clear()
+                injected.clear()
+                released.clear()
+                with patch.multiple(self.controller, touch_down=stop_before_injection, touch_up=on_up):
+                    self.tasker.post_task("Stop", {"Stop": {"pre_delay": 0, "post_delay": 0, **node}}).wait()
+                    self.assertTrue(injected.wait(5))
+                    stop_jobs.pop().wait()
+                    if "up" in expected:
+                        self.assertTrue(released.wait(5))
+                self.assertEqual([event[0] for _, event in self.controller.touch_events], expected)
 
     def test_screencap_without_cached_image(self):
         self.controller.image_available = True

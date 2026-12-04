@@ -36,7 +36,7 @@ __all__ = [
 
 
 class Controller:
-    _handle: MaaControllerHandle
+    _handle: MaaControllerHandle = MaaControllerHandle()
     _own: bool
 
     def __init__(
@@ -1436,6 +1436,24 @@ class GamepadController(Controller):
 
 class CustomController(Controller):
     _callbacks: MaaCustomControllerCallbacks
+
+    @staticmethod
+    def from_library(library_path: Union[str, Path], config: Optional[dict[str, Any]] = None) -> Controller:
+        """从原生动态库创建控制器 / Create a controller backed by a native library."""
+        path = str(library_path)
+        if "\0" in path:
+            raise ValueError("library_path contains a NUL character")
+        path_bytes = path.encode()
+        config_json = json.dumps(config if config is not None else {}, ensure_ascii=False, allow_nan=False).encode()
+
+        controller = Controller()
+        create = Library.framework().MaaCustomControllerCreateFromLibrary
+        create.restype = MaaControllerHandle
+        create.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
+        controller._handle = create(path_bytes, config_json)
+        if not controller._handle:
+            raise RuntimeError(f"Failed to create custom controller from library: {path}")
+        return controller
 
     def __init__(self):
         super().__init__()
