@@ -37,28 +37,27 @@ public:
     explicit WindowDpiContextGuard([[maybe_unused]] HWND hwnd)
     {
 #ifndef MAA_WIN32_COMPATIBLE
-        if (hwnd) {
-            prev_ctx_ = SetThreadDpiAwarenessContext(GetWindowDpiAwarenessContext(hwnd));
-            // 目标进程的系统 DPI 与本进程不同时，其 System Aware 上下文无法用于本线程，切换会失败
-            // 同一窗口只告警一次，避免每条鼠标消息都刷日志
-            static std::atomic<HWND> s_last_failed_hwnd = nullptr;
-            if (!prev_ctx_) {
-                DWORD error = GetLastError();
-                if (s_last_failed_hwnd.exchange(hwnd) != hwnd) {
-                    LogWarn << "Failed to switch to window DPI awareness context, input coordinates may be offset"
-                            << VAR_VOIDP(hwnd) << VAR(error);
-                }
-            }
+        if (!hwnd) {
+            return;
         }
+
+        auto prev_ctx = SetThreadDpiAwarenessContext(GetWindowDpiAwarenessContext(hwnd));
+        if (!prev_ctx) {
+            warn_switch_failed(hwnd);
+            return;
+        }
+
+        prev_ctx_ = prev_ctx;
 #endif
     }
 
     ~WindowDpiContextGuard()
     {
 #ifndef MAA_WIN32_COMPATIBLE
-        if (prev_ctx_) {
-            SetThreadDpiAwarenessContext(prev_ctx_);
+        if (!prev_ctx_) {
+            return;
         }
+        SetThreadDpiAwarenessContext(prev_ctx_);
 #endif
     }
 
@@ -67,6 +66,18 @@ public:
 
 private:
 #ifndef MAA_WIN32_COMPATIBLE
+    // 目标进程的系统 DPI 与本进程不同时，其 System Aware 上下文无法用于本线程，切换会失败
+    // 同一窗口只告警一次，避免每条鼠标消息都刷日志
+    static void warn_switch_failed(HWND hwnd)
+    {
+        DWORD error = GetLastError();
+        static std::atomic<HWND> s_last_failed_hwnd = nullptr;
+        if (s_last_failed_hwnd.exchange(hwnd) == hwnd) {
+            return;
+        }
+        LogWarn << "Failed to switch to window DPI awareness context, input coordinates may be offset" << VAR_VOIDP(hwnd) << VAR(error);
+    }
+
     DPI_AWARENESS_CONTEXT prev_ctx_ = nullptr;
 #endif
 };
