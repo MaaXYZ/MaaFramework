@@ -91,7 +91,7 @@ std::optional<std::string> HdcActivity::parse_main_ability(std::string_view outp
     return find_main_ability(*parsed);
 }
 
-bool HdcActivity::start_with_ability(const std::string& bundle, const std::string& ability)
+bool HdcActivity::start_with_ability(const std::string& bundle, const std::string& ability, bool cache_result)
 {
     const std::string command = "aa start -a " + hdc_output::shell_quote(ability) + " -b " + hdc_output::shell_quote(bundle);
     std::string output;
@@ -104,7 +104,7 @@ bool HdcActivity::start_with_ability(const std::string& bundle, const std::strin
         return false;
     }
 
-    {
+    if (cache_result) {
         std::lock_guard lock(mutex_);
         ability_cache_.insert_or_assign(bundle, ability);
     }
@@ -122,7 +122,7 @@ bool HdcActivity::start_app(const std::string& intent)
         return false;
     }
     if (parsed_intent->ability) {
-        return start_with_ability(parsed_intent->bundle, *parsed_intent->ability);
+        return start_with_ability(parsed_intent->bundle, *parsed_intent->ability, false);
     }
 
     const std::string& bundle = parsed_intent->bundle;
@@ -135,26 +135,31 @@ bool HdcActivity::start_app(const std::string& intent)
         }
     }
     if (cached_ability) {
-        return start_with_ability(bundle, *cached_ability);
+        if (start_with_ability(bundle, *cached_ability, false)) {
+            return true;
+        }
+        std::lock_guard lock(mutex_);
+        ability_cache_.erase(bundle);
+        LogWarn << "cached HarmonyOS ability failed; resolving it again" << VAR(bundle) << VAR(*cached_ability);
     }
 
     const std::string dump_command = "bm dump -n " + hdc_output::shell_quote(bundle);
     std::string dump_output;
     const bool dump_ran = connection_.run_shell(dump_command, kCommandTimeout, dump_output);
-    const bool dump_failed = hdc_output::has_failure_marker(dump_output);
-    if (dump_ran && !dump_failed) {
+    if (dump_ran) {
         auto ability = parse_main_ability(dump_output);
         if (ability) {
-            return start_with_ability(bundle, *ability);
+            return start_with_ability(bundle, *ability, true);
         }
     }
+    const bool dump_failed = !parse_main_ability(dump_output) && hdc_output::has_failure_marker(dump_output);
     LogWarn << "failed to resolve mainAbility; trying conventional names" << VAR(bundle) << VAR(dump_ran) << VAR(dump_failed)
             << VAR(dump_output.size());
 
-    if (start_with_ability(bundle, bundle + ".MainAbility")) {
+    if (start_with_ability(bundle, bundle + ".MainAbility", true)) {
         return true;
     }
-    return start_with_ability(bundle, bundle + ".EntryAbility");
+    return start_with_ability(bundle, bundle + ".EntryAbility", true);
 }
 
 bool HdcActivity::stop_app(const std::string& intent)

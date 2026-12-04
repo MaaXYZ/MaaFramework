@@ -21,7 +21,7 @@ public:
 
     bool connect();
     bool connected() const;
-    void disconnect();
+    void disconnect() noexcept;
 
     std::string effective_serial() const;
     bool run(const std::vector<std::string>& argv, std::chrono::milliseconds timeout, std::string& output) const;

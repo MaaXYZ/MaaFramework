@@ -34,6 +34,40 @@ inline std::string lowercase(std::string_view text)
     return result;
 }
 
+inline bool has_exact_line(std::string_view output, std::string_view expected)
+{
+    size_t begin = 0;
+    while (begin <= output.size()) {
+        const size_t end = output.find('\n', begin);
+        const auto line = output.substr(begin, end == std::string_view::npos ? end : end - begin);
+        if (lowercase(trim(line)) == expected) {
+            return true;
+        }
+        if (end == std::string_view::npos) {
+            break;
+        }
+        begin = end + 1;
+    }
+    return false;
+}
+
+inline bool has_line_prefix(std::string_view output, std::string_view prefix)
+{
+    size_t begin = 0;
+    while (begin <= output.size()) {
+        const size_t end = output.find('\n', begin);
+        const auto line = lowercase(trim(output.substr(begin, end == std::string_view::npos ? end : end - begin)));
+        if (line.starts_with(prefix)) {
+            return true;
+        }
+        if (end == std::string_view::npos) {
+            break;
+        }
+        begin = end + 1;
+    }
+    return false;
+}
+
 inline bool has_failure_marker(std::string_view output)
 {
     std::string lower = lowercase(output);
@@ -42,7 +76,7 @@ inline bool has_failure_marker(std::string_view output)
         lower.erase(pos, std::string_view("no error").size());
     }
     constexpr std::array<std::string_view, 9> markers = {
-        "[fail]", "error", "failed", "cannot", "offline", "invalid", "missing parameter", "not found", "refused",
+        "fail", "error", "cannot", "offline", "invalid", "missing parameter", "not found", "refused", "unsuccessful",
     };
     return std::ranges::any_of(markers, [&](std::string_view marker) { return lower.find(marker) != std::string::npos; });
 }
@@ -50,13 +84,13 @@ inline bool has_failure_marker(std::string_view output)
 inline bool input_ok(std::string_view output)
 {
     const std::string stripped = trim(output);
-    return !has_failure_marker(stripped) && (stripped.empty() || lowercase(stripped).find("no error") != std::string::npos);
+    return !has_failure_marker(stripped) && (stripped.empty() || lowercase(stripped) == "no error");
 }
 
 inline bool snapshot_ok(std::string_view output)
 {
     const std::string lower = lowercase(output);
-    return !has_failure_marker(lower) && lower.find("success") != std::string::npos && lower.find("width:") != std::string::npos
+    return !has_failure_marker(lower) && has_line_prefix(lower, "success: snapshot display") && lower.find("width:") != std::string::npos
            && lower.find("height:") != std::string::npos;
 }
 
@@ -72,12 +106,12 @@ inline bool transfer_ok(std::string_view output)
 
 inline bool aa_start_ok(std::string_view output)
 {
-    return !has_failure_marker(output) && lowercase(output).find("successfully") != std::string::npos;
+    return !has_failure_marker(output) && has_exact_line(output, "start ability successfully.");
 }
 
 inline bool aa_stop_ok(std::string_view output)
 {
-    return !has_failure_marker(output);
+    return !has_failure_marker(output) && has_exact_line(output, "force stop process successfully.");
 }
 
 inline std::string shell_quote(std::string_view text)

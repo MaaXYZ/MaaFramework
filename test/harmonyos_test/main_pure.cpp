@@ -20,6 +20,9 @@ void test_output_markers()
     HARMONYOS_CHECK(has_failure_marker("[Fail]Error opening file"));
     HARMONYOS_CHECK(has_failure_marker("error: failed to start ability.\nError Code: 1"));
     HARMONYOS_CHECK(has_failure_marker("device offline"));
+    HARMONYOS_CHECK(has_failure_marker("fail"));
+    HARMONYOS_CHECK(has_failure_marker("failure"));
+    HARMONYOS_CHECK(has_failure_marker("unsuccessful"));
     HARMONYOS_CHECK(!has_failure_marker("No Error"));
 
     HARMONYOS_CHECK(input_ok(""));
@@ -28,10 +31,13 @@ void test_output_markers()
     HARMONYOS_CHECK(!input_ok("Missing parameter"));
     HARMONYOS_CHECK(!input_ok("Invalid click"));
     HARMONYOS_CHECK(!input_ok("unexpected output"));
+    HARMONYOS_CHECK(!input_ok("No Error followed by unexpected output"));
 
     HARMONYOS_CHECK(snapshot_ok("success: snapshot display 0 width: 1128, height: 2444"));
     HARMONYOS_CHECK(!snapshot_ok("success without dimensions"));
     HARMONYOS_CHECK(!snapshot_ok("[Fail] success width: 1 height: 1"));
+    HARMONYOS_CHECK(!snapshot_ok("unsuccessful width: 1 height: 1"));
+    HARMONYOS_CHECK(!snapshot_ok("success width: 1 height: 1"));
 
     HARMONYOS_CHECK(screencap_ok("ScreenCap saved to /data/local/tmp/a.png"));
     HARMONYOS_CHECK(screencap_ok("DumpLayout saved to:/data/local/tmp/a.json"));
@@ -44,7 +50,12 @@ void test_output_markers()
     HARMONYOS_CHECK(aa_start_ok("start ability successfully."));
     HARMONYOS_CHECK(!aa_start_ok("error: failed to start ability."));
     HARMONYOS_CHECK(!aa_start_ok(""));
-    HARMONYOS_CHECK(aa_stop_ok(""));
+    HARMONYOS_CHECK(!aa_start_ok("start ability unsuccessfully"));
+    HARMONYOS_CHECK(aa_start_ok("log line\nstart ability successfully.\n"));
+    HARMONYOS_CHECK(aa_stop_ok("force stop process successfully."));
+    HARMONYOS_CHECK(!aa_stop_ok(""));
+    HARMONYOS_CHECK(!aa_stop_ok("usage: aa force-stop"));
+    HARMONYOS_CHECK(!aa_stop_ok("unknown command"));
     HARMONYOS_CHECK(!aa_stop_ok("Error Code: 1"));
 }
 

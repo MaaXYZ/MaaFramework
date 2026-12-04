@@ -34,6 +34,7 @@ set(fake_hdc_cases
     connect_timeout
     monitor_exit
     find_device
+    find_device_failure
     snapshot
     screencap
     fallback
@@ -43,6 +44,7 @@ set(fake_hdc_cases
     unmapped_key
     activity
     activity_failure
+    activity_recovery
     shell_errors
     shell_timeout
     missing_path

@@ -53,6 +53,10 @@ bool HdcConnection::connect()
             LogError << "failed to list HarmonyOS devices";
             return false;
         }
+        if (hdc_output::has_failure_marker(output)) {
+            LogError << "hdc list targets returned an error" << VAR(output);
+            return false;
+        }
         const auto targets = parse_targets(output);
         if (targets.size() != 1) {
             LogError << "an explicit hdc serial is required when the device count is not exactly one" << VAR(targets);
@@ -72,6 +76,11 @@ bool HdcConnection::connect()
     try {
         exec = process_.executable();
         monitor = std::make_shared<MAA_NS::ChildPipeIOStream>(exec, std::vector<std::string> { "-t", serial, "shell", "cat" });
+        if (!monitor->running()) {
+            LogError << "HarmonyOS monitor exited immediately" << VAR(serial);
+            std::ignore = monitor->release();
+            return false;
+        }
     }
     catch (const std::exception& e) {
         LogError << "failed to start HarmonyOS monitor" << VAR(serial) << e.what();
@@ -81,11 +90,6 @@ bool HdcConnection::connect()
         LogError << "failed to start HarmonyOS monitor with unknown error" << VAR(serial);
         return false;
     }
-    if (!monitor->running()) {
-        LogError << "HarmonyOS monitor exited immediately" << VAR(serial);
-        return false;
-    }
-
     {
         std::lock_guard lock(mutex_);
         effective_serial_ = serial;
@@ -97,11 +101,20 @@ bool HdcConnection::connect()
 
 bool HdcConnection::connected() const
 {
-    std::lock_guard lock(mutex_);
-    return monitor_ && monitor_->running();
+    try {
+        std::lock_guard lock(mutex_);
+        return monitor_ && monitor_->running();
+    }
+    catch (const std::exception& e) {
+        LogError << "failed to query HarmonyOS monitor" << e.what();
+    }
+    catch (...) {
+        LogError << "failed to query HarmonyOS monitor with unknown error";
+    }
+    return false;
 }
 
-void HdcConnection::disconnect()
+void HdcConnection::disconnect() noexcept
 {
     std::shared_ptr<MAA_NS::ChildPipeIOStream> monitor;
     {
@@ -110,7 +123,15 @@ void HdcConnection::disconnect()
         effective_serial_.clear();
     }
     if (monitor) {
-        std::ignore = monitor->release();
+        try {
+            std::ignore = monitor->release();
+        }
+        catch (const std::exception& e) {
+            LogError << "failed to stop HarmonyOS monitor" << e.what();
+        }
+        catch (...) {
+            LogError << "failed to stop HarmonyOS monitor with unknown error";
+        }
     }
 }
 
@@ -156,6 +177,10 @@ bool HdcConnection::find_device(std::vector<std::string>& devices) const
 {
     std::string output;
     if (!process_.run({ "list", "targets" }, 20s, output)) {
+        return false;
+    }
+    if (hdc_output::has_failure_marker(output)) {
+        LogError << "hdc list targets returned an error" << VAR(output);
         return false;
     }
     devices = parse_targets(output);

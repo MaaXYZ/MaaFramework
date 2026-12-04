@@ -23,7 +23,7 @@ public:
     static std::optional<std::string> parse_main_ability(std::string_view output);
 
 private:
-    bool start_with_ability(const std::string& bundle, const std::string& ability);
+    bool start_with_ability(const std::string& bundle, const std::string& ability, bool cache_result);
 
 private:
     const HdcConnection& connection_;

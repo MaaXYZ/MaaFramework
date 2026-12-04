@@ -424,6 +424,17 @@ void test_find_device(Fixture& fixture)
     check_calls(fixture.calls(), { { "list", "targets" } });
 }
 
+void test_find_device_failure(Fixture& fixture)
+{
+    Unit unit(fixture);
+    if (!unit) {
+        return;
+    }
+    std::vector<std::string> devices { "unchanged" };
+    HARMONYOS_CHECK(!unit->find_device(devices));
+    HARMONYOS_CHECK(devices == std::vector<std::string> { "unchanged" });
+}
+
 void test_capture(Fixture& fixture, bool snapshot)
 {
     const auto method = snapshot ? MaaHarmonyOSScreencapMethod_SnapshotDisplayAndRecv : MaaHarmonyOSScreencapMethod_ScreenCap;
@@ -559,6 +570,21 @@ void test_activity_failure(Fixture& fixture)
     HARMONYOS_CHECK(count_shell(calls, "aa force-stop 'com.example.bad'") == 1);
 }
 
+void test_activity_recovery(Fixture& fixture)
+{
+    Unit unit(fixture);
+    if (!unit || !connect_unit(fixture, unit)) {
+        return;
+    }
+    HARMONYOS_CHECK(unit->start_app("com.example.app"));
+    HARMONYOS_CHECK(unit->start_app("com.example.app"));
+    HARMONYOS_CHECK(unit->start_app("com.example.app"));
+
+    const auto calls = fixture.calls();
+    HARMONYOS_CHECK(count_shell(calls, "bm dump -n 'com.example.app'") == 2);
+    HARMONYOS_CHECK(count_shell(calls, "aa start -a 'com.example.app.MainAbility' -b 'com.example.app'") == 4);
+}
+
 void test_shell_errors(Fixture& fixture)
 {
     Unit unit(fixture);
@@ -665,6 +691,9 @@ int main(int argc, char** argv)
     else if (scenario == "find_device") {
         test_find_device(fixture);
     }
+    else if (scenario == "find_device_failure") {
+        test_find_device_failure(fixture);
+    }
     else if (scenario == "snapshot" || scenario == "screencap") {
         test_capture(fixture, scenario == "snapshot");
     }
@@ -685,6 +714,9 @@ int main(int argc, char** argv)
     }
     else if (scenario == "activity_failure") {
         test_activity_failure(fixture);
+    }
+    else if (scenario == "activity_recovery") {
+        test_activity_recovery(fixture);
     }
     else if (scenario == "shell_errors") {
         test_shell_errors(fixture);

@@ -33,10 +33,12 @@ namespace
 constexpr std::string_view kDeviceTempDir = "/data/local/tmp/";
 constexpr std::string_view kBundle = "com.example.app";
 
-constexpr std::array<std::string_view, 21> kScenarios = {
-    "connect",      "auto_single", "auto_empty",       "auto_multiple", "offline",       "connect_timeout", "monitor_exit",
-    "find_device",  "snapshot",    "screencap",        "fallback",      "recv_failure",  "decode_failure",  "input",
-    "unmapped_key", "activity",    "activity_failure", "shell_errors",  "shell_timeout", "missing_path",    "path_with_spaces",
+constexpr std::array<std::string_view, 23> kScenarios = {
+    "connect",          "auto_single",       "auto_empty",          "auto_multiple", "offline",
+    "connect_timeout",  "monitor_exit",      "find_device",         "snapshot",      "screencap",
+    "fallback",         "recv_failure",      "decode_failure",      "input",         "unmapped_key",
+    "activity",         "activity_failure",  "shell_errors",        "shell_timeout", "missing_path",
+    "path_with_spaces", "activity_recovery", "find_device_failure",
 };
 
 std::string environment(const char* name)
@@ -111,7 +113,10 @@ void close_stdout()
 
 int list_targets(std::string_view scenario)
 {
-    if (scenario == "auto_empty") {
+    if (scenario == "find_device_failure") {
+        std::cout << "[Fail]Error listing targets\n";
+    }
+    else if (scenario == "auto_empty") {
         std::cout << "[Empty]\n";
     }
     else if (scenario == "auto_multiple") {
@@ -240,13 +245,31 @@ int run_shell(const std::filesystem::path& root, std::string_view scenario, cons
     }
 
     if (command == "bm dump -n 'com.example.app'") {
-        std::cout << "bundle: " << kBundle << '\n' << R"({"wrapper":{"mainAbility":"com.example.app.MainAbility"}})" << '\n';
+        std::cout
+            << "bundle: " << kBundle << '\n'
+            << R"({"wrapper":{"mainAbility":"com.example.app.MainAbility"},"errorCode":0,"description":"error and not found are valid JSON text"})"
+            << '\n';
         return 0;
     }
     if (command.starts_with("aa start ")) {
         if (scenario == "activity_failure") {
             std::cout << "error: failed to start ability.\nError Code: 1\n";
             return 0;
+        }
+        if (scenario == "activity_recovery" && command == "aa start -a 'com.example.app.MainAbility' -b 'com.example.app'") {
+            const auto counter_path = root / "aa-start-count";
+            int count = 1;
+            if (std::ifstream counter(counter_path); counter) {
+                counter >> count;
+                ++count;
+            }
+            if (!write_bytes(counter_path, std::to_string(count))) {
+                return 65;
+            }
+            if (count == 2) {
+                std::cout << "error: failed to start cached ability.\n";
+                return 0;
+            }
         }
         if (command == "aa start -a 'com.example.app.MainAbility' -b 'com.example.app'") {
             std::cout << "start ability successfully.\n";
@@ -260,6 +283,7 @@ int run_shell(const std::filesystem::path& root, std::string_view scenario, cons
             return 0;
         }
         if (scenario == "activity" && command == "aa force-stop 'com.example.app'") {
+            std::cout << "force stop process successfully.\n";
             return 0;
         }
         return 64;
