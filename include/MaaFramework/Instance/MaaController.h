@@ -31,9 +31,10 @@ extern "C"
 
     /**
      * Create a HarmonyOS controller using an HDC executable supplied by the integrator.
-     * hdc_serial may be empty to let HDC select a device. config must be a JSON object.
+     * An empty hdc_serial requires exactly one device in `hdc list targets`.
+     * config must be a JSON object and is currently reserved rather than consumed.
      * agent_path is reserved for a future device-side agent and may be empty.
-     * The current foundation creates a fail-closed control unit; device operations are not implemented.
+     * Independent touch down/move/up and key down/up fail explicitly.
      */
     MAA_FRAMEWORK_API MaaController* MaaHarmonyOSControllerCreate(
         const char* hdc_path,
@@ -353,6 +354,7 @@ extern "C"
      * @return The control id of the inactive action.
      *
      * @note For Win32 controllers, this restores window position (removes topmost) and unblocks user input.
+     * @note For HarmonyOS controllers, this stops the monitor and attempts temporary-file cleanup.
      * @note For other controllers, this is a no-op that always succeeds.
      */
     MAA_FRAMEWORK_API MaaCtrlId MaaControllerPostInactive(MaaController* ctrl);
@@ -365,7 +367,8 @@ extern "C"
      * @param timeout Timeout in milliseconds. Default is 20000 (20 seconds).
      * @return The control id of the shell action.
      *
-     * @note Supported by ADB controllers and custom controllers that implement the shell callback.
+     * @note Supported by ADB, HarmonyOS and custom controllers that implement the shell callback.
+     *       HarmonyOS success reports transport completion, not the device-side exit status.
      * @see MaaControllerGetShellOutput
      */
     MAA_FRAMEWORK_API MaaCtrlId MaaControllerPostShell(MaaController* ctrl, const char* cmd, int64_t timeout);

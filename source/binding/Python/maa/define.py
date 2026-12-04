@@ -442,7 +442,7 @@ MaaHarmonyOSScreencapMethod = ctypes.c_uint64
 
 
 class MaaHarmonyOSScreencapMethodEnum(IntEnum):
-    """HarmonyOS HDC screencap flags; device operations are not implemented yet."""
+    """HarmonyOS HDC capture flags; SnapshotDisplayAndRecv has fallback priority."""
 
     Null = 0
     SnapshotDisplayAndRecv = 1
@@ -455,7 +455,7 @@ MaaHarmonyOSInputMethod = ctypes.c_uint64
 
 
 class MaaHarmonyOSInputMethodEnum(IntEnum):
-    """HarmonyOS HDC input flags; device operations are not implemented yet."""
+    """HarmonyOS HDC Shell input flags; independent down/up primitives are unsupported."""
 
     Null = 0
     HdcShell = 1

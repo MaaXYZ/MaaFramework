@@ -372,8 +372,8 @@ typedef uint64_t MaaAdbInputMethod;
 /**
  * @brief HarmonyOS screencap method flags.
  *
- * These flags select HDC CLI capture strategies. The current control-unit
- * foundation does not implement device operations yet.
+ * These flags select HDC CLI capture strategies. When both are enabled,
+ * SnapshotDisplayAndRecv is preferred and ScreenCap is the per-capture fallback.
  */
 typedef uint64_t MaaHarmonyOSScreencapMethod;
 #define MaaHarmonyOSScreencapMethod_None 0ULL
@@ -386,8 +386,8 @@ typedef uint64_t MaaHarmonyOSScreencapMethod;
 /**
  * @brief HarmonyOS input method flags.
  *
- * HdcShell uses the HDC CLI. The current control-unit foundation does not
- * implement device operations yet.
+ * HdcShell uses the HDC CLI for click, swipe, mapped key and text input.
+ * Independent touch down/move/up and key down/up are not supported.
  */
 typedef uint64_t MaaHarmonyOSInputMethod;
 #define MaaHarmonyOSInputMethod_None 0ULL

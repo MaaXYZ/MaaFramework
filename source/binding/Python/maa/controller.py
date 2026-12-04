@@ -904,9 +904,10 @@ class AdbController(Controller):
 
 
 class HarmonyOSController(Controller):
-    """HarmonyOS controller foundation using an integrator-supplied HDC executable.
+    """Minimal HarmonyOS controller using an integrator-supplied HDC executable.
 
-    The current control unit is fail-closed and does not implement device operations.
+    An empty serial requires exactly one discovered device. Independent touch
+    down/move/up and key down/up are unsupported and fail explicitly.
     """
 
     def __init__(

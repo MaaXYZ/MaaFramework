@@ -58,13 +58,13 @@ declare global {
             ScreencapOrInputMethods
         >
 
-        /** HarmonyOS HDC screencap flags. Device operations are not implemented yet. */
+        /** HarmonyOS HDC capture flags. SnapshotDisplayAndRecv is preferred before ScreenCap. */
         const HarmonyOSScreencapMethod: Record<
             'SnapshotDisplayAndRecv' | 'ScreenCap' | 'All' | 'Default',
             ScreencapOrInputMethods
         >
 
-        /** HarmonyOS HDC input flags. Device operations are not implemented yet. */
+        /** HarmonyOS HDC Shell input flags. Independent down/up primitives are unsupported. */
         const HarmonyOSInputMethod: Record<'HdcShell' | 'All' | 'Default', ScreencapOrInputMethods>
 
         const IOSConnectionMethod: Record<'Auto' | 'USB' | 'WiFi', number>

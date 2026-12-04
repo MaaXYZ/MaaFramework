@@ -270,7 +270,7 @@ declare global {
             static find(adb?: string): Promise<AdbDevice[] | null>
         }
 
-        /** HarmonyOS HDC controller foundation. Device operations are not implemented yet. */
+        /** Minimal HarmonyOS HDC controller. An empty serial requires exactly one device. */
         class HarmonyOSController extends Controller {
             constructor(
                 hdc_path: string,
