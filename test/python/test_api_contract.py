@@ -7,7 +7,7 @@ import tempfile
 import threading
 import traceback
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 import zlib
 
 import numpy
@@ -19,6 +19,7 @@ from maa.custom_action import CustomAction
 from maa.custom_recognition import CustomRecognition
 from maa.define import MaaStatusEnum, Rect
 from maa.event_sink import NotificationType
+from maa.library import Library
 from maa.pipeline import JActionType, JClick, JDirectHit, JDoNothing, JRecognitionType, JWaitFreezes
 from maa.resource import Resource, ResourceEventSink
 from maa.tasker import Tasker, TaskerEventSink
@@ -935,10 +936,40 @@ class TaskerContractTest(unittest.TestCase):
     def test_task_sink_accepts_both_cancellation_formats(self):
         sink = TaskerEventSink()
         sink.on_tasker_task = Mock()
-        details = {"task_id": 1, "entry": "entry", "uuid": "", "hash": "", "reason": "cancelled"}
-        for suffix in ("Succeeded", "Failed", "Cancelled"):
-            sink._on_raw_notification(self.tasker._handle, f"Tasker.Task.{suffix}", details)
-            self.assertEqual(sink.on_tasker_task.call_args.args[1], NotificationType.Cancelled)
+        job = self.tasker.post_task("Entry").wait()
+        details = {"task_id": job.job_id, "entry": "Entry", "uuid": "", "hash": "", "reason": "cancelled"}
+        for via_agent in (False, True):
+            with patch.object(Library, "is_agent_server", return_value=via_agent):
+                for suffix, status, expected in (
+                    ("Cancelled", None, NotificationType.Cancelled),
+                    ("Failed", None, NotificationType.Cancelled),
+                    ("Succeeded", None, NotificationType.Succeeded),
+                    ("Succeeded", MaaStatusEnum.cancelled, NotificationType.Cancelled),
+                    ("Succeeded", MaaStatusEnum.succeeded, NotificationType.Succeeded),
+                ):
+                    with self.subTest(agent=via_agent, suffix=suffix, status=status):
+                        payload = details if status is None else {**details, "status": status}
+                        sink._on_raw_notification(self.tasker._handle, f"Tasker.Task.{suffix}", payload)
+                        self.assertEqual(sink.on_tasker_task.call_args.args[1], expected)
+
+    def test_clear_cache_during_terminal_callback_preserves_wait(self):
+        retained = []
+
+        class ClearOnSuccess(TaskerEventSink):
+            def on_tasker_task(self, tasker, kind, detail):
+                if kind == NotificationType.Succeeded:
+                    tasker.clear_cache()
+                    retained.append(tasker.get_task_detail(detail.task_id) is not None)
+
+        sink_id = self.tasker.add_sink(ClearOnSuccess())
+        try:
+            job = self.tasker.post_task("Entry")
+            self.assertEqual(Library.framework().MaaTaskerWait(self.tasker._handle, job.job_id), MaaStatusEnum.succeeded)
+            self.assertEqual(retained, [True])
+            self.tasker.clear_cache()
+            self.assertIsNone(job.get())
+        finally:
+            self.tasker.remove_sink(sink_id)
 
     def test_task_and_context_sink_correlate_ids_then_remove(self):
         task_sink = RecordingTaskerSink()

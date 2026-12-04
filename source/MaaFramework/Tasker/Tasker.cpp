@@ -15,6 +15,11 @@
 
 MAA_NS_BEGIN
 
+static bool is_stop_request(const MAA_TASK_NS::TaskBase& task)
+{
+    return dynamic_cast<const MAA_TASK_NS::EmptyTask*>(&task) != nullptr;
+}
+
 Tasker::Tasker()
 {
     LogFunc;
@@ -185,7 +190,19 @@ MaaTaskId Tasker::post_stop()
     }
 
     static const std::string kStopEntry = "MaaTaskerPostStop";
-    return enqueue_task(std::make_shared<MAA_TASK_NS::EmptyTask>(kStopEntry, this), true);
+    auto stop = std::make_shared<MAA_TASK_NS::EmptyTask>(kStopEntry, this);
+    const auto id = post_task(stop, json::object { });
+    if (id == MaaInvalidId) {
+        std::unique_lock lock(task_id_mapping_mutex_);
+        if (task_runner_->running()) {
+            // Keep cancellation in effect until the previously admitted jobs have drained.
+            task_runner_->post(stop);
+        }
+        else {
+            --stop_requests_;
+        }
+    }
+    return id;
 }
 
 bool Tasker::stopping() const
@@ -211,8 +228,8 @@ void Tasker::clear_cache()
     std::unique_lock lock(task_id_mapping_mutex_);
     std::set<MaaTaskId> retained_task_ids;
     std::erase_if(task_id_mapping_, [this, &retained_task_ids](const auto& item) {
-        auto status = runtime_cache_.get_task_status(item.first);
-        if (status == MaaStatus_Pending || status == MaaStatus_Running) {
+        auto status = task_runner_->status(item.second);
+        if (status == AsyncRunner<TaskPtr>::Status::pending || status == AsyncRunner<TaskPtr>::Status::running) {
             retained_task_ids.insert(item.first);
             return false;
         }
@@ -314,18 +331,12 @@ MaaTaskId Tasker::post_task(TaskPtr task_ptr, const json::value& pipeline_overri
         return MaaInvalidId;
     }
 
-    return enqueue_task(std::move(task_ptr));
-}
-
-MaaTaskId Tasker::enqueue_task(TaskPtr task_ptr, bool stop_request)
-{
     std::unique_lock lock(task_id_mapping_mutex_);
-    if (stopping() && !stop_request) {
+    if (stopping() && !is_stop_request(*task_ptr)) {
         LogError << "stopping, ignore new post";
         return MaaInvalidId;
     }
 
-    const auto task_id = task_ptr->task_id();
     runtime_cache_.set_task_status(task_id, task_ptr->entry(), MaaStatus_Pending);
     RunnerId runner_id = task_runner_->post(task_ptr);
     task_id_mapping_.emplace(task_id, runner_id);
@@ -347,6 +358,14 @@ bool Tasker::run_task(RunnerId runner_id, TaskPtr task_ptr)
     }
 
     MaaTaskId task_id = task_ptr->task_id();
+    const bool stop_request = is_stop_request(*task_ptr);
+    if (stop_request) {
+        std::shared_lock lock(task_id_mapping_mutex_);
+        if (!task_id_mapping_.contains(task_id)) {
+            --stop_requests_;
+            return true;
+        }
+    }
     const std::string& entry = task_ptr->entry();
     json::value cb_detail = {
         { "task_id", task_id },
@@ -355,7 +374,6 @@ bool Tasker::run_task(RunnerId runner_id, TaskPtr task_ptr)
         { "uuid", controller_ ? controller_->get_uuid() : std::string() },
     };
 
-    const bool stop_request = dynamic_cast<MAA_TASK_NS::EmptyTask*>(task_ptr.get()) != nullptr;
     bool succeeded = false;
     if (stop_request || !stopping()) {
         LogInfo << "task start:" << VAR(cb_detail);
@@ -373,7 +391,8 @@ bool Tasker::run_task(RunnerId runner_id, TaskPtr task_ptr)
         --stop_requests_;
     }
     const bool cancelled = !stop_request && stopping();
-    const auto result = cancelled ? MaaStatus_Cancelled : (succeeded ? MaaStatus_Succeeded : MaaStatus_Failed);
+    const MaaStatus result = cancelled ? MaaStatus_Cancelled : (succeeded ? MaaStatus_Succeeded : MaaStatus_Failed);
+    cb_detail["status"] = result;
     cb_detail["reason"] = cancelled ? "cancelled" : task_ptr->termination_reason(succeeded);
     runtime_cache_.set_task_status(task_id, entry, result);
     lock.unlock();

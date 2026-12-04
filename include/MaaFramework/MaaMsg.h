@@ -71,7 +71,7 @@
 
 /**
  * @{
- * @brief Message for the task.
+ * @brief Message for the task. Terminal messages also include status (MaaStatus) and reason (string).
  *
  * details_json: {
  *     task_id: number,

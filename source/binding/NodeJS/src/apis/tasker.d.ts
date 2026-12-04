@@ -54,6 +54,7 @@ declare global {
 
         type TaskerNotify = {
             msg: NotifyMessage<'Task'>
+            status?: Status
             reason?: string
             task_id: number // TaskId
             entry: string
