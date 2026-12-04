@@ -1529,8 +1529,8 @@ def test_tasker_clear_cache():
 
             for job, status, messages in (
                 (finished, MaaStatusEnum.succeeded, ["Starting", "Succeeded"]),
-                (running, MaaStatusEnum.cancelled, ["Starting", "Succeeded"]),
-                (queued, MaaStatusEnum.cancelled, ["Failed"]),
+                (running, MaaStatusEnum.cancelled, ["Starting", "Cancelled"]),
+                (queued, MaaStatusEnum.cancelled, ["Cancelled"]),
                 (stop, MaaStatusEnum.succeeded, ["Starting", "Succeeded"]),
             ):
                 assert Library.framework().MaaTaskerWait(tasker._handle, job.job_id) == status

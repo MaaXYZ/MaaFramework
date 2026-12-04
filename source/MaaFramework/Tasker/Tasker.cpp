@@ -398,8 +398,8 @@ bool Tasker::run_task(RunnerId runner_id, TaskPtr task_ptr)
     lock.unlock();
 
     LogInfo << "task end:" << VAR(cb_detail);
-    // Keep waking clients that subscribe by the legacy terminal names during the migration.
-    notifier_.notify(this, succeeded ? MaaMsg_Tasker_Task_Succeeded : MaaMsg_Tasker_Task_Failed, cb_detail);
+    const auto message = cancelled ? MaaMsg_Tasker_Task_Cancelled : (succeeded ? MaaMsg_Tasker_Task_Succeeded : MaaMsg_Tasker_Task_Failed);
+    notifier_.notify(this, message, cb_detail);
 
     if (controller_ && !task_runner_->pending()) {
         controller_->wait(controller_->post_inactive());
