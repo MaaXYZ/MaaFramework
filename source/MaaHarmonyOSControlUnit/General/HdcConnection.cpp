@@ -1,6 +1,7 @@
 #include "HdcConnection.h"
 
 #include <exception>
+#include <new>
 #include <tuple>
 
 #include "Base/HdcOutput.h"
@@ -9,6 +10,34 @@
 using namespace std::chrono_literals;
 
 MAA_CTRL_UNIT_NS_BEGIN
+
+namespace
+{
+
+void release_monitor_noexcept(const std::shared_ptr<MAA_NS::ChildPipeIOStream>& monitor) noexcept
+{
+    if (!monitor) {
+        return;
+    }
+    try {
+        std::ignore = monitor->release();
+    }
+    catch (const std::exception& e) {
+        LogError << "failed to stop HarmonyOS monitor" << e.what();
+        // ChildPipeIOStream's destructor currently calls release() again. If
+        // the OS failure persists, that would terminate the host. Keep one
+        // deliberately leaked owner as the last-resort fail-safe.
+        auto* abandoned = new (std::nothrow) std::shared_ptr<MAA_NS::ChildPipeIOStream>(monitor);
+        std::ignore = abandoned;
+    }
+    catch (...) {
+        LogError << "failed to stop HarmonyOS monitor with unknown error";
+        auto* abandoned = new (std::nothrow) std::shared_ptr<MAA_NS::ChildPipeIOStream>(monitor);
+        std::ignore = abandoned;
+    }
+}
+
+} // namespace
 
 HdcConnection::HdcConnection(std::filesystem::path hdc_path, std::string requested_serial)
     : process_(std::move(hdc_path))
@@ -84,10 +113,12 @@ bool HdcConnection::connect()
     }
     catch (const std::exception& e) {
         LogError << "failed to start HarmonyOS monitor" << VAR(serial) << e.what();
+        release_monitor_noexcept(monitor);
         return false;
     }
     catch (...) {
         LogError << "failed to start HarmonyOS monitor with unknown error" << VAR(serial);
+        release_monitor_noexcept(monitor);
         return false;
     }
     {
@@ -123,15 +154,7 @@ void HdcConnection::disconnect() noexcept
         effective_serial_.clear();
     }
     if (monitor) {
-        try {
-            std::ignore = monitor->release();
-        }
-        catch (const std::exception& e) {
-            LogError << "failed to stop HarmonyOS monitor" << e.what();
-        }
-        catch (...) {
-            LogError << "failed to stop HarmonyOS monitor with unknown error";
-        }
+        release_monitor_noexcept(monitor);
     }
 }
 

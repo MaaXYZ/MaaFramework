@@ -257,7 +257,6 @@ public:
 
     ReadStatus read_all(const WindowsDeadline& deadline, std::string& output)
     {
-        std::array<char, 64 * 1024> buffer {};
         std::string received;
 
         while (true) {
@@ -269,7 +268,7 @@ public:
             overlapped_ = {};
             overlapped_.hEvent = event_.get();
 
-            const BOOL read_started = ReadFile(pipe_.get(), buffer.data(), static_cast<DWORD>(buffer.size()), nullptr, &overlapped_);
+            const BOOL read_started = ReadFile(pipe_.get(), buffer_.data(), static_cast<DWORD>(buffer_.size()), nullptr, &overlapped_);
             if (!read_started) {
                 const DWORD error = GetLastError();
                 if (is_eof(error)) {
@@ -300,7 +299,7 @@ public:
             pending_ = false;
 
             if (transferred != 0) {
-                received.append(buffer.data(), transferred);
+                received.append(buffer_.data(), transferred);
             }
             if (!read_completed) {
                 if (is_eof(error)) {
@@ -344,6 +343,9 @@ private:
     UniqueHandle pipe_;
     UniqueHandle event_;
     OVERLAPPED overlapped_ {};
+    // read_all() can return while I/O is pending; the buffer must live until
+    // this reader's destructor has cancelled and reaped that operation.
+    std::array<char, 64 * 1024> buffer_ {};
     bool pending_ = false;
 };
 
@@ -503,9 +505,12 @@ bool run_windows_stream(
         return false;
     }
 
-    const WaitStatus process_status = wait_for_handle(child.get(), deadline);
+    // Match ChildPipeIOStream::release(): EOF does not imply process exit.
+    constexpr std::chrono::milliseconds kProcessExitGrace { 100 };
+    const WindowsDeadline process_deadline(kProcessExitGrace);
+    const WaitStatus process_status = wait_for_handle(child.get(), process_deadline);
     if (process_status == WaitStatus::timed_out) {
-        LogError << "hdc process wait timed out" << VAR(timeout) << VAR(exec) << VAR(argv);
+        LogError << "hdc process did not exit after stdout EOF" << VAR(kProcessExitGrace) << VAR(exec) << VAR(argv);
         return false;
     }
     if (process_status != WaitStatus::signaled) {
