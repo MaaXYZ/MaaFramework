@@ -151,6 +151,7 @@ if(BUILD_NODE_TEST)
 endif()
 
 if(BUILD_MACOS_TEST)
+    enable_testing()
     add_subdirectory(test/macos_test)
 endif()
 

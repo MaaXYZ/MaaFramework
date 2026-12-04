@@ -38,7 +38,7 @@ private:
         static GestureRoute& get_instance();
     };
 
-    bool post_gesture(CGScrollPhase phase, double x, double y, double dx, double dy);
+    virtual bool post_gesture(CGScrollPhase phase, double x, double y, double dx, double dy);
     bool end_gesture();
     enum class State
     {
