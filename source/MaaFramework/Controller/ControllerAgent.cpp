@@ -28,7 +28,6 @@ cv::Point
 
 ControllerAgent::ControllerAgent(std::shared_ptr<MAA_CTRL_UNIT_NS::ControlUnitAPI> control_unit)
     : control_unit_(std::move(control_unit))
-    , bindable_unit_(std::dynamic_pointer_cast<MAA_CTRL_UNIT_NS::BindableUnit>(control_unit_))
 {
     LogFunc << VAR(control_unit_);
 
@@ -49,7 +48,6 @@ ControllerAgent::~ControllerAgent()
 {
     LogFunc;
 
-    need_to_stop_ = true;
     action_runner_->release();
 
     auto_release_pressed();
@@ -219,11 +217,8 @@ bool ControllerAgent::connected() const
 
 cv::Mat ControllerAgent::cached_image() const
 {
-    if (bindable_unit_ && !bindable_unit_->target_available()) {
-        return { };
-    }
     std::unique_lock lock(image_mutex_);
-    return switching_target_ ? cv::Mat { } : image_.clone();
+    return image_.clone();
 }
 
 std::string ControllerAgent::cached_shell_output() const
@@ -234,16 +229,16 @@ std::string ControllerAgent::cached_shell_output() const
 
 std::string ControllerAgent::get_uuid()
 {
-    return read_uuid(false);
+    if (uuid_cache_.empty()) {
+        request_uuid();
+    }
+    return uuid_cache_;
 }
 
 bool ControllerAgent::get_resolution(int32_t& width, int32_t& height) const
 {
-    if (bindable_unit_ && !bindable_unit_->target_available()) {
-        return false;
-    }
-    std::scoped_lock lock(image_mutex_);
-    if (switching_target_ || image_raw_width_ == 0 || image_raw_height_ == 0) {
+    std::unique_lock lock(image_mutex_);
+    if (image_raw_width_ == 0 || image_raw_height_ == 0) {
         return false;
     }
 
@@ -282,16 +277,7 @@ void ControllerAgent::post_stop()
         action_runner_->clear();
     }
 
-    // A Win32 window can request a stop from inside SendMessage. The task worker
-    // releases its input on exit, once the window procedure has returned.
-    if (!bindable_unit_) {
-        auto_release_pressed();
-    }
-    else if (!connected()) {
-        // The tasker cannot queue its stop task after a legacy window disconnects.
-        // Let the controller worker release any global input owned by the lost target.
-        action_runner_->post({ .type = Action::Type::inactive });
-    }
+    auto_release_pressed();
 }
 
 bool ControllerAgent::running() const
@@ -386,16 +372,10 @@ cv::Mat ControllerAgent::screencap()
     return cached_image();
 }
 
-bool ControllerAgent::bind_target(const MAA_CTRL_UNIT_NS::BindTargetParam& target)
+bool ControllerAgent::bind_target(MAA_CTRL_UNIT_NS::BindTargetParam p)
 {
-    auto id = post({ .type = Action::Type::bind_target, .param = target });
-    if (id == MaaInvalidId) {
-        return false;
-    }
-
-    // Finish an in-flight target switch before returning control to the pipeline.
-    action_runner_->wait(id, true);
-    return status(id) == MaaStatus_Succeeded;
+    auto id = post({ .type = Action::Type::bind_target, .param = std::move(p) });
+    return wait(id) == MaaStatus_Succeeded;
 }
 
 bool ControllerAgent::start_app(AppParam p)
@@ -468,41 +448,9 @@ bool ControllerAgent::handle_connect()
 
     bool ret = control_unit_->connect();
 
-    read_uuid(true);
+    request_uuid();
 
     return ret;
-}
-
-bool ControllerAgent::handle_bind_target(const MAA_CTRL_UNIT_NS::BindTargetParam& target)
-{
-    if (!bindable_unit_) {
-        LogError << "Controller does not support BindTarget";
-        return false;
-    }
-
-    std::unique_lock release_lock(target_release_mutex_, std::defer_lock);
-    const auto before_switch = [&] {
-        release_lock.lock();
-        std::scoped_lock lock(image_mutex_);
-        switching_target_ = true;
-    };
-    bool bound = bindable_unit_->bind_target(target, [this] { return need_to_stop_.load(); }, before_switch);
-    // Window procedures can query the cache synchronously during backend cleanup.
-    std::scoped_lock lock(image_mutex_);
-    if (bound && switching_target_) {
-        // The old backend has already released the inputs it actually pressed.
-        std::scoped_lock pressed_lock(pressed_mutex_);
-        held_contacts_.clear();
-        auto_up_contacts_.clear();
-        held_keys_.clear();
-        auto_up_keys_.clear();
-        image_.release();
-        image_raw_width_ = 0;
-        image_raw_height_ = 0;
-        clear_target_image_size();
-    }
-    switching_target_ = false;
-    return bound;
 }
 
 bool ControllerAgent::handle_click(const ClickParam& param)
@@ -937,6 +885,25 @@ bool ControllerAgent::handle_screencap()
     return ret;
 }
 
+bool ControllerAgent::handle_bind_target(const MAA_CTRL_UNIT_NS::BindTargetParam& target)
+{
+    auto unit = std::dynamic_pointer_cast<MAA_CTRL_UNIT_NS::BindableUnit>(control_unit_);
+    if (!unit) {
+        LogError << "BindTarget is not supported for this controller type";
+        return false;
+    }
+    if (!unit->bind_target(target, need_to_stop_)) {
+        return false;
+    }
+
+    std::unique_lock lock(image_mutex_);
+    image_.release();
+    image_raw_width_ = 0;
+    image_raw_height_ = 0;
+    clear_target_image_size();
+    return true;
+}
+
 bool ControllerAgent::handle_start_app(const AppParam& param)
 {
     if (!control_unit_) {
@@ -1143,33 +1110,23 @@ bool ControllerAgent::release_key_if_held(int keycode)
 
 void ControllerAgent::auto_release_pressed()
 {
-    // Keep task cleanup on the same target as its down events.
-    std::unique_lock release_lock(target_release_mutex_, std::defer_lock);
-    if (bindable_unit_) {
-        release_lock.lock();
-    }
-
     std::set<int> contacts;
     std::set<int> keys;
     {
-        std::scoped_lock lock(pressed_mutex_);
-        if (held_contacts_.empty() && held_keys_.empty()) {
-            return;
-        }
-        // A lost target cannot receive a later explicit release from the task.
-        const bool all = bindable_unit_ && !bindable_unit_->target_available();
-        contacts.swap(all ? held_contacts_ : auto_up_contacts_);
-        keys.swap(all ? held_keys_ : auto_up_keys_);
-        if (all) {
-            auto_up_contacts_.clear();
-            auto_up_keys_.clear();
-        }
-        else {
-            for (int contact : contacts) {
-                held_contacts_.erase(contact);
+        std::unique_lock lock(pressed_mutex_);
+        std::set<int> pending_contacts;
+        pending_contacts.swap(auto_up_contacts_);
+        for (int contact : pending_contacts) {
+            if (held_contacts_.erase(contact)) {
+                contacts.insert(contact);
             }
-            for (int keycode : keys) {
-                held_keys_.erase(keycode);
+        }
+
+        std::set<int> pending_keys;
+        pending_keys.swap(auto_up_keys_);
+        for (int keycode : pending_keys) {
+            if (held_keys_.erase(keycode)) {
+                keys.insert(keycode);
             }
         }
     }
@@ -1217,10 +1174,6 @@ bool ControllerAgent::run_action(typename AsyncRunner<Action>::Id id, Action act
         ret = handle_connect();
         break;
 
-    case Action::Type::bind_target:
-        ret = handle_bind_target(std::get<MAA_CTRL_UNIT_NS::BindTargetParam>(action.param));
-        break;
-
     case Action::Type::click:
         ret = handle_click(std::get<ClickParam>(action.param));
         break;
@@ -1264,6 +1217,10 @@ bool ControllerAgent::run_action(typename AsyncRunner<Action>::Id id, Action act
 
     case Action::Type::screencap:
         ret = handle_screencap();
+        break;
+
+    case Action::Type::bind_target:
+        ret = handle_bind_target(std::get<MAA_CTRL_UNIT_NS::BindTargetParam>(action.param));
         break;
 
     case Action::Type::start_app:
@@ -1310,16 +1267,10 @@ cv::Point ControllerAgent::preproc_touch_point(const cv::Point& p)
         return p;
     }
 
-    std::unique_lock lock(image_mutex_);
     if (image_target_width_ == 0 || image_target_height_ == 0) {
         LogWarn << "Invalid image target size" << VAR(image_target_width_) << VAR(image_target_height_);
 
-        lock.unlock();
         if (!init_scale_info()) {
-            return { };
-        }
-        lock.lock();
-        if (image_target_width_ == 0 || image_target_height_ == 0) {
             return { };
         }
     }
@@ -1335,7 +1286,7 @@ cv::Point ControllerAgent::preproc_touch_point(const cv::Point& p)
 
 bool ControllerAgent::postproc_screenshot(const cv::Mat& raw)
 {
-    std::scoped_lock lock(image_mutex_);
+    std::unique_lock lock(image_mutex_);
     if (raw.empty()) {
         image_ = cv::Mat();
         LogError << "Empty screenshot";
@@ -1426,25 +1377,16 @@ void ControllerAgent::clear_target_image_size()
     image_target_height_ = 0;
 }
 
-std::string ControllerAgent::read_uuid(bool refresh)
+bool ControllerAgent::request_uuid()
 {
-    {
-        std::scoped_lock lock(uuid_mutex_);
-        if (!refresh && !uuid_cache_.empty()) {
-            return uuid_cache_;
-        }
+    if (!control_unit_) {
+        LogError << "control_unit_ is nullptr";
+        return false;
     }
 
-    // Custom controllers may dispatch this callback to the caller's event loop.
-    std::string uuid;
-    if (control_unit_) {
-        control_unit_->request_uuid(uuid);
-    }
-    std::scoped_lock lock(uuid_mutex_);
-    if (refresh || uuid_cache_.empty()) {
-        uuid_cache_ = std::move(uuid);
-    }
-    return uuid_cache_;
+    uuid_cache_.clear();
+
+    return control_unit_->request_uuid(uuid_cache_);
 }
 
 bool ControllerAgent::init_scale_info()
@@ -1461,7 +1403,6 @@ bool ControllerAgent::set_image_target_long_side(MaaOptionValue value, MaaOption
         LogError << "invalid value size: " << val_size;
         return false;
     }
-    std::scoped_lock lock(image_mutex_);
     image_target_long_side_ = *reinterpret_cast<const int32_t*>(value);
     image_target_short_side_ = 0;
     image_target_expand_width_ = 0;
@@ -1481,7 +1422,6 @@ bool ControllerAgent::set_image_target_short_side(MaaOptionValue value, MaaOptio
         LogError << "invalid value size: " << val_size;
         return false;
     }
-    std::scoped_lock lock(image_mutex_);
     image_target_long_side_ = 0;
     image_target_short_side_ = *reinterpret_cast<const int32_t*>(value);
     image_target_expand_width_ = 0;
@@ -1506,7 +1446,6 @@ bool ControllerAgent::set_image_target_expand(MaaOptionValue value, MaaOptionVal
         LogError << "invalid expand size" << VAR(arr[0]) << VAR(arr[1]);
         return false;
     }
-    std::scoped_lock lock(image_mutex_);
     image_target_expand_width_ = arr[0];
     image_target_expand_height_ = arr[1];
     image_target_long_side_ = 0;
@@ -1526,7 +1465,6 @@ bool ControllerAgent::set_image_use_raw_size(MaaOptionValue value, MaaOptionValu
         LogError << "invalid value size: " << val_size;
         return false;
     }
-    std::scoped_lock lock(image_mutex_);
     image_use_raw_size_ = *reinterpret_cast<const bool*>(value);
 
     clear_target_image_size();
@@ -1574,7 +1512,6 @@ bool ControllerAgent::set_screenshot_resize_method(MaaOptionValue value, MaaOpti
         return false;
     }
 
-    std::scoped_lock lock(image_mutex_);
     image_resize_method_ = raw;
     LogInfo << "image_resize_method_ = " << image_resize_method_;
     return true;

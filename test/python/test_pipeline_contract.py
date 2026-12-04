@@ -334,15 +334,9 @@ INVALID_NODES = {
     "key_down_array": {"action": "KeyDown", "key": [65]},
     "input_text_type": {"action": "InputText", "input_text": 42},
     "command_args_type": {"action": "Command", "args": ["valid", 42]},
-    "bind_missing_selector": {"action": "BindTarget"},
     "bind_selector_type": {"action": "BindTarget", "win32": []},
     "bind_unknown_method": {"action": "BindTarget", "win32": {"method": "Active"}},
-    "bind_unfiltered": {"action": "BindTarget", "win32": {"method": "Window", "class_regex": ""}},
-    "bind_bad_regex": {"action": "BindTarget", "win32": {"method": "Window", "window_regex": "("}},
-    "bind_filtered_desktop": {"action": "BindTarget", "win32": {"method": "Desktop", "class_regex": ".+"}},
     "bind_negative_timeout": {"action": "BindTarget", "win32": {"method": "Desktop"}, "bind_timeout": -1},
-    "bind_too_large_timeout": {"action": "BindTarget", "win32": {"method": "Desktop"}, "bind_timeout": 2**31},
-    "bind_noninteger_timeout": {"action": "BindTarget", "win32": {"method": "Desktop"}, "bind_timeout": 1.5},
     "shell_timeout_type": {"action": "Shell", "shell_timeout": "1000"},
     "screencap_format": {"action": "Screencap", "format": "gif"},
     "pre_wait_freezes_type": {"pre_wait_freezes": True},
@@ -415,23 +409,6 @@ class PipelineContractTest(unittest.TestCase):
                     override = {"recognition": {"param": {"condition": condition}}} if v2 else {"condition": condition}
                     self.assertFalse(self.resource.override_pipeline({"Node": override}))
                     self.assertEqual(self.resource.get_node_data("Node"), before)
-
-    def test_bind_target_partial_overrides(self):
-        self.assertTrue(self.resource.override_pipeline({"Node": {
-            "action": "BindTarget", "win32": {"method": "Window", "class_regex": "Alpha", "class_regex_doc": "Fixture class"}
-        }}))
-        for patch, win32, timeout in (
-            ({"action": {"param": {"win32": {"window_regex": "Beta"}, "bind_timeout": 0}}},
-             {"method": "Window", "class_regex": "Alpha", "window_regex": "Beta"}, 0),
-            ({"win32": {"class_regex": ""}}, {"method": "Window", "window_regex": "Beta"}, 0),
-            ({"win32": {"method": "Desktop"}}, {"method": "Desktop"}, 0),
-        ):
-            self.assertTrue(self.resource.override_pipeline({"Node": patch}))
-            self.assertEqual(self.resource.get_node_object("Node").action.param, p.JBindTarget(win32, timeout))
-
-        before = self.resource.get_node_data("Node")
-        self.assertFalse(self.resource.override_pipeline({"Node": {"win32": {"method": "Window"}}}))
-        self.assertEqual(self.resource.get_node_data("Node"), before)
 
     def test_custom_recognition_rejects_invalid_index_types(self):
         for index in ("-1", True, [1], {"index": 1}):
@@ -844,41 +821,6 @@ class PipelineFileTest(unittest.TestCase):
     def test_missing_pipeline_file_fails(self):
         self.assertTrue(self.resource.post_pipeline(self.root / "missing.json").wait().failed)
 
-    def test_bind_target_defaults_can_supply_only_timeout(self):
-        self.write_json("default_pipeline.json", {"BindTarget": {"action": "BindTarget", "bind_timeout": 1000}})
-        self.write_json("pipeline/main.json", {
-            "Game": {"action": "BindTarget", "win32": {"method": "Window", "window_regex": "Game"}},
-            "Screen": {"action": {"type": "BindTarget", "param": {"win32": {"method": "Desktop"}}}},
-        })
-        self.assertTrue(self.resource.post_bundle(self.root).wait().succeeded)
-        self.assertEqual(self.resource.get_default_action_param(p.JActionType.BindTarget), p.JBindTarget({}, 1000))
-        self.assertEqual(
-            self.resource.get_node_object("Game").action.param,
-            p.JBindTarget({"method": "Window", "window_regex": "Game"}, 1000),
-        )
-        self.assertEqual(self.resource.get_node_object("Screen").action.param, p.JBindTarget({"method": "Desktop"}, 1000))
-        self.assertFalse(self.resource.override_pipeline({"MissingTarget": {"action": "BindTarget"}}))
-
-    def test_bind_target_inherits_filters_from_default_node(self):
-        self.write_json("default_pipeline.json", {
-            "Default": {"action": "BindTarget", "win32": {"class_regex": "Fixture"}}
-        })
-        self.write_json("pipeline/main.json", {
-            "Game": {"win32": {"method": "Window"}},
-            "Screen": {"win32": {"method": "Desktop"}},
-        })
-        self.assertTrue(self.resource.post_bundle(self.root).wait().succeeded)
-        self.assertEqual(self.resource.get_node_object("Game").action.param.win32, {"method": "Window", "class_regex": "Fixture"})
-        self.assertEqual(self.resource.get_node_object("Screen").action.param.win32, {"method": "Desktop"})
-
-        self.write_json("overlay/default_pipeline.json", {"Default": {"bind_timeout": 1234}})
-        self.write_json("overlay/pipeline/main.json", {"OverlayGame": {"win32": {"method": "Window"}}})
-        self.assertTrue(self.resource.post_bundle(self.root / "overlay").wait().succeeded)
-        self.assertEqual(
-            self.resource.get_node_object("OverlayGame").action.param,
-            p.JBindTarget({"method": "Window", "class_regex": "Fixture"}, 1234),
-        )
-
     def test_default_pipeline_and_algorithm_parameters(self):
         self.write_json(
             "default_pipeline.json",
@@ -1028,7 +970,7 @@ def default_param_test(section, type_name, param_class):
         self.assertIsInstance(actual, param_class)
         if section == "recognition":
             actual = parsed_default_recognition(actual)
-        if type_name not in ("And", "Or", "BindTarget"):
+        if type_name not in ("And", "Or"):
             self.assertTrue(self.resource.override_pipeline({"Node": {section: type_name}}))
             node = self.resource.get_node_object("Node")
             self.assertEqual(getattr(node, section).param, actual)

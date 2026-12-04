@@ -616,25 +616,6 @@ class ControllerContractTest(unittest.TestCase):
         self.assertTrue(controller.post_connection().wait().succeeded)
         self.assertTrue(Controller(controller._handle).connected)
 
-    def test_cached_uuid_is_readable_during_reconnect(self):
-        querying = threading.Event()
-        resume = threading.Event()
-
-        def request_uuid():
-            querying.set()
-            resume.wait(5)
-            return "new-controller-uuid"
-
-        self.controller.request_uuid = request_uuid
-        reconnect = self.controller.post_connection()
-        try:
-            self.assertTrue(querying.wait(5))
-            self.assertEqual(self.controller.uuid, "api-contract-controller")
-        finally:
-            resume.set()
-            reconnect.wait()
-        self.assertEqual(self.controller.uuid, "new-controller-uuid")
-
     def test_input_calls_preserve_arguments(self):
         cases = [
             ("post_click", (4, 6), ("click", 4, 6)),

@@ -281,8 +281,7 @@ void MessageInput::stop_window_tracking()
     tracking_stop_generation_ = 0;
     tracking_stop_deadline_ticks_ = 0;
     tracking_active_ = false;
-    MessageInput* expected = this;
-    s_active_instance_.compare_exchange_strong(expected, nullptr);
+    s_active_instance_ = nullptr;
     pending_mouse_x_ = 0;
     pending_mouse_y_ = 0;
     has_pending_mouse_ = false;
@@ -564,12 +563,14 @@ LRESULT CALLBACK MessageInput::MouseHookProc(int nCode, WPARAM wParam, LPARAM lP
     return 1;
 }
 
-void MessageInput::open_target_process(DWORD pid)
+void MessageInput::open_target_process()
 {
     if (target_process_handle_ || !hwnd_) {
         return;
     }
 
+    DWORD pid = 0;
+    GetWindowThreadProcessId(hwnd_, &pid);
     if (!pid) {
         LogWarn << "GetWindowThreadProcessId returned 0" << VAR(hwnd_) << VAR(GetLastError());
         return;
@@ -713,9 +714,7 @@ void MessageInput::tracking_thread_func()
     OnScopeLeave(cleanup_tracking_thread);
 
     // 预先打开目标进程句柄（用于挂起/恢复）
-    DWORD target_pid = 0;
-    const DWORD target_tid = GetWindowThreadProcessId(hwnd_, &target_pid);
-    open_target_process(target_pid);
+    open_target_process();
 
     HHOOK hHook = SetWindowsHookExW(WH_MOUSE_LL, MouseHookProc, GetModuleHandleW(NULL), 0);
     if (!hHook) {
@@ -772,12 +771,6 @@ void MessageInput::tracking_thread_func()
         }
 
         if (tracking_active_.load() && frame_ready) {
-            DWORD pid = 0;
-            if (!target_tid || GetWindowThreadProcessId(hwnd_, &pid) != target_tid || pid != target_pid) {
-                // A closed window must stop intercepting desktop mouse movement even before the next controller action.
-                stop_window_tracking();
-                continue;
-            }
             if (mouse_lock_follow_active_) {
                 // MouseLockFollow 模式：始终处理帧（即使没有新输入也要覆盖游戏的 SetCursorPos）
                 process_mouse_lock_follow_frame();
@@ -828,18 +821,6 @@ void MessageInput::unblock_input()
         return;
     }
     BlockInput(FALSE);
-}
-
-void MessageInput::inactive_after_loss()
-{
-    // Drop saved positions and gesture destinations before normal cleanup so a
-    // recycled HWND or a new foreground window never receives movement or input.
-    gesture_target_ = nullptr;
-    mouse_down_sent_ = false;
-    cursor_pos_saved_ = false;
-    window_pos_saved_ = false;
-    stop_window_tracking();
-    inactive();
 }
 
 void MessageInput::inactive()

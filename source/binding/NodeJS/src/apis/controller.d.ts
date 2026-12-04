@@ -50,12 +50,7 @@ declare global {
         }
 
         type BindTargetParam = {
-            win32:
-                | { method: 'Desktop' }
-                | ({ method: 'Window' } & (
-                    | { class_regex: string; window_regex?: string }
-                    | { class_regex?: string; window_regex: string }
-                ))
+            win32: { method: 'Window' | 'Desktop'; class_regex: string; window_regex: string }
             bind_timeout: number
         }
 

@@ -52,25 +52,9 @@ class PipelineSchemaTest(unittest.TestCase):
         self.validator.validate(fixture)
 
     def test_bind_target_v1_and_v2(self):
-        for params, valid in (
-            ({"win32": {"method": "Desktop"}}, True),
-            ({"win32": {"method": "Window", "class_regex": "Game"}, "bind_timeout": 0}, True),
-            ({"win32": {"method": "Window", "window_regex": "窗口"}}, True),
-            ({"bind_timeout": 1000}, True),
-            ({"win32": {"class_regex": ".+", "class_regex_doc": "Fixture class"}}, True),
-            ({"win32": {"method": "Window", "window_regex": ""}}, True),
-            ({"win32": {"method": "Unknown"}}, False),
-            ({"win32": {"method": "Window", "windwow_regex": "Game"}}, False),
-            ({"win32": {"class_regex": 42}}, False),
-            ({"win32": {"method": "Desktop", "class_regex": ".+"}}, False),
-            ({"win32": {"method": "Desktop"}, "bind_timeout": -1}, False),
-            ({"win32": {"method": "Desktop"}, "bind_timeout": "0"}, False),
-        ):
-            for node in ({"action": "BindTarget", **params}, {"action": {"type": "BindTarget", "param": params}}):
-                with self.subTest(node=node):
-                    self.assertEqual(self.validator.is_valid({"Node": node}), valid)
-        self.validator.validate({"Node": {"action": {"type": "BindTarget"}}})
-        self.validator.validate({"Node": {"action": {"param": {"win32": {"window_regex": "updated"}}}}})
+        self.validator.validate({"Window": {"action": "BindTarget", "win32": {"window_regex": "^Game$"}}})
+        self.validator.validate({"Desktop": {"action": {"type": "BindTarget", "param": {"win32": {"method": "Desktop"}}}}})
+        self.assertFalse(self.validator.is_valid({"Node": {"action": "BindTarget", "bind_timeout": -1}}))
 
     def test_ocr_condition_is_an_optional_string_in_v1_and_v2(self):
         for condition in ("", "$2 > 50", "$1 == $2", "$0 >= -1.5", None, True, 50, [], {}):

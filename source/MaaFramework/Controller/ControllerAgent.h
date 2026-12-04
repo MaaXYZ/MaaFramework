@@ -251,7 +251,7 @@ public: // for Actuator
     bool input_text(InputTextParam p);
     cv::Mat screencap();
 
-    bool bind_target(const MAA_CTRL_UNIT_NS::BindTargetParam& target);
+    bool bind_target(MAA_CTRL_UNIT_NS::BindTargetParam p);
     bool start_app(AppParam p);
     bool stop_app(AppParam p);
 
@@ -262,7 +262,6 @@ public: // for Actuator
 
 private:
     bool handle_connect();
-    bool handle_bind_target(const MAA_CTRL_UNIT_NS::BindTargetParam& target);
     bool handle_click(const ClickParam& param);
     bool handle_long_press(const LongPressParam& param);
     bool handle_swipe(const SwipeParam& param);
@@ -275,6 +274,7 @@ private:
     bool handle_long_press_key(const LongPressKeyParam& param);
     bool handle_input_text(const InputTextParam& param);
     bool handle_screencap();
+    bool handle_bind_target(const MAA_CTRL_UNIT_NS::BindTargetParam& target);
     bool handle_start_app(const AppParam& param);
     bool handle_stop_app(const AppParam& param);
     bool handle_key_down(const ClickKeyParam& param);
@@ -300,7 +300,7 @@ private:
     bool postproc_screenshot(const cv::Mat& raw);
     bool calc_target_image_size();
     void clear_target_image_size();
-    std::string read_uuid(bool refresh);
+    bool request_uuid();
     bool init_scale_info();
 
 private: // options
@@ -315,7 +315,6 @@ private: // options
 private:
     std::atomic<bool> need_to_stop_ = false;
 
-    std::mutex target_release_mutex_;
     std::mutex pressed_mutex_;
     std::set<int> held_contacts_;
     std::set<int> auto_up_contacts_;
@@ -324,12 +323,10 @@ private:
 
 private:
     const std::shared_ptr<MAA_CTRL_UNIT_NS::ControlUnitAPI> control_unit_ = nullptr;
-    const std::shared_ptr<MAA_CTRL_UNIT_NS::BindableUnit> bindable_unit_;
     EventDispatcher notifier_ = EventDispatcher(false);
 
     mutable std::mutex image_mutex_;
     cv::Mat image_;
-    bool switching_target_ = false;
     mutable std::mutex shell_output_mutex_;
     std::string shell_output_;
 
@@ -344,7 +341,6 @@ private:
     int image_raw_height_ = 0;
     int image_resize_method_ = 3; // cv::INTER_AREA
 
-    std::mutex uuid_mutex_;
     std::string uuid_cache_;
 
     std::unique_ptr<AsyncRunner<Action>> action_runner_ = nullptr;

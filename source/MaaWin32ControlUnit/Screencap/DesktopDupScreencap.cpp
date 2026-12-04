@@ -11,14 +11,6 @@ DesktopDupScreencap::~DesktopDupScreencap()
     uninit();
 }
 
-void DesktopDupScreencap::drop_duplication()
-{
-    if (dxgi_dup_) {
-        dxgi_dup_->Release();
-        dxgi_dup_ = nullptr;
-    }
-}
-
 std::optional<cv::Mat> DesktopDupScreencap::screencap()
 {
     // 初始化 D3D 设备和 DXGI 工厂（只需要初始化一次）
@@ -91,7 +83,10 @@ bool DesktopDupScreencap::ensure_output_for_monitor()
 
     // 显示器改变了或首次初始化，需要重新设置输出
     // 先释放旧的输出和纹理（因为分辨率可能改变了）
-    drop_duplication();
+    if (dxgi_dup_) {
+        dxgi_dup_->Release();
+        dxgi_dup_ = nullptr;
+    }
     if (readable_texture_) {
         readable_texture_->Release();
         readable_texture_ = nullptr;
@@ -296,7 +291,10 @@ void DesktopDupScreencap::uninit()
     }
     texture_desc_ = { 0 };
 
-    drop_duplication();
+    if (dxgi_dup_) {
+        dxgi_dup_->Release();
+        dxgi_dup_ = nullptr;
+    }
     if (dxgi_output_) {
         dxgi_output_->Release();
         dxgi_output_ = nullptr;
@@ -333,7 +331,10 @@ std::optional<cv::Mat> DesktopDupScreencap::screencap_impl()
     ret = dxgi_dup_->AcquireNextFrame(2000, &frame_info, &desktop_resource);
     if (ret == DXGI_ERROR_ACCESS_LOST) {
         LogWarn << "Desktop duplication access lost, reinitializing";
-        drop_duplication();
+        if (dxgi_dup_) {
+            dxgi_dup_->Release();
+            dxgi_dup_ = nullptr;
+        }
         if (readable_texture_) {
             readable_texture_->Release();
             readable_texture_ = nullptr;

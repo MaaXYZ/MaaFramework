@@ -2,9 +2,9 @@
 
 #include <algorithm>
 #include <chrono>
+#include <optional>
 #include <sstream>
-
-#include "Win32TargetSelector.h"
+#include <thread>
 
 #include "MaaFramework/MaaMsg.h"
 #include "MaaUtils/Encoding.h"
@@ -31,83 +31,95 @@
 
 MAA_CTRL_UNIT_NS_BEGIN
 
+namespace
+{
+BOOL CALLBACK collect_visible_window(HWND hwnd, LPARAM data)
+{
+    if (IsWindowVisible(hwnd)) {
+        reinterpret_cast<std::vector<HWND>*>(data)->push_back(hwnd);
+    }
+    return TRUE;
+}
+
+bool matches_window(HWND hwnd, const boost::wregex& class_regex, const boost::wregex& title_regex)
+{
+    wchar_t class_name[256];
+    if (!GetClassNameW(hwnd, class_name, ARRAYSIZE(class_name)) || !boost::regex_search(class_name, class_regex)) {
+        return false;
+    }
+    // Read the stored caption. GetWindowTextW can send WM_GETTEXT to a local UI thread waiting for this action.
+    wchar_t title[32768];
+    const int length = InternalGetWindowText(hwnd, title, ARRAYSIZE(title));
+    return boost::regex_search(title, title + length, title_regex);
+}
+
+std::optional<HWND> resolve_bind_target(const BindTargetParam& target, const std::atomic_bool& stop)
+{
+    const auto& selector = target.win32;
+    if (selector.method == "Desktop") {
+        return HWND { };
+    }
+    if (selector.class_regex.empty() && selector.window_regex.empty()) {
+        LogError << "Window requires class_regex or window_regex";
+        return std::nullopt;
+    }
+    const auto class_regex = regex_valid(to_u16(selector.class_regex));
+    const auto title_regex = regex_valid(to_u16(selector.window_regex));
+    if (!class_regex || !title_regex) {
+        return std::nullopt;
+    }
+
+    using Clock = std::chrono::steady_clock;
+    const auto deadline = Clock::now() + std::chrono::milliseconds(target.bind_timeout);
+    do {
+        if (stop) {
+            return std::nullopt;
+        }
+        std::vector<HWND> windows;
+        EnumWindows(collect_visible_window, reinterpret_cast<LPARAM>(&windows));
+        HWND match = nullptr;
+        for (HWND hwnd : windows) {
+            if (!matches_window(hwnd, *class_regex, *title_regex)) {
+                continue;
+            }
+            if (match) {
+                LogError << "Window selector matched multiple windows";
+                return std::nullopt;
+            }
+            match = hwnd;
+        }
+        if (match) {
+            return match;
+        }
+        std::this_thread::sleep_until(std::min(deadline, Clock::now() + std::chrono::milliseconds(50)));
+    } while (Clock::now() < deadline);
+    LogError << "Window selector timed out";
+    return std::nullopt;
+}
+} // namespace
+
 Win32ControlUnitMgr::Win32ControlUnitMgr(
     HWND hWnd,
     MaaWin32ScreencapMethod screencap_method,
     MaaWin32InputMethod mouse_method,
     MaaWin32InputMethod keyboard_method)
     : initial_hwnd_(hWnd)
+    , hwnd_(hWnd)
     , screencap_method_(screencap_method)
+    , capture_methods_(hWnd ? screencap_method : screencap_method & MaaWin32ScreencapMethod_DXGI_DesktopDup)
     , mouse_method_(mouse_method)
     , keyboard_method_(keyboard_method)
+    , background_keyboard_(std::make_shared<BackgroundManagedKeyInput>(hWnd))
 {
-    target_->hwnd = hWnd;
-}
-
-Win32ControlUnitMgr::~Win32ControlUnitMgr()
-{
-    if (!target_->available() && target_->lost) {
-        if (!target_->release_held()) {
-            LogError << "Could not release all held input during destruction";
-        }
-        target_->inactive();
-    }
-}
-
-bool Win32ControlUnitMgr::Target::release_key(int key)
-{
-    return keyboard && (available() ? keyboard->key_up(key) : keys.contains(key) && keyboard->release_lost_key(key));
-}
-
-bool Win32ControlUnitMgr::Target::release_contact(int contact)
-{
-    return mouse && (available() ? mouse->touch_up(contact) : contacts.contains(contact) && mouse->release_lost_contact(contact));
-}
-
-bool Win32ControlUnitMgr::Target::release_guarded_key(int key)
-{
-    // Removing a key from the managed domain already schedules its release.
-    return background_keyboard && (!background_keyboard->is_managed_key(key) || background_keyboard->key_up(key));
-}
-
-bool Win32ControlUnitMgr::Target::release_held()
-{
-    const bool mouse_ok = contacts.release_all([this](int code) { return release_contact(code); });
-    const bool keyboard_ok = keys.release_all([this](int code) { return release_key(code); });
-    const bool guard_ok = guarded_keys.release_all([this](int code) { return release_guarded_key(code); });
-    return mouse_ok && keyboard_ok && guard_ok;
-}
-
-bool Win32ControlUnitMgr::Target::available() const
-{
-    if (!ready || lost || !hwnd) {
-        return ready && !lost;
-    }
-
-    DWORD pid = 0;
-    const DWORD tid = GetWindowThreadProcessId(hwnd, &pid);
-    if (!tid || tid != thread_id || pid != process_id) {
-        lost = true;
-    }
-    return !lost;
-}
-
-bool Win32ControlUnitMgr::Target::set_managed_keys(const std::vector<int>& keycodes)
-{
-    if (!background_keyboard && keycodes.empty()) {
-        return true;
-    }
-    auto guard = background_keyboard ? background_keyboard : std::make_shared<BackgroundManagedKeyInput>(hwnd);
-    if (!guard->set_managed_keys(keycodes)) {
-        return false;
-    }
-    background_keyboard = std::move(guard);
-    return true;
 }
 
 bool Win32ControlUnitMgr::connect()
 {
-    std::scoped_lock lock(connection_mutex_, mutex_);
+    connected_ = false;
+    screencap_.reset();
+    mouse_.reset();
+    keyboard_.reset();
+
 #ifndef MAA_WIN32_COMPATIBLE
     // 设置 Per-Monitor DPI Aware V2，确保 GetClientRect/GetWindowRect 等 API 返回物理像素。
     // 修复高 DPI 缩放下 PrintWindow/FramePool 等截图方式只能截取部分区域的问题。
@@ -120,260 +132,151 @@ bool Win32ControlUnitMgr::connect()
     }
 #endif
 
-    if (independent_connection_) {
-        return true;
-    }
-
-    if (!target_->release_held()) {
+    if (hwnd_ && !IsWindow(hwnd_)) {
+        LogError << "hwnd_ is invalid";
         return false;
     }
-    if (!target_->available() && target_->lost) {
-        target_->inactive();
-    }
-    target_->screencap.reset();
-    auto candidate = std::make_unique<Target>();
-    candidate->hwnd = target_->hwnd;
-    candidate->background_keyboard = target_->background_keyboard;
-    bool ready = prepare_target(*candidate, false);
-    if (ready && !candidate->background_keyboard && !managed_keys_.empty()) {
-        ready = candidate->set_managed_keys({ managed_keys_.begin(), managed_keys_.end() });
-    }
-    if (!ready) {
-        candidate->ready = false;
-        candidate->background_keyboard.reset();
-    }
-    const bool connected = ready || !candidate->hwnd;
-    {
-        std::lock_guard state_lock(state_mutex_);
-        connected_ = connected;
-        target_.swap(candidate);
-    }
-    return connected;
-}
 
-namespace
-{
-bool supports_desktop_input(MaaWin32InputMethod method)
-{
-    return method == MaaWin32InputMethod_None || method == MaaWin32InputMethod_Seize || method == MaaWin32InputMethod_LegacyEvent
-           || method == MaaWin32InputMethod_Interception;
-}
-}
+    // Without a window, the host is still available for StartApp and BindTarget.
+    if ((screencap_method_ && !capture_methods_) || !init_screencap()) {
+        connected_ = !hwnd_;
+        return connected_;
+    }
 
-bool Win32ControlUnitMgr::prepare_target(Target& target, bool explicit_bind, const std::function<bool()>& cancelled) const
-{
-    auto capture_methods = screencap_method_;
-    if (target.hwnd) {
-        target.thread_id = GetWindowThreadProcessId(target.hwnd, &target.process_id);
-        if (explicit_bind && capture_methods) {
-            capture_methods &= ~MaaWin32ScreencapMethod_DXGI_DesktopDup;
-            if (!capture_methods) {
-                LogError << "Window Bind requires a window-relative screencap method";
-                return false;
-            }
-        }
-        if (!target.thread_id) {
-            LogError << "Invalid target window" << VAR_VOIDP(target.hwnd);
-            return false;
-        }
+    if (mouse_method_ == keyboard_method_) {
+        mouse_ = make_input(mouse_method_);
+        keyboard_ = mouse_;
     }
     else {
-        if (capture_methods && !(capture_methods & MaaWin32ScreencapMethod_DXGI_DesktopDup)) {
-            if (explicit_bind) {
-                LogError << "Requested screencap methods cannot capture the primary desktop" << VAR(capture_methods);
-            }
-            return false;
-        }
-        if (explicit_bind && (!supports_desktop_input(mouse_method_) || !supports_desktop_input(keyboard_method_))) {
-            LogError << "Requested input methods cannot operate on the primary desktop" << VAR(mouse_method_) << VAR(keyboard_method_);
-            return false;
-        }
-        capture_methods &= MaaWin32ScreencapMethod_DXGI_DesktopDup;
+        mouse_ = make_input(mouse_method_);
+        keyboard_ = make_input(keyboard_method_);
     }
 
-    target.mouse = make_input(target.hwnd, mouse_method_);
-    target.keyboard = mouse_method_ == keyboard_method_ ? target.mouse : make_input(target.hwnd, keyboard_method_);
-    if (explicit_bind && ((mouse_method_ && !target.mouse) || (keyboard_method_ && !target.keyboard))) {
-        return false;
-    }
-    if (!init_screencap(target, capture_methods, cancelled)) {
-        return false;
-    }
-    target.ready = true;
-    return target.available();
-}
-
-bool Win32ControlUnitMgr::can_reuse_target() const
-{
-    if ((mouse_method_ && !target_->mouse) || (keyboard_method_ && !target_->keyboard)) {
-        return false;
-    }
-    if (target_->hwnd) {
-        return target_->capture_method != ScreencapMethod::DXGI_DesktopDup;
-    }
-    return supports_desktop_input(mouse_method_) && supports_desktop_input(keyboard_method_)
-           && (!target_->screencap || target_->capture_method == ScreencapMethod::DXGI_DesktopDup);
-}
-
-bool Win32ControlUnitMgr::bind_target(
-    const BindTargetParam& target,
-    const std::function<bool()>& cancelled,
-    const std::function<void()>& before_switch)
-{
-    std::lock_guard connection_lock(connection_mutex_);
-    {
-        std::lock_guard lock(mutex_);
-        if (!connected_) {
-            LogError << "Bind requires a connected controller";
-            return false;
-        }
-    }
-    if (cancelled && cancelled()) {
-        return false;
-    }
-    const auto hwnd = resolve_bind_target(target, cancelled);
-    if (!hwnd) {
-        return false;
-    }
-    {
-        std::lock_guard lock(mutex_);
-        if (target_->hwnd == *hwnd && target_->available() && can_reuse_target()) {
-            if (cancelled && cancelled()) {
-                return false;
-            }
-            std::lock_guard state_lock(state_mutex_);
-            independent_connection_ = true;
-            return true;
-        }
-
-        // Windows allows only one duplication interface per process and display output.
-        // A failed candidate leaves the old capture backend able to reacquire its output.
-        auto dxgi_method = *hwnd ? MaaWin32ScreencapMethod_DXGI_DesktopDup_Window : MaaWin32ScreencapMethod_DXGI_DesktopDup;
-        if (screencap_method_ & dxgi_method) {
-            if (auto capture = std::dynamic_pointer_cast<DesktopDupScreencap>(target_->screencap)) {
-                capture->drop_duplication();
-            }
-        }
-    }
-
-    auto candidate = std::make_unique<Target>();
-    candidate->hwnd = *hwnd;
-    if (!prepare_target(*candidate, true, cancelled) || (cancelled && cancelled())) {
-        return false;
-    }
-
-    // Synchronize with task cleanup before locking the input backend.
-    if (before_switch) {
-        before_switch();
-    }
-    std::lock_guard lock(mutex_);
-    if (!candidate->available() || (cancelled && cancelled())) {
-        return false;
-    }
-    if (!target_->release_held()) {
-        return false;
-    }
-    if (target_->background_keyboard) {
-        if (!target_->background_keyboard->rebind(candidate->hwnd, managed_keys_)) {
-            return false;
-        }
-        candidate->background_keyboard = std::move(target_->background_keyboard);
-    }
-    else if (!candidate->set_managed_keys({ managed_keys_.begin(), managed_keys_.end() })) {
-        return false;
-    }
-    // Destroying the old capture restores the user's original minimized state.
-    target_->screencap.reset();
-    target_->inactive();
-    {
-        std::lock_guard state_lock(state_mutex_);
-        target_.swap(candidate);
-        independent_connection_ = true;
-    }
+    connected_ = true;
     return true;
 }
 
-std::unordered_map<Win32ControlUnitMgr::ScreencapMethod, std::shared_ptr<ScreencapBase>>
-    Win32ControlUnitMgr::build_screencap_units(HWND hwnd, MaaWin32ScreencapMethod methods) const
+bool Win32ControlUnitMgr::bind_target(const BindTargetParam& target, const std::atomic_bool& stop)
+{
+    if (!connected_) {
+        return false;
+    }
+    std::optional<HWND> hwnd;
+    try {
+        hwnd = resolve_bind_target(target, stop);
+    }
+    catch (const std::runtime_error& error) {
+        LogError << "Window regex search failed" << error.what();
+        return false;
+    }
+    if (!hwnd || stop) {
+        return false;
+    }
+    const auto methods =
+        screencap_method_ & (*hwnd ? ~MaaWin32ScreencapMethod_DXGI_DesktopDup : MaaWin32ScreencapMethod_DXGI_DesktopDup);
+    if (screencap_method_ && !methods) {
+        LogError << "No configured screencap method supports this target";
+        return false;
+    }
+    if (*hwnd == hwnd_ && methods == capture_methods_ && connected() && (!methods || screencap_)) {
+        return true;
+    }
+
+    const HWND previous = hwnd_;
+    const auto previous_methods = capture_methods_;
+    if (set_target(*hwnd, methods) && (!methods || screencap_) && !stop) {
+        return true;
+    }
+    set_target(previous, previous_methods);
+    return false;
+}
+
+bool Win32ControlUnitMgr::set_target(HWND hwnd, MaaWin32ScreencapMethod methods)
+{
+    hwnd_ = hwnd;
+    capture_methods_ = methods;
+    background_keyboard_ = std::make_shared<BackgroundManagedKeyInput>(hwnd);
+    return connect()
+           && (managed_keys_.empty() || background_keyboard_->set_managed_keys({ managed_keys_.begin(), managed_keys_.end() }));
+}
+
+std::unordered_map<Win32ControlUnitMgr::ScreencapMethod, std::shared_ptr<ScreencapBase>> Win32ControlUnitMgr::build_screencap_units() const
 {
     std::unordered_map<ScreencapMethod, std::shared_ptr<ScreencapBase>> units;
 
     const auto add = [&](MaaWin32ScreencapMethod flag, ScreencapMethod method, auto factory) {
-        if (methods & flag) {
+        if (capture_methods_ & flag) {
             units.emplace(method, factory());
         }
     };
 
-    add(MaaWin32ScreencapMethod_GDI, ScreencapMethod::GDI, [hwnd] { return std::make_shared<GdiScreencap>(hwnd); });
-    if (methods & (MaaWin32ScreencapMethod_FramePool | MaaWin32ScreencapMethod_PrintWindow)) {
-        auto helper = std::make_shared<PseudoMinimizeHelper>(hwnd);
-        add(MaaWin32ScreencapMethod_FramePool, ScreencapMethod::FramePool, [&] {
-            return std::make_shared<FramePoolWithPseudoMinimizeScreencap>(hwnd, helper);
-        });
-        add(MaaWin32ScreencapMethod_PrintWindow, ScreencapMethod::PrintWindow, [&] {
-            return std::make_shared<PrintWindowWithPseudoMinimizeScreencap>(hwnd, helper);
-        });
-    }
-    add(MaaWin32ScreencapMethod_DXGI_DesktopDup, ScreencapMethod::DXGI_DesktopDup, [hwnd] {
-        return std::make_shared<DesktopDupScreencap>(hwnd);
+    add(MaaWin32ScreencapMethod_GDI, ScreencapMethod::GDI, [this] { return std::make_shared<GdiScreencap>(hwnd_); });
+    add(MaaWin32ScreencapMethod_FramePool, ScreencapMethod::FramePool, [this] {
+        return std::make_shared<FramePoolWithPseudoMinimizeScreencap>(hwnd_);
     });
-    add(MaaWin32ScreencapMethod_DXGI_DesktopDup_Window, ScreencapMethod::DXGI_DesktopDup_Window, [hwnd] {
-        return std::make_shared<DesktopDupWindowScreencap>(hwnd);
+    add(MaaWin32ScreencapMethod_DXGI_DesktopDup, ScreencapMethod::DXGI_DesktopDup, [this] {
+        return std::make_shared<DesktopDupScreencap>(hwnd_);
     });
-    add(MaaWin32ScreencapMethod_ScreenDC, ScreencapMethod::ScreenDC, [hwnd] { return std::make_shared<ScreenDCScreencap>(hwnd); });
+    add(MaaWin32ScreencapMethod_DXGI_DesktopDup_Window, ScreencapMethod::DXGI_DesktopDup_Window, [this] {
+        return std::make_shared<DesktopDupWindowScreencap>(hwnd_);
+    });
+    add(MaaWin32ScreencapMethod_PrintWindow, ScreencapMethod::PrintWindow, [this] {
+        return std::make_shared<PrintWindowWithPseudoMinimizeScreencap>(hwnd_);
+    });
+    add(MaaWin32ScreencapMethod_ScreenDC, ScreencapMethod::ScreenDC, [this] { return std::make_shared<ScreenDCScreencap>(hwnd_); });
 
     return units;
 }
 
-bool Win32ControlUnitMgr::init_screencap(Target& target, MaaWin32ScreencapMethod methods, const std::function<bool()>& cancelled) const
+bool Win32ControlUnitMgr::init_screencap()
 {
-    if (methods == MaaWin32ScreencapMethod_None) {
+    if (capture_methods_ == MaaWin32ScreencapMethod_None) {
         LogWarn << "No screencap method selected";
         return true;
     }
 
-    auto units = build_screencap_units(target.hwnd, methods);
+    auto units = build_screencap_units();
     if (units.empty()) {
         LogError << "No available screencap method to test";
         return false;
     }
 
-    target.capture_method = speed_test(units, cancelled);
-    if (target.capture_method == ScreencapMethod::UnknownYet) {
+    screencap_ = speed_test(units);
+    if (!screencap_) {
         LogError << "failed to select screencap method";
         return false;
     }
-    target.screencap = units.at(target.capture_method);
+
     return true;
 }
 
-std::shared_ptr<InputBase> Win32ControlUnitMgr::make_input(HWND hwnd, MaaWin32InputMethod method) const
+std::shared_ptr<InputBase> Win32ControlUnitMgr::make_input(MaaWin32InputMethod method) const
 {
     switch (method) {
     case MaaWin32InputMethod_None:
         return nullptr;
     case MaaWin32InputMethod_Seize:
-        return std::make_shared<SeizeInput>(hwnd, false);
+        return std::make_shared<SeizeInput>(hwnd_, false);
     case MaaWin32InputMethod_SendMessage:
-        return std::make_shared<MessageInput>(hwnd, MessageInput::Config { .mode = MessageInput::Mode::SendMessage });
+        return std::make_shared<MessageInput>(hwnd_, MessageInput::Config { .mode = MessageInput::Mode::SendMessage });
     case MaaWin32InputMethod_PostMessage:
-        return std::make_shared<MessageInput>(hwnd, MessageInput::Config { .mode = MessageInput::Mode::PostMessage });
+        return std::make_shared<MessageInput>(hwnd_, MessageInput::Config { .mode = MessageInput::Mode::PostMessage });
     case MaaWin32InputMethod_LegacyEvent:
-        return std::make_shared<LegacyEventInput>(hwnd, true);
+        return std::make_shared<LegacyEventInput>(hwnd_, true);
     case MaaWin32InputMethod_PostThreadMessage:
         LogError << "MaaWin32InputMethod_PostThreadMessage is deprecated and no longer implemented";
         return nullptr;
     case MaaWin32InputMethod_SendMessageWithCursorPos:
         return std::make_shared<MessageInput>(
-            hwnd,
+            hwnd_,
             MessageInput::Config { .mode = MessageInput::Mode::SendMessage, .with_cursor_pos = true, .block_input = true });
     case MaaWin32InputMethod_PostMessageWithCursorPos:
         return std::make_shared<MessageInput>(
-            hwnd,
+            hwnd_,
             MessageInput::Config { .mode = MessageInput::Mode::PostMessage, .with_cursor_pos = true, .block_input = true });
     case MaaWin32InputMethod_SendMessageWithWindowPos:
         return std::make_shared<MessageInput>(
-            hwnd,
+            hwnd_,
             MessageInput::Config {
                 .mode = MessageInput::Mode::SendMessage,
                 .with_window_pos = true,
@@ -382,7 +285,7 @@ std::shared_ptr<InputBase> Win32ControlUnitMgr::make_input(HWND hwnd, MaaWin32In
             });
     case MaaWin32InputMethod_PostMessageWithWindowPos:
         return std::make_shared<MessageInput>(
-            hwnd,
+            hwnd_,
             MessageInput::Config {
                 .mode = MessageInput::Mode::PostMessage,
                 .with_window_pos = true,
@@ -390,18 +293,17 @@ std::shared_ptr<InputBase> Win32ControlUnitMgr::make_input(HWND hwnd, MaaWin32In
                 .block_input = false,
             });
     case MaaWin32InputMethod_Interception:
-        return std::make_shared<InterceptionInput>(hwnd);
+        return std::make_shared<InterceptionInput>(hwnd_);
     case MaaWin32InputMethod_AnchoredTouch:
-        return std::make_shared<AnchoredTouchInput>(hwnd);
+        return std::make_shared<AnchoredTouchInput>(hwnd_);
     default:
         LogError << "Unknown input method: " << static_cast<int>(method);
         return nullptr;
     }
 }
 
-Win32ControlUnitMgr::ScreencapMethod Win32ControlUnitMgr::speed_test(
-    const std::unordered_map<ScreencapMethod, std::shared_ptr<ScreencapBase>>& units,
-    const std::function<bool()>& cancelled) const
+std::shared_ptr<ScreencapBase>
+    Win32ControlUnitMgr::speed_test(const std::unordered_map<ScreencapMethod, std::shared_ptr<ScreencapBase>>& units) const
 {
     LogFunc;
 
@@ -418,17 +320,11 @@ Win32ControlUnitMgr::ScreencapMethod Win32ControlUnitMgr::speed_test(
     };
 
     for (auto& [method, unit] : units) {
-        if (cancelled && cancelled()) {
-            return ScreencapMethod::UnknownYet;
-        }
         LogInfo << "Warming up" << method;
         if (!unit->screencap()) {
             LogWarn << "failed to warm up" << method;
         }
 
-        if (cancelled && cancelled()) {
-            return ScreencapMethod::UnknownYet;
-        }
         LogInfo << "Testing" << method;
         auto now = std::chrono::steady_clock::now();
         if (!unit->screencap()) {
@@ -440,23 +336,25 @@ Win32ControlUnitMgr::ScreencapMethod Win32ControlUnitMgr::speed_test(
 
     if (fastest == ScreencapMethod::UnknownYet) {
         LogError << "cannot find any method to screencap!";
-        return ScreencapMethod::UnknownYet;
+        return nullptr;
     }
 
     LogInfo << "The fastest method is" << fastest << VAR(cost);
-    return fastest;
+    return units.at(fastest);
 }
 
 bool Win32ControlUnitMgr::connected() const
 {
-    std::lock_guard lock(state_mutex_);
-    return connected_ && (!target_->hwnd || independent_connection_ || target_->available());
-}
+    // 除了检查连接标志，还需要检查窗口是否仍然有效
+    if (!connected_) {
+        return false;
+    }
 
-bool Win32ControlUnitMgr::target_available() const
-{
-    std::lock_guard lock(state_mutex_);
-    return target_->available();
+    if (initial_hwnd_ && hwnd_ && !IsWindow(hwnd_)) {
+        return false;
+    }
+
+    return true;
 }
 
 bool Win32ControlUnitMgr::request_uuid(std::string& uuid)
@@ -470,19 +368,15 @@ bool Win32ControlUnitMgr::request_uuid(std::string& uuid)
 
 MaaControllerFeature Win32ControlUnitMgr::get_features() const
 {
-    std::lock_guard lock(state_mutex_);
-    if (!target_->available()) {
-        return MaaControllerFeature_None;
-    }
     MaaControllerFeature feat = MaaControllerFeature_None;
     if (screencap_method_ == MaaWin32ScreencapMethod_None) {
         feat |= MaaControllerFeature_NoScalingTouchPoints;
     }
-    if (target_->mouse) {
-        feat |= target_->mouse->get_features() & MaaControllerFeature_UseMouseDownAndUpInsteadOfClick;
+    if (mouse_) {
+        feat |= mouse_->get_features() & MaaControllerFeature_UseMouseDownAndUpInsteadOfClick;
     }
-    if (target_->keyboard) {
-        feat |= target_->keyboard->get_features() & MaaControllerFeature_UseKeyboardDownAndUpInsteadOfClick;
+    if (keyboard_) {
+        feat |= keyboard_->get_features() & MaaControllerFeature_UseKeyboardDownAndUpInsteadOfClick;
     }
     return feat;
 }
@@ -560,13 +454,19 @@ bool Win32ControlUnitMgr::stop_app(const std::string& intent)
     LogFunc << VAR(intent);
 
     if (intent.empty()) {
-        std::lock_guard lock(mutex_);
-        if (!target_->hwnd || !target_->available()) {
-            LogError << "target_->hwnd is invalid and intent is empty";
+        if (!hwnd_ || !IsWindow(hwnd_)) {
+            LogError << "hwnd_ is invalid and intent is empty";
             return false;
         }
 
-        HANDLE hProcess = OpenProcess(PROCESS_TERMINATE, FALSE, target_->process_id);
+        DWORD processId = 0;
+        GetWindowThreadProcessId(hwnd_, &processId);
+        if (processId == 0) {
+            LogError << "GetWindowThreadProcessId failed, error:" << GetLastError();
+            return false;
+        }
+
+        HANDLE hProcess = OpenProcess(PROCESS_TERMINATE, FALSE, processId);
         if (!hProcess) {
             LogError << "OpenProcess failed, error:" << GetLastError();
             return false;
@@ -579,7 +479,7 @@ bool Win32ControlUnitMgr::stop_app(const std::string& intent)
         }
 
         CloseHandle(hProcess);
-        LogInfo << "Process" << target_->process_id << "terminated successfully by hwnd";
+        LogInfo << "Process" << processId << "terminated successfully by hwnd";
         return true;
     }
 
@@ -629,13 +529,12 @@ bool Win32ControlUnitMgr::stop_app(const std::string& intent)
 
 bool Win32ControlUnitMgr::screencap(cv::Mat& image)
 {
-    std::lock_guard lock(mutex_);
-    if (!target_->available() || !target_->screencap) {
-        LogError << "Target screencap is unavailable";
+    if (!screencap_) {
+        LogError << "screencap_ is null";
         return false;
     }
 
-    auto opt = target_->screencap->screencap();
+    auto opt = screencap_->screencap();
     if (!opt) {
         LogError << "failed to screencap";
         return false;
@@ -648,63 +547,62 @@ bool Win32ControlUnitMgr::screencap(cv::Mat& image)
 
 bool Win32ControlUnitMgr::click(int x, int y)
 {
-    std::lock_guard lock(mutex_);
-    if (!target_->available() || !target_->mouse) {
-        LogError << "Target mouse is unavailable";
+    if (!mouse_) {
+        LogError << "mouse_ is null";
         return false;
     }
 
-    return target_->mouse->click(x, y);
+    return mouse_->click(x, y);
 }
 
 bool Win32ControlUnitMgr::swipe(int x1, int y1, int x2, int y2, int duration)
 {
-    std::lock_guard lock(mutex_);
-    if (!target_->available() || !target_->mouse) {
-        LogError << "Target mouse is unavailable";
+    if (!mouse_) {
+        LogError << "mouse_ is null";
         return false;
     }
 
-    return target_->mouse->swipe(x1, y1, x2, y2, duration);
+    return mouse_->swipe(x1, y1, x2, y2, duration);
 }
 
 bool Win32ControlUnitMgr::touch_down(int contact, int x, int y, int pressure)
 {
-    std::lock_guard lock(mutex_);
-    if (!target_->available() || !target_->mouse) {
-        LogError << "Target mouse is unavailable";
+    if (!mouse_) {
+        LogError << "mouse_ is null";
         return false;
     }
 
-    return target_->contacts.down(contact, target_->mouse->touch_down(contact, x, y, pressure));
+    return mouse_->touch_down(contact, x, y, pressure);
 }
 
 bool Win32ControlUnitMgr::touch_move(int contact, int x, int y, int pressure)
 {
-    std::lock_guard lock(mutex_);
-    if (!target_->available() || !target_->mouse) {
-        LogError << "Target mouse is unavailable";
+    if (!mouse_) {
+        LogError << "mouse_ is null";
         return false;
     }
 
-    return target_->mouse->touch_move(contact, x, y, pressure);
+    return mouse_->touch_move(contact, x, y, pressure);
 }
 
 bool Win32ControlUnitMgr::touch_up(int contact)
 {
-    std::lock_guard lock(mutex_);
-    return target_->contacts.up(contact, target_->available(), [this](int code) { return target_->release_contact(code); });
+    if (!mouse_) {
+        LogError << "mouse_ is null";
+        return false;
+    }
+
+    return mouse_->touch_up(contact);
 }
 
 bool Win32ControlUnitMgr::relative_move(int dx, int dy)
 {
-    std::lock_guard lock(mutex_);
-    if (!target_->available() || !target_->mouse) {
-        LogError << "Target mouse is unavailable";
+    if (!mouse_) {
+        LogError << "mouse_ is null";
         return false;
     }
 
-    auto relative_move_input = std::dynamic_pointer_cast<RelativeMoveInput>(target_->mouse);
+    auto relative_move_input = std::dynamic_pointer_cast<RelativeMoveInput>(mouse_);
     if (!relative_move_input) {
         LogError << "relative_move is not supported by the current Win32 input method";
         return false;
@@ -715,170 +613,143 @@ bool Win32ControlUnitMgr::relative_move(int dx, int dy)
 
 bool Win32ControlUnitMgr::click_key(int key)
 {
-    std::lock_guard lock(mutex_);
-    if (!target_->available()) {
-        return false;
-    }
     if (managed_keys_.contains(key)) {
-        const bool key_down_ok = target_->guarded_keys.down(key, target_->background_keyboard->key_down(key));
-        const bool key_up_ok =
-            target_->guarded_keys.up(key, target_->available(), [this](int code) { return target_->release_guarded_key(code); });
+        if (!background_keyboard_) {
+            LogError << "background_keyboard_ is null";
+            return false;
+        }
+        const bool key_down_ok = background_keyboard_->key_down(key);
+        const bool key_up_ok = background_keyboard_->key_up(key);
         if (key_down_ok && !key_up_ok) {
             LogError << "Managed key" << VAR(key) << "key_down succeeded but key_up failed; key may remain logically pressed";
         }
         return key_down_ok && key_up_ok;
     }
 
-    if (!target_->keyboard) {
-        LogError << "target_->keyboard is null";
+    if (!keyboard_) {
+        LogError << "keyboard_ is null";
         return false;
     }
 
-    return target_->keyboard->click_key(key);
+    return keyboard_->click_key(key);
 }
 
 bool Win32ControlUnitMgr::input_text(const std::string& text)
 {
-    std::lock_guard lock(mutex_);
-    if (!target_->available() || !target_->keyboard) {
-        LogError << "Target keyboard is unavailable";
+    if (!keyboard_) {
+        LogError << "keyboard_ is null";
         return false;
     }
 
-    return target_->keyboard->input_text(text);
+    return keyboard_->input_text(text);
 }
 
 bool Win32ControlUnitMgr::key_down(int key)
 {
-    std::lock_guard lock(mutex_);
-    if (!target_->available()) {
-        return false;
-    }
     if (managed_keys_.contains(key)) {
-        return target_->guarded_keys.down(key, target_->background_keyboard->key_down(key));
+        if (!background_keyboard_) {
+            LogError << "background_keyboard_ is null";
+            return false;
+        }
+        return background_keyboard_->key_down(key);
     }
 
-    if (!target_->keyboard) {
-        LogError << "target_->keyboard is null";
+    if (!keyboard_) {
+        LogError << "keyboard_ is null";
         return false;
     }
 
-    return target_->keys.down(key, target_->keyboard->key_down(key));
+    return keyboard_->key_down(key);
 }
 
 bool Win32ControlUnitMgr::key_up(int key)
 {
-    std::lock_guard lock(mutex_);
-    const bool available = target_->available();
-    // Keep using the issuing backend when the configured managed domain changes.
-    if (target_->guarded_keys.contains(key) || (managed_keys_.contains(key) && !target_->keys.contains(key))) {
-        return target_->guarded_keys.up(key, available, [this](int code) { return target_->release_guarded_key(code); });
+    if (managed_keys_.contains(key)) {
+        if (!background_keyboard_) {
+            LogError << "background_keyboard_ is null";
+            return false;
+        }
+        return background_keyboard_->key_up(key);
     }
-    return target_->keys.up(key, available, [this](int code) { return target_->release_key(code); });
+
+    if (!keyboard_) {
+        LogError << "keyboard_ is null";
+        return false;
+    }
+
+    return keyboard_->key_up(key);
 }
 
 bool Win32ControlUnitMgr::scroll(int dx, int dy)
 {
-    std::lock_guard lock(mutex_);
-    if (!target_->available() || !target_->mouse) {
-        LogError << "Target mouse is unavailable";
+    if (!mouse_) {
+        LogError << "mouse_ is null";
         return false;
     }
 
-    return target_->mouse->scroll(dx, dy);
+    return mouse_->scroll(dx, dy);
 }
 
 bool Win32ControlUnitMgr::set_mouse_lock_follow(bool enabled)
 {
-    std::lock_guard lock(mutex_);
-    auto message_input = std::dynamic_pointer_cast<MessageInput>(target_->mouse);
+    if (!mouse_) {
+        LogError << "mouse_ is null";
+        return false;
+    }
+
+    auto message_input = std::dynamic_pointer_cast<MessageInput>(mouse_);
     if (!message_input) {
         LogError << "Mouse lock follow is only supported by MessageInput-based input methods";
         return false;
     }
 
-    if (!target_->available()) {
-        if (enabled) {
-            LogError << "Target mouse is unavailable";
-            return false;
-        }
-        message_input->inactive_after_loss();
-        return true;
-    }
     return message_input->set_mouse_lock_follow(enabled);
 }
 
 bool Win32ControlUnitMgr::set_background_managed_keys_option(const int32_t* keycodes, size_t count)
 {
     LogFunc << VAR(count);
-    std::lock_guard lock(mutex_);
-    std::vector<int> keys;
-    if (count) {
-        if (!keycodes) {
-            return false;
-        }
-        keys.assign(keycodes, keycodes + count);
-    }
-    if (std::ranges::any_of(keys, [](int key) { return key <= 0 || key > 0xFF; })) {
+
+    if (!background_keyboard_) {
+        LogError << "background_keyboard_ is null";
         return false;
     }
-    // Keep the configuration until an unbound controller gets a target.
-    if ((target_->hwnd || target_->ready) && !target_->set_managed_keys(keys)) {
+
+    std::vector<int> keys(keycodes, keycodes + count);
+    if (!background_keyboard_->set_managed_keys(keys)) {
         LogError << "set_managed_keys failed";
         return false;
     }
+
     managed_keys_ = std::unordered_set<int>(keys.begin(), keys.end());
     return true;
 }
 
-void Win32ControlUnitMgr::Target::inactive()
-{
-    available();
-    if (background_keyboard) {
-        background_keyboard->inactive();
-    }
-    if (screencap) {
-        screencap->inactive();
-    }
-    const auto deactivate = [this](const std::shared_ptr<InputBase>& input) {
-        if (input && lost) {
-            input->inactive_after_loss();
-        }
-        else if (input) {
-            input->inactive();
-        }
-    };
-    deactivate(mouse);
-    if (keyboard != mouse) {
-        deactivate(keyboard);
-    }
-}
-
 bool Win32ControlUnitMgr::inactive()
 {
-    std::lock_guard lock(mutex_);
-    if (!target_->available() && !target_->release_held()) {
-        return false;
+    LogFunc;
+
+    if (background_keyboard_) {
+        background_keyboard_->inactive();
     }
-    target_->inactive();
+    if (screencap_) {
+        screencap_->inactive();
+    }
+    if (mouse_) {
+        mouse_->inactive();
+    }
+    if (keyboard_ && keyboard_ != mouse_) {
+        keyboard_->inactive();
+    }
+
     return true;
 }
 
 json::object Win32ControlUnitMgr::get_info() const
 {
-    std::lock_guard lock(state_mutex_);
     json::object info;
-    if (!target_->ready) {
-        info["target_state"] = "Unbound";
-    }
-    else if (!target_->available()) {
-        info["target_state"] = "Lost";
-    }
-    else {
-        info["target_state"] = target_->hwnd ? "Window" : "Desktop";
-    }
     info["type"] = "win32";
-    info["hwnd"] = reinterpret_cast<uint64_t>(target_->hwnd);
+    info["hwnd"] = reinterpret_cast<uint64_t>(hwnd_.load());
     info["screencap_method"] = static_cast<int64_t>(screencap_method_);
     info["mouse_method"] = static_cast<int64_t>(mouse_method_);
     info["keyboard_method"] = static_cast<int64_t>(keyboard_method_);

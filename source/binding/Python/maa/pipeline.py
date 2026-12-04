@@ -1,6 +1,6 @@
 import json
 from dataclasses import dataclass, field
-from typing import Any, Literal, Optional, TypedDict, Union, cast
+from typing import Any, Literal, Optional, Union, cast
 
 from strenum import StrEnum
 
@@ -257,15 +257,9 @@ class JInputText:
     input_text: str
 
 
-class JWin32Target(TypedDict, total=False):
-    method: Literal["Window", "Desktop"]
-    class_regex: str
-    window_regex: str
-
-
 @dataclass
 class JBindTarget:
-    win32: JWin32Target
+    win32: dict[str, str] = field(default_factory=dict)
     bind_timeout: int = 20000
 
 

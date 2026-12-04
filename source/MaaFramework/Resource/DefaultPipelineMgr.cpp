@@ -42,7 +42,7 @@ bool DefaultPipelineMgr::parse_pipeline(const json::value& input)
         return true;
     }
 
-    return PipelineParser::parse_node(std::string(), *opt, pipeline_param_, pipeline_param_, { }, true);
+    return PipelineParser::parse_node(std::string(), *opt, pipeline_param_, pipeline_param_, { });
 }
 
 bool DefaultPipelineMgr::parse_recognition(const json::value& input)

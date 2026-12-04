@@ -1,12 +1,11 @@
 #pragma once
 
 #include <atomic>
-#include <memory>
-#include <mutex>
+#include <filesystem>
+#include <ostream>
 #include <unordered_map>
 #include <unordered_set>
 
-#include "Base/HeldInput.h"
 #include "Base/UnitBase.h"
 #include "Input/BackgroundManagedKeyInput.h"
 #include "MaaControlUnit/ControlUnitAPI.h"
@@ -27,15 +26,12 @@ public:
         MaaWin32ScreencapMethod screencap_method,
         MaaWin32InputMethod mouse_method,
         MaaWin32InputMethod keyboard_method);
-    ~Win32ControlUnitMgr() override;
+    virtual ~Win32ControlUnitMgr() override = default;
 
 public: // from ControlUnitAPI
     virtual bool connect() override;
     virtual bool connected() const override;
-
-    bool bind_target(const BindTargetParam& target, const std::function<bool()>& cancelled, const std::function<void()>& before_switch)
-        override;
-    bool target_available() const override;
+    bool bind_target(const BindTargetParam& target, const std::atomic_bool& stop) override;
 
     virtual bool request_uuid(/*out*/ std::string& uuid) override;
     virtual MaaControllerFeature get_features() const override;
@@ -81,56 +77,27 @@ private:
         ScreenDC,
     };
 
-    struct Target
-    {
-        HWND hwnd = nullptr;
-        DWORD process_id = 0;
-        DWORD thread_id = 0;
-        bool ready = false;
-        mutable std::atomic_bool lost = false;
-        std::shared_ptr<InputBase> mouse;
-        std::shared_ptr<InputBase> keyboard;
-        std::shared_ptr<ScreencapBase> screencap;
-        ScreencapMethod capture_method = ScreencapMethod::UnknownYet;
-        std::shared_ptr<BackgroundManagedKeyInput> background_keyboard;
+    bool set_target(HWND hwnd, MaaWin32ScreencapMethod methods);
+    std::unordered_map<ScreencapMethod, std::shared_ptr<ScreencapBase>> build_screencap_units() const;
+    bool init_screencap();
+    std::shared_ptr<InputBase> make_input(MaaWin32InputMethod method) const;
 
-        HeldInput contacts;
-        HeldInput keys;
-        HeldInput guarded_keys;
+    std::shared_ptr<ScreencapBase> speed_test(const std::unordered_map<ScreencapMethod, std::shared_ptr<ScreencapBase>>& units) const;
 
-        bool available() const;
-        bool set_managed_keys(const std::vector<int>& keys);
-        bool release_key(int key);
-        bool release_contact(int contact);
-        bool release_guarded_key(int key);
-        bool release_held();
-        void inactive();
-    };
-
-    bool can_reuse_target() const;
-    bool prepare_target(Target& target, bool explicit_bind, const std::function<bool()>& cancelled = { }) const;
-    std::unordered_map<ScreencapMethod, std::shared_ptr<ScreencapBase>>
-        build_screencap_units(HWND hwnd, MaaWin32ScreencapMethod methods) const;
-    bool init_screencap(Target& target, MaaWin32ScreencapMethod methods, const std::function<bool()>& cancelled) const;
-    std::shared_ptr<InputBase> make_input(HWND hwnd, MaaWin32InputMethod method) const;
-
-    ScreencapMethod speed_test(
-        const std::unordered_map<ScreencapMethod, std::shared_ptr<ScreencapBase>>& units,
-        const std::function<bool()>& cancelled) const;
-
+private:
     const HWND initial_hwnd_;
-    const MaaWin32ScreencapMethod screencap_method_;
-    const MaaWin32InputMethod mouse_method_;
-    const MaaWin32InputMethod keyboard_method_;
+    std::atomic<HWND> hwnd_ = nullptr;
+    MaaWin32ScreencapMethod screencap_method_ = MaaWin32ScreencapMethod_None;
+    MaaWin32ScreencapMethod capture_methods_ = MaaWin32ScreencapMethod_None;
+    MaaWin32InputMethod mouse_method_ = MaaWin32InputMethod_None;
+    MaaWin32InputMethod keyboard_method_ = MaaWin32InputMethod_None;
 
-    // Win32 backends can dispatch synchronous messages to a window that queries this controller.
-    // Only take state_mutex_ to publish or read the current target and connection state.
-    mutable std::mutex state_mutex_;
-    std::mutex mutex_;
-    std::mutex connection_mutex_;
-    std::unique_ptr<Target> target_ = std::make_unique<Target>();
-    bool connected_ = false;
-    bool independent_connection_ = false;
+    std::atomic_bool connected_ = false;
+    std::shared_ptr<InputBase> mouse_ = nullptr;
+    std::shared_ptr<InputBase> keyboard_ = nullptr;
+    std::shared_ptr<ScreencapBase> screencap_ = nullptr;
+
+    std::shared_ptr<BackgroundManagedKeyInput> background_keyboard_ = nullptr;
     std::unordered_set<int> managed_keys_;
 };
 

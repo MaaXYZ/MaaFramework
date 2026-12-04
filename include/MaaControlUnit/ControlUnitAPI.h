@@ -1,7 +1,7 @@
 #pragma once
 
+#include <atomic>
 #include <chrono>
-#include <functional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -59,9 +59,7 @@ class MAA_CONTROL_UNIT_TYPES_API BindableUnit
 public:
     virtual ~BindableUnit();
 
-    virtual bool
-        bind_target(const BindTargetParam& target, const std::function<bool()>& cancelled, const std::function<void()>& before_switch) = 0;
-    virtual bool target_available() const = 0;
+    virtual bool bind_target(const BindTargetParam& target, const std::atomic_bool& stop) = 0;
 };
 
 class MAA_CONTROL_UNIT_TYPES_API ScrollableUnit

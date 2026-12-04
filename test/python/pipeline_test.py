@@ -943,7 +943,7 @@ class PipelineTestRecognition(CustomRecognition):
         new_ctx.override_pipeline({"ActBind": {"action": "BindTarget", "win32": {"method": "Desktop"}}})
         param = new_ctx.get_node_object("ActBind").action.param
         assert_true(isinstance(param, JBindTarget), "BindTarget param")
-        assert_eq(param.win32, {"method": "Desktop"}, "desktop selector")
+        assert_eq(param.win32["method"], "Desktop", "desktop selector")
         assert_eq(param.bind_timeout, 20000, "default bind_timeout")
 
         # Command

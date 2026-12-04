@@ -1,6 +1,5 @@
 #pragma once
 
-#include <algorithm>
 #include <condition_variable>
 #include <functional>
 #include <list>
@@ -38,7 +37,7 @@ public:
     void release();
 
     Id post(Item item, bool block = false);
-    void wait(Id id, bool finish_running = false) const;
+    void wait(Id id) const;
     void wait_all() const;
     Status status(Id id) const;
     std::optional<Item> get(Id id) const;
@@ -65,6 +64,7 @@ private:
     std::map<Id, Status> status_map_;
 
     Id compl_id_ = 0;
+    mutable std::mutex compl_mutex_;
     mutable std::condition_variable compl_cond_;
 
     std::atomic_bool exit_ = false;
@@ -100,6 +100,10 @@ inline void AsyncRunner<Item>::release()
     {
         std::unique_lock queue_lock(queue_mutex_);
         queue_cond_.notify_all();
+    }
+
+    {
+        std::unique_lock compl_lock(compl_mutex_);
         compl_cond_.notify_all();
     }
 
@@ -142,15 +146,20 @@ inline void AsyncRunner<Item>::working()
 
         bool ret = process_(id, std::move(item));
 
-        queue_lock.lock();
-        running_id_ = 0;
-        running_item_ = { };
-        running_ = !queue_.empty();
+        {
+            std::unique_lock clear_lock(queue_mutex_);
+            running_id_ = 0;
+            running_item_ = { };
+            // Publish the busy state before completion can wake waiters.
+            running_ = !queue_.empty();
+        }
+
         status_lock.lock();
         status_map_[id] = ret ? Status::succeeded : Status::failed;
         status_lock.unlock();
 
-        compl_id_ = std::max(compl_id_, id);
+        std::unique_lock compl_lock(compl_mutex_);
+        compl_id_ = id;
         compl_cond_.notify_all();
     }
 }
@@ -183,11 +192,22 @@ inline typename AsyncRunner<Item>::Id AsyncRunner<Item>::post(Item item, bool bl
 }
 
 template <typename Item>
-inline void AsyncRunner<Item>::wait(Id id, bool finish_running) const
+inline void AsyncRunner<Item>::wait(Id id) const
 {
-    std::unique_lock queue_lock(queue_mutex_);
-    // clear() wakes cancelled jobs while the active callback may still be unwinding.
-    compl_cond_.wait(queue_lock, [&] { return exit_ || (id <= compl_id_ && (!finish_running || id != running_id_)); });
+    // LogFunc << VAR(id);
+
+    while (!exit_) {
+        std::unique_lock compl_lock(compl_mutex_);
+        if (exit_) {
+            return;
+        }
+
+        if (id <= compl_id_) {
+            return;
+        }
+
+        compl_cond_.wait(compl_lock);
+    }
 }
 
 template <typename Item>
@@ -196,12 +216,12 @@ inline void AsyncRunner<Item>::wait_all() const
     LogFunc;
 
     while (!exit_) {
-        std::unique_lock queue_lock(queue_mutex_);
+        std::unique_lock compl_lock(compl_mutex_);
         if (!running_ || exit_) {
             return;
         }
 
-        compl_cond_.wait(queue_lock);
+        compl_cond_.wait(compl_lock);
     }
 }
 
@@ -252,15 +272,22 @@ inline void AsyncRunner<Item>::clear()
 {
     // LogFunc;
 
-    std::unique_lock queue_lock(queue_mutex_);
-    queue_.clear();
-    compl_id_ = cross_inst_id_;
+    {
+        std::unique_lock queue_lock(queue_mutex_);
+        queue_ = { };
+        queue_cond_.notify_all();
+    }
+
+    {
+        std::unique_lock compl_lock(compl_mutex_);
+        compl_id_ = cross_inst_id_;
+        compl_cond_.notify_all();
+    }
+
     {
         std::unique_lock status_lock(status_mutex_);
         status_map_.clear();
     }
-    queue_cond_.notify_all();
-    compl_cond_.notify_all();
 }
 
 template <typename Item>

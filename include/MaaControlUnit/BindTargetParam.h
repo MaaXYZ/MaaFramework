@@ -1,7 +1,6 @@
 #pragma once
 
 #include <cstdint>
-#include <optional>
 #include <string>
 
 #include <meojson/json.hpp>
@@ -12,40 +11,18 @@ MAA_CTRL_UNIT_NS_BEGIN
 
 struct BindTargetParam
 {
-    enum class Method
+    struct Win32
     {
-        Window,
-        Desktop,
-    };
+        std::string method = "Window";
+        std::string class_regex;
+        std::string window_regex;
 
-    std::optional<Method> method;
-    std::string class_regex;
-    std::string window_regex;
+        MEO_TOJSON(method, class_regex, window_regex);
+    } win32;
+
     int32_t bind_timeout = 20000;
 
-    bool has_valid_selector() const
-    {
-        const bool has_filter = !class_regex.empty() || !window_regex.empty();
-        return has_filter ? method == Method::Window : method == Method::Desktop;
-    }
-
-    MEO_TOJSON(MEO_KEY("win32") win32_selector(), bind_timeout);
-
-private:
-    json::object win32_selector() const
-    {
-        json::object win32;
-        if (method) {
-            win32["method"] = *method;
-        }
-        if (!class_regex.empty()) {
-            win32["class_regex"] = class_regex;
-        }
-        if (!window_regex.empty()) {
-            win32["window_regex"] = window_regex;
-        }
-        return win32;
-    }
+    MEO_TOJSON(win32, bind_timeout);
 };
 
 MAA_CTRL_UNIT_NS_END

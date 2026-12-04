@@ -241,8 +241,7 @@ bool PipelineParser::parse_node(
     const json::value& input,
     PipelineData& output,
     const PipelineData& default_value,
-    const DefaultPipelineMgr& default_mgr,
-    bool is_default)
+    const DefaultPipelineMgr& default_mgr)
 {
     LogDebug << VAR(name);
 
@@ -296,12 +295,6 @@ bool PipelineParser::parse_node(
 
     if (!parse_action(input, data.action_type, data.action_param, default_value.action_type, default_value.action_param, default_mgr)) {
         LogError << "failed to parse_action" << VAR(input);
-        return false;
-    }
-
-    if (const auto* target = std::get_if<Action::BindTargetParam>(&data.action_param);
-        target && !is_default && !target->has_valid_selector()) {
-        LogError << "BindTarget requires Desktop or Window with a filter" << VAR(name);
         return false;
     }
 
@@ -1598,41 +1591,13 @@ bool PipelineParser::parse_bind_target(
     Action::BindTargetParam& output,
     const Action::BindTargetParam& default_value)
 {
-    if (!input.is_object() || !get_and_check_value(input, "bind_timeout", output.bind_timeout, default_value.bind_timeout)
-        || output.bind_timeout < 0) {
-        LogError << "Invalid bind_timeout" << VAR(input);
-        return false;
-    }
-
-    auto selector = input.find("win32").value_or(json::object { });
-    if (!selector.is_object()) {
-        LogError << "Expected win32 selector object" << VAR(input);
-        return false;
-    }
-
-    using Method = Action::BindTargetParam::Method;
-    output.method = default_value.method;
-    if (auto method = selector.find("method")) {
-        if (!method->is_string() || !method->is<Method>()) {
-            LogError << "Expected win32.method Window or Desktop" << VAR(input);
-            return false;
-        }
-        output.method = method->as<Method>();
-    }
-
-    // Selecting a different method replaces the old filters. A default fragment may supply only filters.
-    const bool inherit = output.method == default_value.method || (!default_value.method && output.method == Method::Window);
-    if (!get_and_check_value(selector, "class_regex", output.class_regex, inherit ? default_value.class_regex : std::string { })
-        || !get_and_check_value(selector, "window_regex", output.window_regex, inherit ? default_value.window_regex : std::string { })) {
-        return false;
-    }
-
-    if (output.method == Method::Desktop && !output.has_valid_selector()) {
-        LogError << "Desktop accepts no filters" << VAR(input);
-        return false;
-    }
-    return (output.class_regex.empty() || regex_valid(to_u16(output.class_regex)))
-           && (output.window_regex.empty() || regex_valid(to_u16(output.window_regex)));
+    const auto win32 = input.find("win32").value_or(json::object { });
+    return input.is_object() && win32.is_object()
+           && get_and_check_value(win32, "method", output.win32.method, default_value.win32.method)
+           && (output.win32.method == "Window" || output.win32.method == "Desktop")
+           && get_and_check_value(win32, "class_regex", output.win32.class_regex, default_value.win32.class_regex)
+           && get_and_check_value(win32, "window_regex", output.win32.window_regex, default_value.win32.window_regex)
+           && get_and_check_value(input, "bind_timeout", output.bind_timeout, default_value.bind_timeout) && output.bind_timeout >= 0;
 }
 
 bool PipelineParser::parse_shell(const json::value& input, Action::ShellParam& output, const Action::ShellParam& default_value)

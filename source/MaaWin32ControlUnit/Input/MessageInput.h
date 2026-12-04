@@ -55,7 +55,6 @@ public: // from InputBase
     virtual bool scroll(int dx, int dy) override;
 
     virtual void inactive() override;
-    void inactive_after_loss() override;
 
     virtual bool relative_move(int dx, int dy) override;
 
@@ -134,7 +133,7 @@ private:
     std::atomic_int last_mouse_y_ = 0;
 
     // 目标进程挂起/恢复
-    void open_target_process(DWORD pid);
+    void open_target_process();
     void close_target_process();
     void suspend_target_process();
     void resume_target_process();
