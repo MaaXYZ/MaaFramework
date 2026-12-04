@@ -12,6 +12,7 @@
 #include <meojson/json.hpp>
 
 #include "Common/Conf.h"
+#include "MaaControlUnit/BindTargetParam.h"
 #include "MaaUtils/NoWarningCVMat.hpp"
 #include "Vision/VisionTypes.h"
 
@@ -141,6 +142,7 @@ enum class Type
     Shell,
     Screencap,
     Custom,
+    BindTarget,
 };
 
 using TargetObj = MAA_VISION_NS::TargetObj;
@@ -241,6 +243,8 @@ struct AppParam
     std::string package;
 };
 
+using MAA_CTRL_UNIT_NS::BindTargetParam;
+
 struct ScrollParam
 {
     Target target;
@@ -288,6 +292,7 @@ using Param = std::variant<
     ClickKeyParam,
     LongPressKeyParam,
     InputTextParam,
+    BindTargetParam,
     AppParam,
     ScrollParam,
     ShellParam,
@@ -320,6 +325,8 @@ inline static const std::unordered_map<std::string, Type> kTypeMap = {
     { "longpresskey", Type::LongPressKey },
     { "InputText", Type::InputText },
     { "inputtext", Type::InputText },
+    { "BindTarget", Type::BindTarget },
+    { "bindtarget", Type::BindTarget },
     { "StartApp", Type::StartApp },
     { "startapp", Type::StartApp },
     { "StopApp", Type::StopApp },
@@ -355,7 +362,7 @@ inline static const std::unordered_map<Type, std::string> kTypeNameMap = {
     { Type::KeyUp, "KeyUp" },           { Type::Scroll, "Scroll" },
     { Type::StopTask, "StopTask" },     { Type::Command, "Command" },
     { Type::Shell, "Shell" },           { Type::Screencap, "Screencap" },
-    { Type::Custom, "Custom" },
+    { Type::Custom, "Custom" },         { Type::BindTarget, "BindTarget" },
 };
 } // namespace Action
 

@@ -1232,6 +1232,15 @@ bool PipelineParser::parse_action(
             same_type ? std::get<InputTextParam>(parent_param) : default_param);
     } break;
 
+    case Type::BindTarget: {
+        auto default_param = default_mgr.get_action_param<BindTargetParam>(Type::BindTarget);
+        out_param = default_param;
+        return parse_bind_target(
+            param_input,
+            std::get<BindTargetParam>(out_param),
+            same_type ? std::get<BindTargetParam>(parent_param) : default_param);
+    } break;
+
     case Type::StartApp: {
         auto default_param = default_mgr.get_action_param<AppParam>(Type::StartApp);
         out_param = default_param;
@@ -1575,6 +1584,20 @@ bool PipelineParser::parse_scroll(const json::value& input, Action::ScrollParam&
     }
 
     return parse_point_method(input, "target_method", output.target_method, default_value.target_method);
+}
+
+bool PipelineParser::parse_bind_target(
+    const json::value& input,
+    Action::BindTargetParam& output,
+    const Action::BindTargetParam& default_value)
+{
+    const auto win32 = input.find("win32").value_or(json::object { });
+    return input.is_object() && win32.is_object()
+           && get_and_check_value(win32, "method", output.win32.method, default_value.win32.method)
+           && (output.win32.method == "Window" || output.win32.method == "Desktop")
+           && get_and_check_value(win32, "class_regex", output.win32.class_regex, default_value.win32.class_regex)
+           && get_and_check_value(win32, "window_regex", output.win32.window_regex, default_value.win32.window_regex)
+           && get_and_check_value(input, "bind_timeout", output.bind_timeout, default_value.bind_timeout) && output.bind_timeout >= 0;
 }
 
 bool PipelineParser::parse_shell(const json::value& input, Action::ShellParam& output, const Action::ShellParam& default_value)

@@ -595,7 +595,7 @@ maajs::PromiseType Win32ControllerImpl::find(maajs::EnvType env)
 Win32ControllerImpl* Win32ControllerImpl::ctor(const maajs::CallbackInfo& info)
 {
     auto [hwnd, screencap_method, mouse_method, keyboard_method] = maajs::UnWrapArgs<Win32ControllerCtorParam, void>(info);
-    auto ctrl = MaaWin32ControllerCreate(reinterpret_cast<void*>(hwnd), screencap_method, mouse_method, keyboard_method);
+    auto ctrl = MaaWin32ControllerCreate(reinterpret_cast<void*>(hwnd.value_or(0)), screencap_method, mouse_method, keyboard_method);
     if (!ctrl) {
         return nullptr;
     }

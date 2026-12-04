@@ -51,6 +51,11 @@ class PipelineSchemaTest(unittest.TestCase):
         fixture = json.loads((ROOT / "test/schema/pipeline.schema.correct.json").read_text(encoding="utf-8"))
         self.validator.validate(fixture)
 
+    def test_bind_target_v1_and_v2(self):
+        self.validator.validate({"Window": {"action": "BindTarget", "win32": {"window_regex": "^Game$"}}})
+        self.validator.validate({"Desktop": {"action": {"type": "BindTarget", "param": {"win32": {"method": "Desktop"}}}}})
+        self.assertFalse(self.validator.is_valid({"Node": {"action": "BindTarget", "bind_timeout": -1}}))
+
     def test_ocr_condition_is_an_optional_string_in_v1_and_v2(self):
         for condition in ("", "$2 > 50", "$1 == $2", "$0 >= -1.5", None, True, 50, [], {}):
             for v2 in (False, True):

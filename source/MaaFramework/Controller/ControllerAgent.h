@@ -139,7 +139,8 @@ using Param = std::variant<
     AppParam,
     ScrollParam,
     ShellParam,
-    RelativeMoveParam>;
+    RelativeMoveParam,
+    MAA_CTRL_UNIT_NS::BindTargetParam>;
 
 struct Action
 {
@@ -166,6 +167,7 @@ struct Action
         shell,
         relative_move,
         inactive,
+        bind_target,
     } type = Type::invalid;
 
     Param param;
@@ -249,6 +251,7 @@ public: // for Actuator
     bool input_text(InputTextParam p);
     cv::Mat screencap();
 
+    bool bind_target(MAA_CTRL_UNIT_NS::BindTargetParam p);
     bool start_app(AppParam p);
     bool stop_app(AppParam p);
 
@@ -271,6 +274,7 @@ private:
     bool handle_long_press_key(const LongPressKeyParam& param);
     bool handle_input_text(const InputTextParam& param);
     bool handle_screencap();
+    bool handle_bind_target(const MAA_CTRL_UNIT_NS::BindTargetParam& target);
     bool handle_start_app(const AppParam& param);
     bool handle_stop_app(const AppParam& param);
     bool handle_key_down(const ClickKeyParam& param);

@@ -237,6 +237,7 @@ std::string ControllerAgent::get_uuid()
 
 bool ControllerAgent::get_resolution(int32_t& width, int32_t& height) const
 {
+    std::unique_lock lock(image_mutex_);
     if (image_raw_width_ == 0 || image_raw_height_ == 0) {
         return false;
     }
@@ -369,6 +370,12 @@ cv::Mat ControllerAgent::screencap()
         return { };
     }
     return cached_image();
+}
+
+bool ControllerAgent::bind_target(MAA_CTRL_UNIT_NS::BindTargetParam p)
+{
+    auto id = post({ .type = Action::Type::bind_target, .param = std::move(p) });
+    return wait(id) == MaaStatus_Succeeded;
 }
 
 bool ControllerAgent::start_app(AppParam p)
@@ -878,6 +885,25 @@ bool ControllerAgent::handle_screencap()
     return ret;
 }
 
+bool ControllerAgent::handle_bind_target(const MAA_CTRL_UNIT_NS::BindTargetParam& target)
+{
+    auto unit = std::dynamic_pointer_cast<MAA_CTRL_UNIT_NS::BindableUnit>(control_unit_);
+    if (!unit) {
+        LogError << "BindTarget is not supported for this controller type";
+        return false;
+    }
+    if (!unit->bind_target(target, need_to_stop_)) {
+        return false;
+    }
+
+    std::unique_lock lock(image_mutex_);
+    image_.release();
+    image_raw_width_ = 0;
+    image_raw_height_ = 0;
+    clear_target_image_size();
+    return true;
+}
+
 bool ControllerAgent::handle_start_app(const AppParam& param)
 {
     if (!control_unit_) {
@@ -1193,6 +1219,10 @@ bool ControllerAgent::run_action(typename AsyncRunner<Action>::Id id, Action act
         ret = handle_screencap();
         break;
 
+    case Action::Type::bind_target:
+        ret = handle_bind_target(std::get<MAA_CTRL_UNIT_NS::BindTargetParam>(action.param));
+        break;
+
     case Action::Type::start_app:
         ret = handle_start_app(std::get<AppParam>(action.param));
         break;
@@ -1256,6 +1286,7 @@ cv::Point ControllerAgent::preproc_touch_point(const cv::Point& p)
 
 bool ControllerAgent::postproc_screenshot(const cv::Mat& raw)
 {
+    std::unique_lock lock(image_mutex_);
     if (raw.empty()) {
         image_ = cv::Mat();
         LogError << "Empty screenshot";

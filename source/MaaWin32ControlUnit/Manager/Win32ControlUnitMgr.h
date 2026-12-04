@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <filesystem>
 #include <ostream>
 #include <unordered_map>
@@ -15,7 +16,9 @@
 
 MAA_CTRL_UNIT_NS_BEGIN
 
-class Win32ControlUnitMgr : public Win32ControlUnitAPI
+class Win32ControlUnitMgr
+    : public Win32ControlUnitAPI
+    , public BindableUnit
 {
 public:
     Win32ControlUnitMgr(
@@ -28,6 +31,7 @@ public:
 public: // from ControlUnitAPI
     virtual bool connect() override;
     virtual bool connected() const override;
+    bool bind_target(const BindTargetParam& target, const std::atomic_bool& stop) override;
 
     virtual bool request_uuid(/*out*/ std::string& uuid) override;
     virtual MaaControllerFeature get_features() const override;
@@ -73,6 +77,7 @@ private:
         ScreenDC,
     };
 
+    bool set_target(HWND hwnd, MaaWin32ScreencapMethod methods);
     std::unordered_map<ScreencapMethod, std::shared_ptr<ScreencapBase>> build_screencap_units() const;
     bool init_screencap();
     std::shared_ptr<InputBase> make_input(MaaWin32InputMethod method) const;
@@ -80,12 +85,14 @@ private:
     std::shared_ptr<ScreencapBase> speed_test(const std::unordered_map<ScreencapMethod, std::shared_ptr<ScreencapBase>>& units) const;
 
 private:
-    HWND hwnd_ = nullptr;
+    const HWND initial_hwnd_;
+    std::atomic<HWND> hwnd_ = nullptr;
     MaaWin32ScreencapMethod screencap_method_ = MaaWin32ScreencapMethod_None;
+    MaaWin32ScreencapMethod capture_methods_ = MaaWin32ScreencapMethod_None;
     MaaWin32InputMethod mouse_method_ = MaaWin32InputMethod_None;
     MaaWin32InputMethod keyboard_method_ = MaaWin32InputMethod_None;
 
-    bool connected_ = false;
+    std::atomic_bool connected_ = false;
     std::shared_ptr<InputBase> mouse_ = nullptr;
     std::shared_ptr<InputBase> keyboard_ = nullptr;
     std::shared_ptr<ScreencapBase> screencap_ = nullptr;

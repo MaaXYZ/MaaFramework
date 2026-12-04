@@ -49,6 +49,11 @@ declare global {
             text: string
         }
 
+        type BindTargetParam = {
+            win32: { method: 'Window' | 'Desktop'; class_regex: string; window_regex: string }
+            bind_timeout: number
+        }
+
         type AppParam = {
             package: string
         }
@@ -79,6 +84,7 @@ declare global {
             | ClickKeyParam
             | LongPressKeyParam
             | InputTextParam
+            | BindTargetParam
             | AppParam
             | ScrollParam
             | RelativeMoveParam
@@ -137,6 +143,10 @@ declare global {
             | {
                   action: 'inactive'
                   param: null
+              }
+            | {
+                  action: 'bind_target'
+                  param: BindTargetParam
               }
             | {
                   action: 'start_app' | 'stop_app'
@@ -276,7 +286,7 @@ declare global {
 
         class Win32Controller extends Controller {
             constructor(
-                hwnd: DesktopHandle,
+                hwnd: DesktopHandle | null,
                 screencap_method: ScreencapOrInputMethods,
                 mouse_method: ScreencapOrInputMethods,
                 keyboard_method: ScreencapOrInputMethods,

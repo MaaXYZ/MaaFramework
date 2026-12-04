@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <chrono>
 #include <string>
 #include <utility>
@@ -9,6 +10,7 @@
 
 #include <opencv2/core/mat.hpp>
 
+#include "MaaControlUnit/BindTargetParam.h"
 #include "MaaControlUnit/MaaControlUnitDef.h"
 #include "MaaFramework/MaaDef.h"
 
@@ -51,6 +53,14 @@ public:
 };
 
 // Capability mixins: optional interfaces that controllers may support
+
+class MAA_CONTROL_UNIT_TYPES_API BindableUnit
+{
+public:
+    virtual ~BindableUnit();
+
+    virtual bool bind_target(const BindTargetParam& target, const std::atomic_bool& stop) = 0;
+};
 
 class MAA_CONTROL_UNIT_TYPES_API ScrollableUnit
 {

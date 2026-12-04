@@ -85,10 +85,6 @@ MaaController* MaaWin32ControllerCreate(
 
 #else
 
-    if (!hWnd) {
-        LogWarn << "hWnd is nullptr";
-    }
-
     auto control_unit = MAA_NS::Win32ControlUnitLibraryHolder::create_control_unit(hWnd, screencap_method, mouse_method, keyboard_method);
 
     if (!control_unit) {

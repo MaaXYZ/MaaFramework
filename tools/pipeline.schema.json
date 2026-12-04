@@ -3201,6 +3201,74 @@
                 }
             }
         },
+        "BindTarget": {
+            "type": "object",
+            "properties": {
+                "win32": {
+                    "title": "Win32 Target",
+                    "type": "object",
+                    "properties": {
+                        "method": {
+                            "title": "Win32 Target Method",
+                            "description": "Window 按正则表达式查找窗口，Desktop 绑定整个桌面。",
+                            "enum": [
+                                "Window",
+                                "Desktop"
+                            ],
+                            "default": "Window"
+                        },
+                        "class_regex": {
+                            "title": "Window Class Regex",
+                            "description": "用于搜索窗口类名的正则表达式。",
+                            "$ref": "#/$defs/jsonRegex"
+                        },
+                        "window_regex": {
+                            "title": "Window Title Regex",
+                            "description": "用于搜索窗口标题的正则表达式。",
+                            "$ref": "#/$defs/jsonRegex"
+                        }
+                    },
+                    "$ref": "#/$defs/jsonComments",
+                    "unevaluatedProperties": false
+                },
+                "bind_timeout": {
+                    "title": "Bind Timeout",
+                    "description": "等待目标出现的最长毫秒数。0 表示只查找一次。",
+                    "default": 20000,
+                    "$ref": "#/$defs/jsonNInt32"
+                }
+            }
+        },
+        "BindTargetV1": {
+            "properties": {
+                "action": {
+                    "const": "BindTarget"
+                }
+            },
+            "allOf": [
+                {
+                    "$ref": "#/$defs/BindTarget"
+                }
+            ]
+        },
+        "BindTargetV2": {
+            "properties": {
+                "type": {
+                    "const": "BindTarget"
+                },
+                "param": {
+                    "unevaluatedProperties": false,
+                    "allOf": [
+                        {
+                            "$ref": "#/$defs/BindTarget"
+                        },
+                        {
+                            "$ref": "#/$defs/jsonComments"
+                        }
+                    ]
+                }
+            }
+        },
         "StartApp": {
             "type": "object",
             "properties": {
@@ -3669,6 +3737,7 @@
                 "KeyDown",
                 "KeyUp",
                 "InputText",
+                "BindTarget",
                 "StartApp",
                 "StopApp",
                 "StopTask",
@@ -3817,6 +3886,12 @@
                             "$ref": "#/$defs/InputText/properties/input_text"
                         }
                     ]
+                },
+                "win32": {
+                    "$ref": "#/$defs/BindTarget/properties/win32"
+                },
+                "bind_timeout": {
+                    "$ref": "#/$defs/BindTarget/properties/bind_timeout"
                 },
                 "package": {
                     "anyOf": [
@@ -4213,6 +4288,9 @@
                     "$ref": "#/$defs/InputTextV1"
                 },
                 {
+                    "$ref": "#/$defs/BindTargetV1"
+                },
+                {
                     "$ref": "#/$defs/StartAppV1"
                 },
                 {
@@ -4298,6 +4376,9 @@
                         },
                         {
                             "$ref": "#/$defs/InputTextV2"
+                        },
+                        {
+                            "$ref": "#/$defs/BindTargetV2"
                         },
                         {
                             "$ref": "#/$defs/StartAppV2"
@@ -4477,7 +4558,7 @@
                     "title": "Action Property",
                     "description": "执行的动作。可选，默认 `DoNothing` 。",
                     "$ref": "#/$defs/ActionProperty",
-                    "markdownDescription": "*string* | *object* (v2)\n\n执行的动作。可选，默认 `DoNothing` 。\n\n可选的值：`DoNothing` | `Click` | `LongPress` | `Swipe` | `MultiSwipe` | `TouchDown` | `TouchMove` | `TouchUp` | `ClickKey` | `LongPressKey` | `KeyDown` | `KeyUp` | `InputText` | `StartApp` | `StopApp` | `StopTask` | `Command` | `Custom`\n\n详见 [动作类型](#动作类型)。"
+                    "markdownDescription": "*string* | *object* (v2)\n\n执行的动作。可选，默认 `DoNothing` 。\n\n可选的值：`DoNothing` | `Click` | `LongPress` | `Swipe` | `MultiSwipe` | `TouchDown` | `TouchMove` | `TouchUp` | `ClickKey` | `LongPressKey` | `KeyDown` | `KeyUp` | `InputText` | `BindTarget` | `StartApp` | `StopApp` | `StopTask` | `Command` | `Custom`\n\n详见 [动作类型](#动作类型)。"
                 },
                 "next": {
                     "title": "Next Property",

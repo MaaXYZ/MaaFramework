@@ -1,6 +1,10 @@
 #include "Win32ControlUnitMgr.h"
 
+#include <algorithm>
 #include <chrono>
+#include <optional>
+#include <sstream>
+#include <thread>
 
 #include "MaaFramework/MaaMsg.h"
 #include "MaaUtils/Encoding.h"
@@ -27,13 +31,82 @@
 
 MAA_CTRL_UNIT_NS_BEGIN
 
+namespace
+{
+BOOL CALLBACK collect_visible_window(HWND hwnd, LPARAM data)
+{
+    if (IsWindowVisible(hwnd)) {
+        reinterpret_cast<std::vector<HWND>*>(data)->push_back(hwnd);
+    }
+    return TRUE;
+}
+
+bool matches_window(HWND hwnd, const boost::wregex& class_regex, const boost::wregex& title_regex)
+{
+    wchar_t class_name[256];
+    if (!GetClassNameW(hwnd, class_name, ARRAYSIZE(class_name)) || !boost::regex_search(class_name, class_regex)) {
+        return false;
+    }
+    // Read the stored caption. GetWindowTextW can send WM_GETTEXT to a local UI thread waiting for this action.
+    wchar_t title[32768];
+    const int length = InternalGetWindowText(hwnd, title, ARRAYSIZE(title));
+    return boost::regex_search(title, title + length, title_regex);
+}
+
+std::optional<HWND> resolve_bind_target(const BindTargetParam& target, const std::atomic_bool& stop)
+{
+    const auto& selector = target.win32;
+    if (selector.method == "Desktop") {
+        return HWND { };
+    }
+    if (selector.class_regex.empty() && selector.window_regex.empty()) {
+        LogError << "Window requires class_regex or window_regex";
+        return std::nullopt;
+    }
+    const auto class_regex = regex_valid(to_u16(selector.class_regex));
+    const auto title_regex = regex_valid(to_u16(selector.window_regex));
+    if (!class_regex || !title_regex) {
+        return std::nullopt;
+    }
+
+    using Clock = std::chrono::steady_clock;
+    const auto deadline = Clock::now() + std::chrono::milliseconds(target.bind_timeout);
+    do {
+        if (stop) {
+            return std::nullopt;
+        }
+        std::vector<HWND> windows;
+        EnumWindows(collect_visible_window, reinterpret_cast<LPARAM>(&windows));
+        HWND match = nullptr;
+        for (HWND hwnd : windows) {
+            if (!matches_window(hwnd, *class_regex, *title_regex)) {
+                continue;
+            }
+            if (match) {
+                LogError << "Window selector matched multiple windows";
+                return std::nullopt;
+            }
+            match = hwnd;
+        }
+        if (match) {
+            return match;
+        }
+        std::this_thread::sleep_until(std::min(deadline, Clock::now() + std::chrono::milliseconds(50)));
+    } while (Clock::now() < deadline);
+    LogError << "Window selector timed out";
+    return std::nullopt;
+}
+} // namespace
+
 Win32ControlUnitMgr::Win32ControlUnitMgr(
     HWND hWnd,
     MaaWin32ScreencapMethod screencap_method,
     MaaWin32InputMethod mouse_method,
     MaaWin32InputMethod keyboard_method)
-    : hwnd_(hWnd)
+    : initial_hwnd_(hWnd)
+    , hwnd_(hWnd)
     , screencap_method_(screencap_method)
+    , capture_methods_(hWnd ? screencap_method : screencap_method & MaaWin32ScreencapMethod_DXGI_DesktopDup)
     , mouse_method_(mouse_method)
     , keyboard_method_(keyboard_method)
     , background_keyboard_(std::make_shared<BackgroundManagedKeyInput>(hWnd))
@@ -59,18 +132,15 @@ bool Win32ControlUnitMgr::connect()
     }
 #endif
 
-    if (hwnd_) {
-        if (!IsWindow(hwnd_)) {
-            LogError << "hwnd_ is invalid";
-            return false;
-        }
-    }
-    else {
-        LogWarn << "hwnd_ is nullptr";
+    if (hwnd_ && !IsWindow(hwnd_)) {
+        LogError << "hwnd_ is invalid";
+        return false;
     }
 
-    if (!init_screencap()) {
-        return false;
+    // Without a window, the host is still available for StartApp and BindTarget.
+    if ((screencap_method_ && !capture_methods_) || !init_screencap()) {
+        connected_ = !hwnd_;
+        return connected_;
     }
 
     if (mouse_method_ == keyboard_method_) {
@@ -86,12 +156,56 @@ bool Win32ControlUnitMgr::connect()
     return true;
 }
 
+bool Win32ControlUnitMgr::bind_target(const BindTargetParam& target, const std::atomic_bool& stop)
+{
+    if (!connected_) {
+        return false;
+    }
+    std::optional<HWND> hwnd;
+    try {
+        hwnd = resolve_bind_target(target, stop);
+    }
+    catch (const std::runtime_error& error) {
+        LogError << "Window regex search failed" << error.what();
+        return false;
+    }
+    if (!hwnd || stop) {
+        return false;
+    }
+    const auto methods =
+        screencap_method_ & (*hwnd ? ~MaaWin32ScreencapMethod_DXGI_DesktopDup : MaaWin32ScreencapMethod_DXGI_DesktopDup);
+    if (screencap_method_ && !methods) {
+        LogError << "No configured screencap method supports this target";
+        return false;
+    }
+    if (*hwnd == hwnd_ && methods == capture_methods_ && connected() && (!methods || screencap_)) {
+        return true;
+    }
+
+    const HWND previous = hwnd_;
+    const auto previous_methods = capture_methods_;
+    if (set_target(*hwnd, methods) && (!methods || screencap_) && !stop) {
+        return true;
+    }
+    set_target(previous, previous_methods);
+    return false;
+}
+
+bool Win32ControlUnitMgr::set_target(HWND hwnd, MaaWin32ScreencapMethod methods)
+{
+    hwnd_ = hwnd;
+    capture_methods_ = methods;
+    background_keyboard_ = std::make_shared<BackgroundManagedKeyInput>(hwnd);
+    return connect()
+           && (managed_keys_.empty() || background_keyboard_->set_managed_keys({ managed_keys_.begin(), managed_keys_.end() }));
+}
+
 std::unordered_map<Win32ControlUnitMgr::ScreencapMethod, std::shared_ptr<ScreencapBase>> Win32ControlUnitMgr::build_screencap_units() const
 {
     std::unordered_map<ScreencapMethod, std::shared_ptr<ScreencapBase>> units;
 
     const auto add = [&](MaaWin32ScreencapMethod flag, ScreencapMethod method, auto factory) {
-        if (screencap_method_ & flag) {
+        if (capture_methods_ & flag) {
             units.emplace(method, factory());
         }
     };
@@ -116,7 +230,7 @@ std::unordered_map<Win32ControlUnitMgr::ScreencapMethod, std::shared_ptr<Screenc
 
 bool Win32ControlUnitMgr::init_screencap()
 {
-    if (screencap_method_ == MaaWin32ScreencapMethod_None) {
+    if (capture_methods_ == MaaWin32ScreencapMethod_None) {
         LogWarn << "No screencap method selected";
         return true;
     }
@@ -139,6 +253,8 @@ bool Win32ControlUnitMgr::init_screencap()
 std::shared_ptr<InputBase> Win32ControlUnitMgr::make_input(MaaWin32InputMethod method) const
 {
     switch (method) {
+    case MaaWin32InputMethod_None:
+        return nullptr;
     case MaaWin32InputMethod_Seize:
         return std::make_shared<SeizeInput>(hwnd_, false);
     case MaaWin32InputMethod_SendMessage:
@@ -234,7 +350,7 @@ bool Win32ControlUnitMgr::connected() const
         return false;
     }
 
-    if (hwnd_ && !IsWindow(hwnd_)) {
+    if (initial_hwnd_ && hwnd_ && !IsWindow(hwnd_)) {
         return false;
     }
 
@@ -243,12 +359,8 @@ bool Win32ControlUnitMgr::connected() const
 
 bool Win32ControlUnitMgr::request_uuid(std::string& uuid)
 {
-    if (!hwnd_) {
-        LogWarn << "hwnd_ is nullptr";
-    }
-
     std::stringstream ss;
-    ss << hwnd_;
+    ss << initial_hwnd_;
     uuid = std::move(ss).str();
 
     return true;
@@ -257,6 +369,9 @@ bool Win32ControlUnitMgr::request_uuid(std::string& uuid)
 MaaControllerFeature Win32ControlUnitMgr::get_features() const
 {
     MaaControllerFeature feat = MaaControllerFeature_None;
+    if (screencap_method_ == MaaWin32ScreencapMethod_None) {
+        feat |= MaaControllerFeature_NoScalingTouchPoints;
+    }
     if (mouse_) {
         feat |= mouse_->get_features() & MaaControllerFeature_UseMouseDownAndUpInsteadOfClick;
     }
@@ -634,7 +749,7 @@ json::object Win32ControlUnitMgr::get_info() const
 {
     json::object info;
     info["type"] = "win32";
-    info["hwnd"] = reinterpret_cast<uint64_t>(hwnd_);
+    info["hwnd"] = reinterpret_cast<uint64_t>(hwnd_.load());
     info["screencap_method"] = static_cast<int64_t>(screencap_method_);
     info["mouse_method"] = static_cast<int64_t>(mouse_method_);
     info["keyboard_method"] = static_cast<int64_t>(keyboard_method_);
