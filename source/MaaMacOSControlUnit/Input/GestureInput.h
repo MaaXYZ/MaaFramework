@@ -1,5 +1,7 @@
 #pragma once
 
+#include <mutex>
+
 #include "PostToPidInput.h"
 
 MAA_CTRL_UNIT_NS_BEGIN
@@ -34,7 +36,15 @@ private:
     };
 
     bool post_gesture(CGScrollPhase phase, double x, double y, double dx, double dy);
-    bool touching_ = false;
+    bool end_gesture();
+    enum class State
+    {
+        Idle,
+        Active,
+        ReleasePending,
+    };
+    std::mutex gesture_mutex_;
+    State state_ = State::Idle;
     bool seed_pending_ = false;
 
     uint64_t event_timestamp_ns() const;

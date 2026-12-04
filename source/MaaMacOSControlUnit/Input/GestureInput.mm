@@ -18,16 +18,19 @@ MAA_CTRL_UNIT_NS_BEGIN
 
 GestureInput::~GestureInput()
 {
-    if (touching_) {
-        touch_up(0);
-    }
+    touch_up(0);
 }
 
 bool GestureInput::touch_down(int contact, int x, int y, int pressure)
 {
     std::ignore = pressure;
-    if (contact != 0 || touching_) {
-        LogError << "Gesture requires contact 0 and no active touch" << VAR(contact) << VAR(touching_);
+    std::scoped_lock lock(gesture_mutex_);
+    if (contact != 0 || state_ == State::Active) {
+        LogError << "Gesture requires contact 0 and no active touch" << VAR(contact);
+        return false;
+    }
+
+    if (state_ == State::ReleasePending && !end_gesture()) {
         return false;
     }
 
@@ -38,7 +41,7 @@ bool GestureInput::touch_down(int contact, int x, int y, int pressure)
     }
     latest_touch_x_ = x;
     latest_touch_y_ = y;
-    touching_ = true;
+    state_ = State::Active;
     seed_pending_ = true;
     return true;
 }
@@ -50,7 +53,8 @@ static constexpr double GestureScaleY = 292.0 / 232.0;
 bool GestureInput::touch_move(int contact, int x, int y, int pressure)
 {
     std::ignore = pressure;
-    if (contact != 0 || !touching_) {
+    std::scoped_lock lock(gesture_mutex_);
+    if (contact != 0 || state_ != State::Active) {
         LogError << "Gesture move requires an active touch on contact 0" << VAR(contact);
         return false;
     }
@@ -72,14 +76,21 @@ bool GestureInput::touch_up(int contact)
         LogError << "Gesture only supports contact 0" << VAR(contact);
         return false;
     }
+    std::scoped_lock lock(gesture_mutex_);
+    return end_gesture();
+}
+
+bool GestureInput::end_gesture()
+{
     // ControllerAgent may release a contact after a failed down or during cleanup.
-    if (!touching_) {
+    if (state_ == State::Idle) {
         return true;
     }
     if (!post_gesture(kCGScrollPhaseEnded, latest_touch_x_, latest_touch_y_, 0, 0)) {
+        state_ = State::ReleasePending;
         return false;
     }
-    touching_ = false;
+    state_ = State::Idle;
     seed_pending_ = false;
     return true;
 }
