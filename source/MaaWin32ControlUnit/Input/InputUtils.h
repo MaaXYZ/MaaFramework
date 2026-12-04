@@ -3,7 +3,10 @@
 #include "Base/ForegroundUtils.h"
 #include "Common/Conf.h"
 #include "MaaControlUnit/ControlUnitAPI.h"
+#include "MaaUtils/Logger.h"
 #include "MaaUtils/SafeWindows.hpp"
+
+#include <atomic>
 
 MAA_CTRL_UNIT_NS_BEGIN
 
@@ -36,6 +39,16 @@ public:
 #ifndef MAA_WIN32_COMPATIBLE
         if (hwnd) {
             prev_ctx_ = SetThreadDpiAwarenessContext(GetWindowDpiAwarenessContext(hwnd));
+            // 目标进程的系统 DPI 与本进程不同时，其 System Aware 上下文无法用于本线程，切换会失败
+            // 同一窗口只告警一次，避免每条鼠标消息都刷日志
+            static std::atomic<HWND> s_last_failed_hwnd = nullptr;
+            if (!prev_ctx_) {
+                DWORD error = GetLastError();
+                if (s_last_failed_hwnd.exchange(hwnd) != hwnd) {
+                    LogWarn << "Failed to switch to window DPI awareness context, input coordinates may be offset"
+                            << VAR_VOIDP(hwnd) << VAR(error);
+                }
+            }
         }
 #endif
     }
