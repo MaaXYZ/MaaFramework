@@ -1483,9 +1483,11 @@ class CustomController(Controller):
             CustomController._c_get_info_agent,
         )
 
-        self._handle = Library.framework().MaaCustomControllerCreate(
+        self._handle = Library.framework().MaaCustomControllerCreateV2(
             self.c_handle,
             self.c_arg,
+            MaaCustomControllerCallbacks.ABI_VERSION,
+            ctypes.sizeof(self._callbacks),
         )
 
         if not self._handle:
@@ -1975,10 +1977,12 @@ class CustomController(Controller):
         return int(True)
 
     def _set_custom_api_properties(self):
-        Library.framework().MaaCustomControllerCreate.restype = MaaControllerHandle
-        Library.framework().MaaCustomControllerCreate.argtypes = [
+        Library.framework().MaaCustomControllerCreateV2.restype = MaaControllerHandle
+        Library.framework().MaaCustomControllerCreateV2.argtypes = [
             ctypes.POINTER(MaaCustomControllerCallbacks),
             ctypes.c_void_p,
+            ctypes.c_uint32,
+            ctypes.c_uint64,
         ]
 
 

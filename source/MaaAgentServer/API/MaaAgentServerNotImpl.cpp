@@ -38,6 +38,12 @@ MaaController* MaaCustomControllerCreate(MaaCustomControllerCallbacks*, void*)
     return nullptr;
 }
 
+MaaController* MaaCustomControllerCreateV2(const MaaCustomControllerCallbacks*, void*, uint32_t, MaaSize)
+{
+    LogError << "MaaAgentServer Not implement this API, Please use MaaFramework";
+    return nullptr;
+}
+
 MaaController* MaaCustomControllerCreateFromLibrary(const char*, const char*)
 {
     LogError << "MaaAgentServer Not implement this API, Please use MaaFramework";

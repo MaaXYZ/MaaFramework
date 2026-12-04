@@ -1020,7 +1020,7 @@ CustomControllerImpl* CustomControllerImpl::ctor(const maajs::CallbackInfo& info
 
     auto actor = std::make_shared<maajs::ObjectRefType>(maajs::PersistentObject(info[0].As<maajs::ObjectType>()));
     auto context = std::make_unique<CustomControllerContext>();
-    auto ctrl = MaaCustomControllerCreate(&CustomCallbacks, context.get());
+    auto ctrl = MaaCustomControllerCreateV2(&CustomCallbacks, context.get(), MAA_CUSTOM_CONTROLLER_ABI_VERSION, sizeof(CustomCallbacks));
     if (!ctrl) {
         return nullptr;
     }

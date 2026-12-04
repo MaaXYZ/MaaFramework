@@ -167,6 +167,24 @@ MaaController* MaaCustomControllerCreate(MaaCustomControllerCallbacks* controlle
     return new MAA_CTRL_NS::ControllerAgent(std::move(control_unit));
 }
 
+MaaController* MaaCustomControllerCreateV2(
+    const MaaCustomControllerCallbacks* controller,
+    void* controller_arg,
+    uint32_t abi_version,
+    MaaSize struct_size)
+{
+    if (abi_version != MAA_CUSTOM_CONTROLLER_ABI_VERSION) {
+        LogError << "Unsupported custom controller callback ABI" << VAR(abi_version);
+        return nullptr;
+    }
+
+    auto control_unit = MAA_NS::CustomControlUnitLibraryHolder::create_control_unit(controller, controller_arg, struct_size);
+    if (!control_unit) {
+        return nullptr;
+    }
+    return new MAA_CTRL_NS::ControllerAgent(std::move(control_unit));
+}
+
 MaaController* MaaCustomControllerCreateFromLibrary(const char* library_path, const char* config_json)
 {
     if (!library_path || !*library_path) {

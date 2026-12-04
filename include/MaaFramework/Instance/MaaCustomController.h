@@ -14,6 +14,8 @@
 #include "../MaaDef.h"
 #include "../MaaPort.h"
 
+#define MAA_CUSTOM_CONTROLLER_ABI_VERSION 1u
+
 #ifdef __cplusplus
 extern "C"
 {
@@ -22,12 +24,9 @@ extern "C"
     /**
      * @brief The custom controller API.
      *
-     * To create a custom controller, you need to implement this API.
-     * Append new callbacks at the end to preserve the ABI of tables supplied by controller libraries.
-     *
-     * You do not have to implement all the functions in this API. Instead, just implement the
-     * functions you need. Do note that if an unimplemented function is called, the framework will
-     * likely crash.
+     * The frozen MaaCustomControllerCreate layout has connected in the second slot and ends at get_info.
+     * Versioned tables preserve the order and signatures of this prefix and append optional callbacks at the end.
+     * Initialize unused slots to NULL.
      */
     struct MaaCustomControllerCallbacks
     {
