@@ -172,8 +172,7 @@ bool Win32ControlUnitMgr::bind_target(const BindTargetParam& target, const std::
     if (!hwnd || stop) {
         return false;
     }
-    const auto methods =
-        screencap_method_ & (*hwnd ? ~MaaWin32ScreencapMethod_DXGI_DesktopDup : MaaWin32ScreencapMethod_DXGI_DesktopDup);
+    const auto methods = screencap_method_ & (*hwnd ? ~MaaWin32ScreencapMethod_DXGI_DesktopDup : MaaWin32ScreencapMethod_DXGI_DesktopDup);
     if (screencap_method_ && !methods) {
         LogError << "No configured screencap method supports this target";
         return false;
@@ -196,8 +195,7 @@ bool Win32ControlUnitMgr::set_target(HWND hwnd, MaaWin32ScreencapMethod methods)
     hwnd_ = hwnd;
     capture_methods_ = methods;
     background_keyboard_ = std::make_shared<BackgroundManagedKeyInput>(hwnd);
-    return connect()
-           && (managed_keys_.empty() || background_keyboard_->set_managed_keys({ managed_keys_.begin(), managed_keys_.end() }));
+    return connect() && (managed_keys_.empty() || background_keyboard_->set_managed_keys({ managed_keys_.begin(), managed_keys_.end() }));
 }
 
 std::unordered_map<Win32ControlUnitMgr::ScreencapMethod, std::shared_ptr<ScreencapBase>> Win32ControlUnitMgr::build_screencap_units() const
