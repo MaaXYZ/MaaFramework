@@ -135,6 +135,8 @@ public:
     static std::shared_ptr<MAA_CTRL_UNIT_NS::CustomControlUnitAPI>
         create_control_unit(MaaCustomControllerCallbacks* controller, void* controller_arg);
     static std::shared_ptr<MAA_CTRL_UNIT_NS::CustomControlUnitAPI>
+        create_control_unit(const MaaCustomControllerCallbacks* controller, void* controller_arg, MaaSize struct_size);
+    static std::shared_ptr<MAA_CTRL_UNIT_NS::CustomControlUnitAPI>
         create_control_unit_from_library(const std::filesystem::path& library_path, const char* config);
 
 private:

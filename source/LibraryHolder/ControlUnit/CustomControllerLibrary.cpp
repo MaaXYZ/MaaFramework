@@ -13,13 +13,30 @@ MAA_NS_BEGIN
 
 namespace
 {
+struct CallbackInstance
+{
+    MaaCustomControllerCallbacks callbacks { };
+    std::shared_ptr<MAA_CTRL_UNIT_NS::CustomControlUnitAPI> unit;
+
+    bool create(const MaaCustomControllerCallbacks* table, void* arg, MaaSize struct_size)
+    {
+        const auto size = static_cast<size_t>(std::min<MaaSize>(sizeof(callbacks), struct_size));
+        if (!table || !size || size % sizeof(callbacks.connect) != 0) {
+            LogError << "Invalid custom controller callback table" << VAR(struct_size);
+            return false;
+        }
+        std::memcpy(&callbacks, table, size);
+        unit = CustomControlUnitLibraryHolder::create_control_unit(&callbacks, arg);
+        return unit != nullptr;
+    }
+};
+
 struct ControllerInstance
 {
     CustomControlUnitLibraryHolder::Module library;
-    MaaCustomControllerCallbacks callbacks { };
+    CallbackInstance controller;
     void* arg = nullptr;
     decltype(&ReleaseCustomController) release = nullptr;
-    std::shared_ptr<MAA_CTRL_UNIT_NS::CustomControlUnitAPI> unit;
 
     explicit ControllerInstance(const std::filesystem::path& path)
         : library(path)
@@ -28,7 +45,7 @@ struct ControllerInstance
 
     ~ControllerInstance()
     {
-        unit.reset();
+        controller.unit.reset();
         if (release) {
             try {
                 release(arg);
@@ -65,17 +82,22 @@ struct ControllerInstance
         arg = result.controller_arg;
         release = release_instance;
 
-        const auto size = static_cast<size_t>(std::min<MaaSize>(sizeof(callbacks), result.callbacks_size));
-        if (!result.callbacks || !size || size % sizeof(callbacks.connect) != 0) {
-            LogError << "Invalid custom controller callback table" << VAR(path) << VAR(result.callbacks_size);
-            return false;
-        }
-        std::memcpy(&callbacks, result.callbacks, size);
-        unit = CustomControlUnitLibraryHolder::create_control_unit(&callbacks, arg);
-        return unit != nullptr;
+        return controller.create(result.callbacks, arg, result.callbacks_size);
     }
 };
 } // namespace
+
+std::shared_ptr<MAA_CTRL_UNIT_NS::CustomControlUnitAPI> CustomControlUnitLibraryHolder::create_control_unit(
+    const MaaCustomControllerCallbacks* controller,
+    void* controller_arg,
+    MaaSize struct_size)
+{
+    auto instance = std::make_shared<CallbackInstance>();
+    if (!instance->create(controller, controller_arg, struct_size)) {
+        return nullptr;
+    }
+    return { instance, instance->unit.get() };
+}
 
 std::shared_ptr<MAA_CTRL_UNIT_NS::CustomControlUnitAPI>
     CustomControlUnitLibraryHolder::create_control_unit_from_library(const std::filesystem::path& library_path, const char* config)
@@ -104,7 +126,7 @@ std::shared_ptr<MAA_CTRL_UNIT_NS::CustomControlUnitAPI>
     }
 
     // A recording controller can keep this control unit alive after the original controller is destroyed.
-    return { instance, instance->unit.get() };
+    return { instance, instance->controller.unit.get() };
 }
 
 MAA_NS_END

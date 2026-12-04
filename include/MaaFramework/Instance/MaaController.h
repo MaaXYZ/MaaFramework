@@ -89,7 +89,20 @@ extern "C"
      */
     MAA_FRAMEWORK_API MaaController* MaaAndroidNativeControllerCreate(const char* config_json);
 
+    /// Borrows the frozen callback table, its functions and controller_arg until the last control unit reference is released.
     MAA_FRAMEWORK_API MaaController* MaaCustomControllerCreate(MaaCustomControllerCallbacks* controller, void* controller_arg);
+
+    /**
+     * Pass MAA_CUSTOM_CONTROLLER_ABI_VERSION and the byte size of the caller's table.
+     * Copies complete known slots during creation. Omitted trailing slots are NULL and unknown trailing slots are ignored.
+     * Keep the callback functions and controller_arg (passed as trans_arg) valid until the last control unit reference is released.
+     * Returns NULL for an unsupported ABI version, a NULL table, or a known prefix that is empty or ends within a slot.
+     */
+    MAA_FRAMEWORK_API MaaController* MaaCustomControllerCreateV2(
+        const MaaCustomControllerCallbacks* controller,
+        void* controller_arg,
+        uint32_t abi_version,
+        MaaSize struct_size);
 
     /**
      * Load an exact UTF-8 library path and call its native controller factory.

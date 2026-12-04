@@ -14,6 +14,8 @@ from maa.context import Context
 from maa.controller import Controller
 from maa.define import (
     MaaBool,
+    MaaControllerHandle,
+    MaaCustomControllerCallbacks,
     MaaImageBufferHandle,
     MaaSize,
     MaaStatus,
@@ -263,6 +265,81 @@ class TaskerInputValidationTest(BoundTaskerTest):
         self.assertEqual(name.get(), "sentinel")
         self.assertEqual(count.value, 123)
         self.assertEqual(status.value, 456)
+
+
+class CustomControllerAbiTest(unittest.TestCase):
+    def setUp(self):
+        self.actor = RecordingController()
+        self.lib = Library.framework()
+
+    def controller(self, handle):
+        self.assertTrue(handle)
+        self.addCleanup(self.lib.MaaControllerDestroy, handle)
+        return Controller(handle)
+
+    def test_legacy_slots_and_borrowed_table(self):
+        # An independently declared v6.0.0-beta.3 table, including the slots between request_uuid and get_info.
+        class Legacy(ctypes.Structure):
+            _fields_ = [
+                ("connect", MaaCustomControllerCallbacks.ConnectFunc),
+                ("connected", MaaCustomControllerCallbacks.ConnectedFunc),
+                ("request_uuid", MaaCustomControllerCallbacks.RequestUuidFunc),
+                ("unused", MaaCustomControllerCallbacks.ConnectFunc * 17),
+                ("get_info", MaaCustomControllerCallbacks.GetInfoFunc),
+            ]
+
+        callbacks = self.actor._callbacks
+        self.legacy_table = Legacy(
+            connect=callbacks.connect,
+            connected=callbacks.connected,
+            request_uuid=callbacks.request_uuid,
+            get_info=callbacks.get_info,
+        )
+        create = self.lib["MaaCustomControllerCreate"]
+        create.argtypes = [ctypes.POINTER(Legacy), ctypes.c_void_p]
+        create.restype = MaaControllerHandle
+        ctrl = self.controller(create(ctypes.byref(self.legacy_table), self.actor.c_arg))
+        self.assertFalse(ctrl.connected)
+        self.assertTrue(ctrl.post_connection().wait().succeeded)
+        self.assertTrue(ctrl.connected)
+        self.assertEqual(ctrl.uuid, "api-contract-controller")
+        self.assertEqual(ctrl.info["fixture"], "接口测试")
+        self.legacy_table.connected = MaaCustomControllerCallbacks.ConnectedFunc(lambda arg: False)
+        self.assertFalse(ctrl.connected)
+
+    def test_short_table_copies_connect_and_defaults_the_tail(self):
+        class Prefix(ctypes.Structure):
+            _fields_ = [("connect", MaaCustomControllerCallbacks.ConnectFunc)]
+
+        table = Prefix(self.actor._callbacks.connect)
+        pointer = ctypes.cast(ctypes.byref(table), ctypes.POINTER(MaaCustomControllerCallbacks))
+        ctrl = self.controller(self.lib.MaaCustomControllerCreateV2(pointer, self.actor.c_arg, 1, ctypes.sizeof(table)))
+        table.connect = MaaCustomControllerCallbacks.ConnectFunc()
+        self.assertTrue(ctrl.post_connection().wait().succeeded)
+        self.assertIn(("connect",), self.actor.calls)
+        self.assertTrue(ctrl.connected)
+        self.assertEqual(ctrl.info, {"type": "custom"})
+
+    def test_extended_table_copies_known_slots(self):
+        class Extended(ctypes.Structure):
+            _fields_ = [("known", MaaCustomControllerCallbacks), ("future", MaaCustomControllerCallbacks.ConnectFunc)]
+
+        table = Extended(known=self.actor._callbacks, future=self.actor._callbacks.connect)
+        ctrl = self.controller(
+            self.lib.MaaCustomControllerCreateV2(ctypes.byref(table.known), self.actor.c_arg, 1, ctypes.sizeof(table))
+        )
+        table.known = MaaCustomControllerCallbacks()
+        self.assertFalse(ctrl.connected)
+        self.assertTrue(ctrl.post_connection().wait().succeeded)
+        self.assertTrue(ctrl.connected)
+        self.assertEqual(ctrl.info["fixture"], "接口测试")
+
+    def test_invalid_version_or_prefix(self):
+        table = self.actor.c_handle
+        size = ctypes.sizeof(self.actor._callbacks)
+        for pointer, version, length in ((table, 2, size), (None, 1, size), (table, 1, 0), (table, 1, size - 1)):
+            with self.subTest(version=version, length=length, null=pointer is None):
+                self.assertFalse(self.lib.MaaCustomControllerCreateV2(pointer, self.actor.c_arg, version, length))
 
 
 class ControllerInputValidationTest(BoundTaskerTest):

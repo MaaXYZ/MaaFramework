@@ -175,6 +175,7 @@ export using ::MaaWin32ControllerCreate;
 export using ::MaaMacOSControllerCreate;
 export using ::MaaAndroidNativeControllerCreate;
 export using ::MaaCustomControllerCreate;
+export using ::MaaCustomControllerCreateV2;
 export using ::MaaCustomControllerCreateFromLibrary;
 export using ::MaaDbgControllerCreate;
 export using ::MaaReplayControllerCreate;
@@ -217,6 +218,7 @@ export using ::MaaControllerGetInfo;
 
 // Instance/MaaCustomController.h
 
+export constexpr auto _MaaCustomControllerAbiVersion = MAA_CUSTOM_CONTROLLER_ABI_VERSION;
 export using ::MaaCustomControllerCallbacks;
 
 // Instance/MaaResource.h

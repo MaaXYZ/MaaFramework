@@ -809,6 +809,8 @@ MaaAgentClientHandle = ctypes.c_void_p
 
 
 class MaaCustomControllerCallbacks(ctypes.Structure):
+    ABI_VERSION = 1
+
     ConnectFunc = FUNCTYPE(
         MaaBool,
         ctypes.c_void_p,

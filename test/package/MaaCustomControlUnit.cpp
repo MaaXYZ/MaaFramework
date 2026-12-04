@@ -1,5 +1,12 @@
 #include <MaaControlUnit/MaaControlUnitAPI.h>
 
+#include <cstddef>
+
+constexpr auto slot_size = sizeof(MaaCustomControllerCallbacks::connect);
+static_assert(offsetof(MaaCustomControllerCallbacks, connected) == slot_size);
+static_assert(offsetof(MaaCustomControllerCallbacks, get_info) == 20 * slot_size);
+static_assert(sizeof(MaaCustomControllerCallbacks) == 21 * slot_size);
+
 using namespace MAA_CTRL_UNIT_NS;
 
 class ScrollProbe final : public ScrollableUnit
