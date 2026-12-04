@@ -2,7 +2,12 @@
 
 #include <filesystem>
 
+#include "General/HdcActivity.h"
+#include "General/HdcConnection.h"
+#include "General/HdcDeviceInfo.h"
+#include "Input/HdcShellInput.h"
 #include "MaaControlUnit/ControlUnitAPI.h"
+#include "Screencap/HdcScreencap.h"
 
 MAA_CTRL_UNIT_NS_BEGIN
 
@@ -57,6 +62,12 @@ private:
     const MaaHarmonyOSInputMethod input_methods_;
     const json::value config_;
     const std::filesystem::path agent_path_;
+
+    HdcConnection connection_;
+    HdcDeviceInfo device_info_;
+    HdcActivity activity_;
+    HdcScreencap screencap_;
+    HdcShellInput input_;
 };
 
 MAA_CTRL_UNIT_NS_END
