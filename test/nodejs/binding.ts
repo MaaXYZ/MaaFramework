@@ -99,15 +99,15 @@ async function api_test() {
     assert.equal(maa.HarmonyOSScreencapMethod.Default, '3')
     assert.equal(maa.HarmonyOSInputMethod.Default, '1')
     assert.throws(
-        () => new maa.HarmonyOSController('hdc', 'offline-test-device', '4'),
+        () => new maa.HarmonyOSController('__maa_definitely_missing_hdc__', 'offline-test-device', '4'),
         /failed to create instance/
     )
     assert.throws(
-        () => new maa.HarmonyOSController('hdc', 'offline-test-device', undefined, undefined, '[]'),
+        () => new maa.HarmonyOSController('__maa_definitely_missing_hdc__', 'offline-test-device', undefined, undefined, '[]'),
         /failed to create instance/
     )
 
-    const harmonyos = new maa.HarmonyOSController('hdc', 'offline-test-device')
+    const harmonyos = new maa.HarmonyOSController('__maa_definitely_missing_hdc__', 'offline-test-device')
     assert.equal(harmonyos.connected, false)
     assert.equal(await harmonyos.post_connection().wait().failed, true)
     assert.equal(harmonyos.connected, false)

@@ -8,7 +8,7 @@
 namespace
 {
 MaaController* create(
-    const char* hdc_path = "hdc",
+    const char* hdc_path = "__maa_definitely_missing_hdc__",
     const char* hdc_serial = "offline-test-device",
     MaaHarmonyOSScreencapMethod screencap_methods = MaaHarmonyOSScreencapMethod_Default,
     MaaHarmonyOSInputMethod input_methods = MaaHarmonyOSInputMethod_Default,

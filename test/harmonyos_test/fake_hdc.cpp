@@ -1,0 +1,339 @@
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <thread>
+#include <vector>
+
+#include <meojson/json.hpp>
+
+#include "MaaUtils/Encoding.h"
+#include "MaaUtils/ImageIo.h"
+#include "MaaUtils/Platform.h"
+
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
+
+using namespace std::chrono_literals;
+
+namespace
+{
+constexpr std::string_view kDeviceTempDir = "/data/local/tmp/";
+constexpr std::string_view kBundle = "com.example.app";
+
+constexpr std::array<std::string_view, 21> kScenarios = {
+    "connect",      "auto_single", "auto_empty",       "auto_multiple", "offline",       "connect_timeout", "monitor_exit",
+    "find_device",  "snapshot",    "screencap",        "fallback",      "recv_failure",  "decode_failure",  "input",
+    "unmapped_key", "activity",    "activity_failure", "shell_errors",  "shell_timeout", "missing_path",    "path_with_spaces",
+};
+
+std::string environment(const char* name)
+{
+#ifdef _WIN32
+    const auto wide_name = MAA_NS::to_u16(name);
+    const wchar_t* value = ::_wgetenv(wide_name.c_str());
+    return value ? MAA_NS::from_u16(value) : std::string {};
+#else
+    const char* value = std::getenv(name);
+    return value ? std::string(value) : std::string {};
+#endif
+}
+
+bool log_argv(const std::filesystem::path& root, const std::vector<std::string>& argv)
+{
+    json::array args;
+    for (size_t index = 1; index < argv.size(); ++index) {
+        args.emplace_back(argv[index]);
+    }
+    const json::object record { { "argv", std::move(args) } };
+    std::ofstream log(root / "argv.jsonl", std::ios::binary | std::ios::app);
+    const std::string line = json::value(record).dumps() + '\n';
+    log.write(line.data(), static_cast<std::streamsize>(line.size()));
+    log.flush();
+    return log.good();
+}
+
+std::optional<std::string> quoted_argument(std::string_view command, std::string_view prefix)
+{
+    if (!command.starts_with(prefix) || command.size() <= prefix.size() + 1 || command.back() != '\'') {
+        return std::nullopt;
+    }
+    return std::string(command.substr(prefix.size(), command.size() - prefix.size() - 1));
+}
+
+std::optional<std::filesystem::path> map_device_path(const std::filesystem::path& root, std::string_view remote)
+{
+    if (!remote.starts_with(kDeviceTempDir)) {
+        return std::nullopt;
+    }
+    const auto basename = remote.substr(kDeviceTempDir.size());
+    if (basename.empty() || basename == "." || basename == ".." || basename.find_first_of("/\\:") != std::string_view::npos) {
+        return std::nullopt;
+    }
+    return root / "device" / MAA_NS::path(std::string(basename));
+}
+
+bool write_bytes(const std::filesystem::path& path, std::string_view bytes)
+{
+    std::ofstream output(path, std::ios::binary | std::ios::trunc);
+    output.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+    output.close();
+    return !output.fail();
+}
+
+bool write_image(const std::filesystem::path& path)
+{
+    const cv::Mat image(20, 10, CV_8UC3, cv::Scalar(17, 42, 93));
+    return MAA_NS::imwrite(path, image);
+}
+
+void close_stdout()
+{
+    std::cout.flush();
+#ifdef _WIN32
+    _close(_fileno(stdout));
+#else
+    ::close(STDOUT_FILENO);
+#endif
+}
+
+int list_targets(std::string_view scenario)
+{
+    if (scenario == "auto_empty") {
+        std::cout << "[Empty]\n";
+    }
+    else if (scenario == "auto_multiple") {
+        std::cout << "fake-a\nfake-b\n";
+    }
+    else if (scenario == "auto_single") {
+        std::cout << "fake-auto\n";
+    }
+    else if (scenario == "find_device") {
+        std::cout << "fake-alpha\n\nfake-beta extra\n[Empty]\n";
+    }
+    else {
+        std::cout << "fake-device\n";
+    }
+    return 0;
+}
+
+int receive_file(const std::filesystem::path& root, std::string_view scenario, const std::vector<std::string>& args)
+{
+    if (args.size() != 4 || args[0] != "file" || args[1] != "recv") {
+        return 64;
+    }
+    const auto remote = map_device_path(root, args[2]);
+    const auto host = MAA_NS::path(args[3]);
+    if (!remote || !host.is_absolute() || host.filename() != remote->filename()) {
+        return 64;
+    }
+    if (scenario == "recv_failure") {
+        std::cout << "[Fail]Error opening file\n";
+        return 0;
+    }
+
+    std::error_code error;
+    if (!std::filesystem::is_regular_file(*remote, error) || error) {
+        std::cout << "[Fail]Error opening file\n";
+        return 0;
+    }
+    if (!std::filesystem::copy_file(*remote, host, std::filesystem::copy_options::overwrite_existing, error) || error) {
+        std::cerr << "fake hdc could not copy the requested file\n";
+        return 65;
+    }
+    std::cout << "File transfer finished\n";
+    return 0;
+}
+
+int run_shell(const std::filesystem::path& root, std::string_view scenario, const std::string& command)
+{
+    if (command == "echo maa-ok") {
+        if (scenario == "offline") {
+            std::cout << "error: offline\n";
+            return 0;
+        }
+        std::cout << "maa-ok\n" << std::flush;
+        if (scenario == "connect_timeout") {
+            // The public connect timeout is 20s, longer than this CTest. Model a
+            // broken transport that reports success and closes stdout but refuses to exit.
+            close_stdout();
+            std::this_thread::sleep_for(2s);
+        }
+        return 0;
+    }
+    if (command == "cat") {
+        if (scenario != "monitor_exit") {
+            std::this_thread::sleep_for(30s);
+        }
+        return 0;
+    }
+    if (command == "param get const.product.model") {
+        std::cout << "Fake Model   \r\n";
+        return 0;
+    }
+    if (command == "echo hello") {
+        std::cout << "hello\n";
+        return 0;
+    }
+    if (command == "badcmd") {
+        std::cout << "/bin/sh: badcmd: not found\n";
+        return 0;
+    }
+    if (command == "fake_nonzero") {
+        std::cout << "transport failure\n";
+        return 42;
+    }
+    if (command == "fake_block") {
+        std::cout << "partial\n" << std::flush;
+        std::this_thread::sleep_for(2s);
+        std::cout << "late\n";
+        return 0;
+    }
+
+    if (const auto remote = quoted_argument(command, "uitest dumpLayout -p '")) {
+        const auto path = map_device_path(root, *remote);
+        if (!path || !write_bytes(*path, R"({"attributes":{"bounds":"[0,0][20,40]"},"children":[]})")) {
+            return 65;
+        }
+        std::cout << "DumpLayout saved to:" << *remote << '\n';
+        return 0;
+    }
+    if (const auto remote = quoted_argument(command, "snapshot_display -f '")) {
+        if (scenario == "fallback") {
+            std::cout << "[Fail]snapshot unavailable\n";
+            return 0;
+        }
+        const auto path = map_device_path(root, *remote);
+        if (!path || path->extension() != ".jpeg" || !write_image(*path)) {
+            return 65;
+        }
+        std::cout << "success: snapshot display 0 width: 10, height: 20\n";
+        return 0;
+    }
+    if (const auto remote = quoted_argument(command, "uitest screenCap -p '")) {
+        const auto path = map_device_path(root, *remote);
+        if (!path || path->extension() != ".png") {
+            return 65;
+        }
+        const bool written = scenario == "decode_failure" ? write_bytes(*path, "not an image") : write_image(*path);
+        if (!written) {
+            return 65;
+        }
+        std::cout << "ScreenCap saved to " << *remote << '\n';
+        return 0;
+    }
+    if (command.starts_with("uitest uiInput ")) {
+        std::cout << "No Error\n";
+        return 0;
+    }
+
+    if (command == "bm dump -n 'com.example.app'") {
+        std::cout << "bundle: " << kBundle << '\n' << R"({"wrapper":{"mainAbility":"com.example.app.MainAbility"}})" << '\n';
+        return 0;
+    }
+    if (command.starts_with("aa start ")) {
+        if (scenario == "activity_failure") {
+            std::cout << "error: failed to start ability.\nError Code: 1\n";
+            return 0;
+        }
+        if (command == "aa start -a 'com.example.app.MainAbility' -b 'com.example.app'") {
+            std::cout << "start ability successfully.\n";
+            return 0;
+        }
+        return 64;
+    }
+    if (command.starts_with("aa force-stop ")) {
+        if (scenario == "activity_failure") {
+            std::cout << "error: failed to stop ability.\nError Code: 1\n";
+            return 0;
+        }
+        if (scenario == "activity" && command == "aa force-stop 'com.example.app'") {
+            return 0;
+        }
+        return 64;
+    }
+    if (const auto remote = quoted_argument(command, "rm -f '")) {
+        const auto path = map_device_path(root, *remote);
+        if (!path) {
+            return 64;
+        }
+        std::error_code error;
+        std::filesystem::remove(*path, error);
+        if (error) {
+            std::cerr << "fake hdc could not remove the requested file\n";
+            return 65;
+        }
+        return 0;
+    }
+
+    std::cerr << "fake hdc received an unknown shell command\n";
+    return 64;
+}
+
+int fake_main(const std::vector<std::string>& argv)
+{
+#ifdef _WIN32
+    if (_setmode(_fileno(stdout), _O_BINARY) == -1) {
+        return 65;
+    }
+#endif
+    const std::string scenario = environment("MAA_FAKE_HDC_SCENARIO");
+    const auto root = MAA_NS::path(environment("MAA_FAKE_HDC_ROOT"));
+    if (scenario.empty() || std::ranges::find(kScenarios, scenario) == kScenarios.end() || root.empty() || !root.is_absolute()
+        || root.filename() != MAA_NS::path(scenario)) {
+        std::cerr << "fake hdc requires a known scenario and its absolute sandbox\n";
+        return 64;
+    }
+
+    std::error_code error;
+    std::filesystem::create_directories(root / "device", error);
+    if (error || !log_argv(root, argv)) {
+        std::cerr << "fake hdc could not initialize its sandbox or argv log\n";
+        return 65;
+    }
+
+    const std::vector<std::string> args(argv.begin() + 1, argv.end());
+    if (args == std::vector<std::string> { "list", "targets" }) {
+        return list_targets(scenario);
+    }
+    if (args.size() < 3 || args[0] != "-t" || args[1].empty()) {
+        std::cerr << "fake hdc requires -t and a nonempty serial\n";
+        return 64;
+    }
+
+    const std::vector<std::string> command(args.begin() + 2, args.end());
+    if (command.size() == 2 && command[0] == "shell") {
+        return run_shell(root, scenario, command[1]);
+    }
+    return receive_file(root, scenario, command);
+}
+} // namespace
+
+#ifdef _WIN32
+int wmain(int argc, wchar_t** argv)
+{
+    std::vector<std::string> args;
+    args.reserve(static_cast<size_t>(argc));
+    for (int index = 0; index < argc; ++index) {
+        args.emplace_back(MAA_NS::from_u16(argv[index]));
+    }
+    return fake_main(args);
+}
+#else
+int main(int argc, char** argv)
+{
+    return fake_main(std::vector<std::string>(argv, argv + argc));
+}
+#endif
