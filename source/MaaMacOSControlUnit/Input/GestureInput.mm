@@ -80,6 +80,12 @@ bool GestureInput::touch_up(int contact)
     return end_gesture();
 }
 
+bool GestureInput::scroll(int dx, int dy)
+{
+    LogError << "Gesture input does not support scroll" << VAR(dx) << VAR(dy);
+    return false;
+}
+
 bool GestureInput::end_gesture()
 {
     // ControllerAgent may release a contact after a failed down or during cleanup.

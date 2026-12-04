@@ -22,6 +22,9 @@ public: // from InputBase
     virtual bool touch_move(int contact, int x, int y, int pressure) override;
     virtual bool touch_up(int contact) override;
 
+    // Scroll needs a pointer position, which gesture input only has while a touch is active.
+    virtual bool scroll(int dx, int dy) override;
+
 private:
     struct GestureRoute
     {
