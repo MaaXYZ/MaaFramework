@@ -25,6 +25,39 @@ inline void send_activate_message(HWND hwnd, bool use_post = false)
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
 }
 
+// 在作用域内把当前线程切换到目标窗口的 DPI 感知上下文，离开作用域时恢复。
+// 发送线程与目标窗口 DPI 感知不一致时（如 System Aware 窗口所在显示器缩放与系统 DPI 不同），
+// Windows 会改写鼠标消息中的坐标，ClientToScreen / SetCursorPos 也会按另一套坐标换算，导致点击偏移。
+class WindowDpiContextGuard
+{
+public:
+    explicit WindowDpiContextGuard([[maybe_unused]] HWND hwnd)
+    {
+#ifndef MAA_WIN32_COMPATIBLE
+        if (hwnd) {
+            prev_ctx_ = SetThreadDpiAwarenessContext(GetWindowDpiAwarenessContext(hwnd));
+        }
+#endif
+    }
+
+    ~WindowDpiContextGuard()
+    {
+#ifndef MAA_WIN32_COMPATIBLE
+        if (prev_ctx_) {
+            SetThreadDpiAwarenessContext(prev_ctx_);
+        }
+#endif
+    }
+
+    WindowDpiContextGuard(const WindowDpiContextGuard&) = delete;
+    WindowDpiContextGuard& operator=(const WindowDpiContextGuard&) = delete;
+
+private:
+#ifndef MAA_WIN32_COMPATIBLE
+    DPI_AWARENESS_CONTEXT prev_ctx_ = nullptr;
+#endif
+};
+
 // 检查鼠标左右按键是否被交换
 inline bool IsMouseButtonSwapped()
 {
