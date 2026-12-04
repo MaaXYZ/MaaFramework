@@ -33,7 +33,7 @@ private:
         static GestureRoute& get_instance();
     };
 
-    bool post_gesture(CGScrollPhase phase, int x, int y, double dx, double dy);
+    bool post_gesture(CGScrollPhase phase, double x, double y, double dx, double dy);
     bool touching_ = false;
     bool seed_pending_ = false;
 
