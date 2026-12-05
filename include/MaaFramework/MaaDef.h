@@ -196,6 +196,15 @@ enum MaaInferenceExecutionProviderEnum
     // Runs in fp32 by default. fp16 (use_fp16_packed / use_fp16_storage / use_fp16_arithmetic) can be enabled per model in the "options" of
     // the .ncnn.json (optional `det.ncnn.json` / `rec.ncnn.json` for OCR), see docs.
     MaaInferenceExecutionProvider_NCNN = 6,
+
+    // External inference backend via decoupled extension (`extensions/<backend_id>/`),
+    // configured via MaaResOption_InferenceBackend (e.g. "openvino").
+    // Not tried by Auto. Falls back to ONNXRuntime CPU if the backend id/extension is missing or fails to initialize.
+    // MaaResOption_InferenceDevice:
+    //   MaaInferenceDevice_CPU (-2) -> "CPU" for both NN and OCR
+    //   MaaInferenceDevice_Auto (-1) -> backend's preferred device (e.g. "NPU" if available, else first device) for both NN and OCR
+    //   MaaInferenceDevice_0+ (0,1..) -> index into backend reported device list for both NN and OCR
+    MaaInferenceExecutionProvider_External = 7,
 };
 
 enum MaaResOptionEnum
@@ -204,6 +213,8 @@ enum MaaResOptionEnum
 
     /// Use the specified inference device.
     /// Please set this option before loading the model.
+    /// Changing it while a model is being created does not block the call; that model is dropped and
+    /// loaded again with the new device on next use.
     ///
     /// value: MaaInferenceDevice, eg: 0; val_size: sizeof(MaaInferenceDevice)
     /// default value is MaaInferenceDevice_Auto
@@ -211,7 +222,8 @@ enum MaaResOptionEnum
 
     /// Use the specified inference execution provider
     /// Please set this option before loading the model.
-    /// Once resource loading starts (any MaaResourcePost*), switching to or from NCNN fails until MaaResourceClear().
+    /// Once resource loading starts (any MaaResourcePost*), switching to or from NCNN / External fails until MaaResourceClear().
+    /// A model that is still being created when the provider changes is not cached; it is loaded again on next use.
     ///
     /// value: MaaInferenceExecutionProvider, eg: 0; val_size: sizeof(MaaInferenceExecutionProvider)
     /// default value is MaaInferenceExecutionProvider_Auto
@@ -225,6 +237,15 @@ enum MaaResOptionEnum
     /// MaaResourceClear resets the configuration. Select engine="WeChatOCR" in OCR nodes.
     /// Configuration options: https://github.com/MaaXYZ/WeChatOCR-SDK#readme
     MaaResOption_WeChatOCR = 3,
+
+    /// External inference backend id used with MaaInferenceExecutionProvider_External
+    /// (loaded from `extensions/<backend_id>/`, e.g. "openvino").
+    /// Please set this option before loading the model.
+    /// Once resource loading starts with External active, switching backend id fails until MaaResourceClear().
+    ///
+    /// value: string, eg: "openvino"; val_size: string length
+    /// default value is empty
+    MaaResOption_InferenceBackend = 4,
 };
 
 typedef MaaOption MaaCtrlOption;
