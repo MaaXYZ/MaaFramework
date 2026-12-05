@@ -12,6 +12,26 @@ std::optional<cv::Mat> PrintWindowScreencap::screencap()
         return std::nullopt;
     }
 
+#ifndef MAA_WIN32_COMPATIBLE
+    // PrintWindow 始终按目标窗口自身的 DPI 坐标渲染。目标窗口为 System Aware 且所在显示器缩放与系统 DPI 不同时，
+    // 控制线程的 PMv2 下 GetClientRect 返回的物理像素尺寸与渲染尺寸不一致，只能截到放大后的左上角。
+    // 截图期间切换到目标窗口的 DPI 感知上下文，使尺寸、渲染与弹窗偏移处于同一坐标系。
+    auto prev_dpi_ctx = SetThreadDpiAwarenessContext(GetWindowDpiAwarenessContext(hwnd_));
+    // 目标进程的系统 DPI 与本进程不同时，其 System Aware 上下文无法用于本线程，切换会失败
+    // 同一窗口只告警一次，避免每帧截图都刷日志
+    if (!prev_dpi_ctx && last_dpi_switch_failed_hwnd_ != hwnd_) {
+        DWORD error = GetLastError();
+        LogWarn << "Failed to switch to window DPI awareness context, screenshot may be cropped" << VAR_VOIDP(hwnd_)
+                << VAR(error);
+    }
+    last_dpi_switch_failed_hwnd_ = prev_dpi_ctx ? nullptr : hwnd_;
+    OnScopeLeave([&]() {
+        if (prev_dpi_ctx) {
+            SetThreadDpiAwarenessContext(prev_dpi_ctx);
+        }
+    });
+#endif
+
     auto image = capture_window(hwnd_);
     if (!image) {
         return std::nullopt;
