@@ -256,6 +256,9 @@ _✨ 基于图像识别的自动化黑盒测试框架 ✨_
 - [MDA](https://github.com/1204244136/MDA) ![Pipeline](https://img.shields.io/badge/Pipeline-%23876f69?logo=paddypower&logoColor=%23FFFFFF) ![Go](https://img.shields.io/badge/Go-007d9c?logo=go) ![license](https://img.shields.io/github/license/1204244136/MDA) ![activity](https://img.shields.io/github/commit-activity/m/1204244136/MDA?color=%23ff69b4) ![stars](https://img.shields.io/github/stars/1204244136/MDA?style=social) [![mirrorc](./docs/static/mirrorc-zh.svg)](https://mirrorchyan.com/zh/projects?source=maafw-badge)  
     《胜利女神：妮姬》(NIKKE) 小助手。使用图像识别 + 模拟控制，自动完成日常奖励、模拟室、竞技场、拦截战、活动及推图等任务，支持桌面端与 Android 端，解放双手！由 MaaFramework 强力驱动！
 
+- [E7M](https://github.com/Kirep-06/E7M) ![Pipeline](https://img.shields.io/badge/Pipeline-%23876f69?logo=paddypower&logoColor=%23FFFFFF) ![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white) ![license](https://img.shields.io/github/license/Kirep-06/E7M) ![activity](https://img.shields.io/github/commit-activity/m/Kirep-06/E7M?color=%23ff69b4) ![stars](https://img.shields.io/github/stars/Kirep-06/E7M?style=social)  
+    《第七史诗》(Epic Seven) 小助手，支持全日常、竞技场、副本连刷与秘密商店，模拟器与 Android 同步支持。由 MaaFramework 强力驱动！
+
 ## 生态共建
 
 MAA 正计划建设为一类项目，而非舟的单一软件。
