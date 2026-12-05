@@ -34,6 +34,7 @@ public:
     void set_node_detail(MaaNodeId uid, MAA_TASK_NS::NodeDetail detail);
 
     std::optional<MAA_TASK_NS::TaskDetail> get_task_detail(MaaTaskId uid) const;
+    MaaStatus get_task_status(MaaTaskId uid) const;
     void set_task_status(MaaTaskId uid, const std::string& entry, MaaStatus status);
     void append_task_node(MaaTaskId uid, const std::string& entry, MaaNodeId node_id);
 

@@ -17,6 +17,7 @@ maajs::ValueType TaskJobImpl::get()
 TaskJobImpl* TaskJobImpl::ctor(const maajs::CallbackInfo& info)
 {
     auto job = new TaskJobImpl;
+    job->cache_terminal_status = false; // Tasker.clear_cache() can invalidate a completed task ID.
     job->source = maajs::PersistentObject(info[0].As<maajs::ObjectType>());
     job->id = maajs::JSConvert<uint64_t>::from_value(info[1]);
     return job;
@@ -442,10 +443,91 @@ TaskerImpl* TaskerImpl::ctor(const maajs::CallbackInfo& info)
     }
 }
 
+#if defined(MAA_JS_IMPL_IS_NODEJS) && defined(MAA_JS_BUILD_CLIENT)
+static void bind_tasker_sink_and_wait(Napi::Object proto)
+{
+    auto env = proto.Env();
+    auto native = Napi::Object::New(env);
+    MAA_BIND_FUNC(native, "add_sink", TaskerImpl::add_sink);
+    MAA_BIND_FUNC(native, "wait", TaskerImpl::wait);
+
+    // Only the sink waiting on its own terminal event can bypass the native worker.
+    auto wrap = env.RunScript(R"js((native => {
+        let storage;
+        let ready;
+        return {
+            add_sink(sink, importHooks) {
+                if (typeof sink !== 'function') return native.add_sink.call(this, sink);
+                if (!ready && !storage) {
+                    if (process.getBuiltinModule) {
+                        storage = new (process.getBuiltinModule('node:async_hooks').AsyncLocalStorage)();
+                    } else if (process.mainModule) {
+                        storage = new (process.mainModule.require('node:async_hooks').AsyncLocalStorage)();
+                    } else if (importHooks) {
+                        ready = importHooks()
+                            .then(({ AsyncLocalStorage }) => { storage = new AsyncLocalStorage(); });
+                    } else {
+                        return native.add_sink.call(this, sink);
+                    }
+                }
+                return native.add_sink.call(this, async (tasker, event) => {
+                    if (event.status === undefined) return sink(tasker, event);
+                    if (!storage) await ready;
+                    const current = { tasker, id: String(event.task_id), status: event.status };
+                    try {
+                        return await storage.run(current, sink, tasker, event);
+                    } finally {
+                        current.tasker = null;
+                    }
+                });
+            },
+            wait(id) {
+                const current = storage?.getStore();
+                if (current?.tasker === this && current.id === id) return Promise.resolve(current.status);
+                return native.wait.call(this, id);
+            }
+        };
+    }))js").As<Napi::Function>();
+    auto methods = wrap.Call({ native }).As<Napi::Object>();
+    auto add_sink = methods.Get("add_sink").As<Napi::Function>();
+    auto process = env.Global().Get("process").As<Napi::Object>();
+    if (process.Get("getBuiltinModule").IsFunction() || process.Get("mainModule").IsObject()) {
+        maajs::BindValue(proto, "add_sink", add_sink);
+    }
+    else {
+        // Older Node.js ESM releases need the application module's import context.
+        auto add = Napi::Persistent(add_sink);
+        maajs::BindValue(proto, "add_sink", Napi::Function::New(env, [add = std::move(add)](const Napi::CallbackInfo& info) {
+            auto env = info.Env();
+            auto method = info.This().As<Napi::Object>().Get("add_sink").As<Napi::Object>();
+            auto importer = method.Get(Napi::Symbol::For(env, "maa.tasker.loadAsyncHooks"));
+            if (!importer.IsFunction()) {
+                try {
+                    auto ctor = env.Global().Get("Function").As<Napi::Function>();
+                    importer = ctor.New({ Napi::String::New(env, "return import('node:async_hooks')") });
+                }
+                catch (const Napi::Error& error) {
+                    if (error.Value().Get("name").ToString().Utf8Value() != "EvalError") {
+                        throw;
+                    }
+                }
+            }
+            return add.Value().Call(info.This(), { info[0], importer });
+        }));
+    }
+    maajs::BindValue(proto, "wait", methods.Get("wait"));
+}
+#endif
+
 void TaskerImpl::init_proto(maajs::ObjectType proto, maajs::FunctionType)
 {
     MAA_BIND_FUNC(proto, "destroy", TaskerImpl::destroy);
+#if defined(MAA_JS_IMPL_IS_NODEJS) && defined(MAA_JS_BUILD_CLIENT)
+    bind_tasker_sink_and_wait(proto);
+#else
     MAA_BIND_FUNC(proto, "add_sink", TaskerImpl::add_sink);
+    MAA_BIND_FUNC(proto, "wait", TaskerImpl::wait);
+#endif
     MAA_BIND_FUNC(proto, "remove_sink", TaskerImpl::remove_sink);
     MAA_BIND_FUNC(proto, "clear_sinks", TaskerImpl::clear_sinks);
     MAA_BIND_FUNC(proto, "add_context_sink", TaskerImpl::add_context_sink);
@@ -456,7 +538,6 @@ void TaskerImpl::init_proto(maajs::ObjectType proto, maajs::FunctionType)
     MAA_BIND_FUNC(proto, "post_action", TaskerImpl::post_action);
     MAA_BIND_FUNC(proto, "post_stop", TaskerImpl::post_stop);
     MAA_BIND_FUNC(proto, "status", TaskerImpl::status);
-    MAA_BIND_FUNC(proto, "wait", TaskerImpl::wait);
     MAA_BIND_GETTER(proto, "inited", TaskerImpl::get_inited);
     MAA_BIND_GETTER(proto, "running", TaskerImpl::get_running);
     MAA_BIND_GETTER(proto, "stopping", TaskerImpl::get_stopping);

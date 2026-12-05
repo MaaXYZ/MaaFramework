@@ -79,9 +79,9 @@ bool run(MaaTasker* tasker, Capture& state, const char* entry, const char* pipel
         return status == MaaStatus_Succeeded || failure(std::string("task failed: ") + entry);
     }
 
-    // post_stop clears the runner and can wake Wait(original_id) before callbacks finish.
-    // The callback publishes the stop ID only after post_stop returns; waiting that ID
-    // then establishes that the original worker has finished writing all captured events.
+    if (status != MaaStatus_Cancelled) {
+        return failure("wait did not report cancellation");
+    }
     if (stop_result.wait_for(std::chrono::seconds(5)) != std::future_status::ready) {
         return failure("stop callback did not publish a stop command");
     }
@@ -90,8 +90,8 @@ bool run(MaaTasker* tasker, Capture& state, const char* entry, const char* pipel
         return failure("stop command did not finish successfully");
     }
     MaaSize size = 0;
-    if (!MaaTaskerGetTaskDetail(tasker, id, nullptr, nullptr, &size, &status) || status != MaaStatus_Succeeded) {
-        return failure("stopped task did not preserve its legacy successful runtime status");
+    if (!MaaTaskerGetTaskDetail(tasker, id, nullptr, nullptr, &size, &status) || status != MaaStatus_Cancelled) {
+        return failure("stopped task detail did not report cancellation");
     }
     return true;
 }

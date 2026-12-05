@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
-import { setImmediate as nextTurn } from 'node:timers/promises'
+import { setImmediate as nextTurn, setTimeout as delay } from 'node:timers/promises'
 import './maa-client.ts'
 
 class RecordingActor implements maa.CustomControllerActor {
@@ -111,7 +111,7 @@ export async function runApiContractTests() {
         })
 
         await check('Job status transitions and 64-bit string IDs', async () => {
-            for (const terminal of [maa.Status.Succeeded, maa.Status.Failed]) {
+            for (const terminal of [maa.Status.Succeeded, maa.Status.Failed, maa.Status.Cancelled]) {
                 let state = maa.Status.Pending
                 const source = {
                     status(id: string) {
@@ -136,6 +136,9 @@ export async function runApiContractTests() {
                 assert.equal(await pending.done, true)
                 assert.equal(await pending.succeeded, terminal === maa.Status.Succeeded)
                 assert.equal(await pending.failed, terminal === maa.Status.Failed)
+                state = maa.Status.Invalid
+                assert.equal(job.status, terminal)
+                assert.equal(job.done, true)
             }
         })
 
@@ -349,6 +352,7 @@ export async function runApiContractTests() {
             assert.equal(single!.nodes.length, 1)
             assert.equal((await tasker.post_task('Entry').wait().get())!.nodes.length, 2)
             tasker.clear_cache()
+            assert.equal(job.status, maa.Status.Invalid)
             assert.equal(tasker.task_detail(job.id), null)
             assert.equal(tasker.node_detail(nodeId), null)
             assert.equal(tasker.latest_node('Entry'), null)
@@ -419,6 +423,38 @@ export async function runApiContractTests() {
             resource.unregister_custom_action('ContractAction')
             assert.deepEqual(resource.custom_recognition_list, [])
             assert.deepEqual(resource.custom_action_list, [])
+        })
+
+        await check('terminal sink can wait for its own task', async () => {
+            let entered!: () => void
+            const inSink = new Promise<void>(resolve => { entered = resolve })
+            let inside: maa.Status[] = []
+            let finished = false
+            let stop!: maa.TaskJob
+            const sink = tasker.add_sink(async (current, event) => {
+                if (event.entry !== 'Entry') return
+                if (event.msg === 'Task.Starting') {
+                    stop = current.post_stop()
+                    return
+                }
+                entered()
+                await nextTurn()
+                const waits = Promise.all([current.wait(String(event.task_id) as maa.TaskId), job.wait().status])
+                inside = await Promise.race([waits, delay(2000, [], { ref: false })])
+                finished = true
+            })
+            const job = tasker.post_task('Entry')
+            try {
+                const early = job.wait().then(() => finished)
+                await inSink
+                const late = tasker.wait(job.id).then(status => [status, finished])
+                assert.deepEqual(await late, [maa.Status.Cancelled, true])
+                assert.equal(await early, true)
+                assert.deepEqual(inside, [maa.Status.Cancelled, maa.Status.Cancelled])
+            } finally {
+                await stop.wait()
+                tasker.remove_sink(sink)
+            }
         })
 
         await check('sink removal and clearing', async () => {

@@ -1,6 +1,6 @@
 declare global {
     namespace maa {
-        const Status: Record<'Invalid' | 'Pending' | 'Running' | 'Succeeded' | 'Failed', Status>
+        const Status: Record<'Invalid' | 'Pending' | 'Running' | 'Succeeded' | 'Failed' | 'Cancelled', Status>
 
         /**
          * Adb screencap method flags.

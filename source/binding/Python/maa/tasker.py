@@ -1182,9 +1182,17 @@ class TaskerEventSink(EventSink):
 
     def _on_raw_notification(self, handle: ctypes.c_void_p, msg: str, details: dict[str, Any]) -> None:
         tasker = Tasker(handle=handle)
+        noti_type = EventSink._notification_type(msg)
+        if details.get("status") == MaaStatusEnum.cancelled:
+            noti_type = NotificationType.Cancelled
+        elif "status" not in details and details.get("reason") == "cancelled":
+            # beta.3 also sent Succeeded/cancelled for a voluntary StopTask.
+            if msg == "Tasker.Task.Failed" or (
+                msg == "Tasker.Task.Succeeded" and not Library.is_agent_server() and tasker.stopping
+            ):
+                noti_type = NotificationType.Cancelled
         self.on_raw_notification(tasker, msg, details)
 
-        noti_type = EventSink._notification_type(msg)
         if msg.startswith("Tasker.Task"):
             detail = self.TaskerTaskDetail(
                 reason=details.get("reason"),

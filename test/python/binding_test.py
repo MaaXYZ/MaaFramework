@@ -56,10 +56,11 @@ from maa.define import (
     MaaBool,
     MaaControllerHandle,
     MaaCtrlId,
+    MaaStatusEnum,
     MaaStringBufferHandle,
 )
 from maa.context import Context, ContextEventSink
-from maa.event_sink import EventSink
+from maa.event_sink import EventSink, NotificationType
 from maa.pipeline import JRecognitionType, JActionType, JOCR, JClick, JTemplateMatch
 
 analyzed: bool = False
@@ -1343,6 +1344,20 @@ def test_tasker_clear_cache():
     calls = []
     errors = []
     nested_task_ids = {}
+    events = {}
+    terminals = {}
+    resumed = []
+
+    class CaptureTask(TaskerEventSink):
+        def on_raw_notification(self, tasker, msg, details):
+            events.setdefault(details["task_id"], []).append(msg.rsplit(".", 1)[-1])
+
+        def on_tasker_task(self, tasker, kind, detail):
+            if kind != NotificationType.Starting:
+                waited = Library.framework().MaaTaskerWait(tasker._handle, detail.task_id)
+                terminals.setdefault(detail.task_id, []).append((kind.name.lower(), detail.reason, waited))
+                if detail.entry == "MaaTaskerPostStop" and not resumed:
+                    resumed.append(tasker.post_task("Finished", pipeline))
 
     class Capture(ContextEventSink):
         def on_raw_notification(self, context, msg, details):
@@ -1493,18 +1508,41 @@ def test_tasker_clear_cache():
             for job in (running, pending):
                 assert Library.framework().MaaTaskerStatus(tasker._handle, job.job_id) == 0
 
-            # post_stop cancels queued work without running its completion path.
+            assert tasker.add_sink(CaptureTask()) is not None
+            pipeline["Finished"].update(action="StopTask", next=["Pending"])
+            finished = tasker.post_task("Finished", pipeline).wait()
             entered["Gate"].clear()
             release["Gate"].clear()
-            pipeline["Gate"]["next"] = []
-            tasker.post_task("Gate", pipeline)
+            entered["Pending"].clear()
+            running = tasker.post_task("Gate", pipeline)
             assert entered["Gate"].wait(5)
-            cancelled = tasker.post_task("Pending", pipeline)
+            queued = tasker.post_task("Pending", pipeline)
+            running_done = start_waiter("stop_running", running)
+            queued_done = start_waiter("stop_queued", queued)
             stop = tasker.post_stop()
             release["Gate"].set()
             stop.wait()
+            assert running_done.wait(5) and queued_done.wait(5)
+            assert results["stop_running"] == results["stop_queued"] == MaaStatusEnum.cancelled
+            assert resumed[0].wait().succeeded and not entered["Pending"].is_set()
+            assert [node.name for node in finished.get().nodes if node.completed] == ["Finished"]
+
+            for job, status, messages in (
+                (finished, MaaStatusEnum.succeeded, ["Starting", "Succeeded"]),
+                (running, MaaStatusEnum.cancelled, ["Starting", "Succeeded"]),
+                (queued, MaaStatusEnum.cancelled, ["Failed"]),
+                (stop, MaaStatusEnum.succeeded, ["Starting", "Succeeded"]),
+            ):
+                assert Library.framework().MaaTaskerWait(tasker._handle, job.job_id) == status
+                assert job.done and getattr(job.status, status.name) and getattr(job.get().status, status.name)
+                assert events[job.job_id] == messages
+                reason = "cancelled" if status == MaaStatusEnum.cancelled else "completed"
+                assert terminals[job.job_id] == [(status.name, reason, status)]
+
             assert tasker.clear_cache()
-            assert cancelled.get() is None, "cancelled pending details must be reclaimable"
+            for job in (finished, running, queued, stop):
+                assert Library.framework().MaaTaskerWait(tasker._handle, job.job_id) == MaaStatusEnum.invalid
+                assert not job.done and job.get() is None
         finally:
             for event in release.values():
                 event.set()

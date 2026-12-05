@@ -6,6 +6,11 @@
 #include "../foundation/spec.h"
 #include "ext.h"
 
+static bool is_terminal(MaaStatus status)
+{
+    return status == MaaStatus_Succeeded || status == MaaStatus_Failed || status == MaaStatus_Cancelled;
+}
+
 maajs::ValueType JobImpl::get_source()
 {
     return source.Value();
@@ -18,7 +23,7 @@ MaaId JobImpl::get_id()
 
 MaaStatus JobImpl::get_status()
 {
-    if (!status || (*status != MaaStatus_Succeeded && *status != MaaStatus_Failed)) {
+    if (!cache_terminal_status || !status || !is_terminal(*status)) {
         status = maajs::CallMemberHelper<MaaStatus>(source.Value(), "status", id);
     }
     return *status;
@@ -97,7 +102,7 @@ maajs::ValueType JobImpl::get()
 
 bool JobImpl::get_done()
 {
-    return get_succeeded() || get_failed();
+    return is_terminal(get_status());
 }
 
 bool JobImpl::get_succeeded()
