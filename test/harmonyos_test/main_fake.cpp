@@ -1,0 +1,748 @@
+#include <algorithm>
+#include <chrono>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <utility>
+#include <vector>
+
+#include <MaaControlUnit/MaaControlUnitAPI.h>
+#include <meojson/json.hpp>
+
+#include "MaaUtils/Encoding.h"
+#include "MaaUtils/Platform.h"
+#include "TestUtils.h"
+
+using namespace std::chrono_literals;
+using Call = std::vector<std::string>;
+
+namespace
+{
+constexpr std::string_view kSerial = "fake-device";
+constexpr std::string_view kDeviceTempDir = "/data/local/tmp/";
+
+std::string environment(const char* name)
+{
+#ifdef _WIN32
+    const auto wide_name = MAA_NS::to_u16(name);
+    wchar_t* buffer = nullptr;
+    size_t size = 0;
+    if (::_wdupenv_s(&buffer, &size, wide_name.c_str()) != 0 || buffer == nullptr) {
+        return {};
+    }
+    std::string value = MAA_NS::from_u16(buffer);
+    std::free(buffer);
+    return value;
+#else
+    const char* value = std::getenv(name);
+    return value ? std::string(value) : std::string {};
+#endif
+}
+
+std::string dump_call(const Call& call)
+{
+    json::array args;
+    for (const auto& arg : call) {
+        args.emplace_back(arg);
+    }
+    return json::value(args).dumps();
+}
+
+void print_calls(const std::vector<Call>& calls)
+{
+    for (const auto& call : calls) {
+        std::cerr << "  " << dump_call(call) << '\n';
+    }
+}
+
+class Fixture
+{
+public:
+    Fixture(std::filesystem::path fake, std::string scenario)
+        : fake_(std::move(fake))
+        , scenario_(std::move(scenario))
+        , root_(MAA_NS::path(environment("MAA_FAKE_HDC_ROOT")))
+    {
+        safe_root_ = !root_.empty() && root_.is_absolute() && root_.filename() == MAA_NS::path(scenario_)
+                     && root_.parent_path().filename() == MAA_NS::path("fake-hdc");
+        HARMONYOS_CHECK(safe_root_);
+        if (!safe_root_) {
+            return;
+        }
+
+        std::error_code error;
+        std::filesystem::remove_all(root_, error);
+        HARMONYOS_CHECK(!error);
+        if (error) {
+            return;
+        }
+        std::filesystem::create_directories(root_ / "device", error);
+        HARMONYOS_CHECK(!error);
+        valid_ = !error;
+    }
+
+    ~Fixture()
+    {
+        if (!safe_root_) {
+            return;
+        }
+        std::error_code error;
+        std::filesystem::remove_all(root_, error);
+        if (error) {
+            std::cerr << "failed to remove fake hdc sandbox: " << error.message() << '\n';
+        }
+    }
+
+    bool valid() const { return valid_; }
+
+    const std::filesystem::path& fake() const { return fake_; }
+
+    const std::filesystem::path& root() const { return root_; }
+
+    std::filesystem::path device() const { return root_ / "device"; }
+
+    std::filesystem::path log_path() const { return root_ / "argv.jsonl"; }
+
+    std::vector<Call> calls() const
+    {
+        std::ifstream log(log_path(), std::ios::binary);
+        if (!log) {
+            return {};
+        }
+        const std::string content { std::istreambuf_iterator<char>(log), std::istreambuf_iterator<char>() };
+        const size_t last_newline = content.rfind('\n');
+        if (last_newline == std::string::npos) {
+            return {};
+        }
+
+        std::vector<Call> result;
+        size_t begin = 0;
+        while (begin <= last_newline) {
+            const size_t end = content.find('\n', begin);
+            if (end == std::string::npos || end > last_newline) {
+                break;
+            }
+            const std::string_view line(content.data() + begin, end - begin);
+            begin = end + 1;
+            if (line.empty()) {
+                continue;
+            }
+
+            const auto record = json::parse(line);
+            if (!record || !record->is_object()) {
+                HARMONYOS_CHECK(false);
+                continue;
+            }
+            const auto* args = record->find_value("argv");
+            if (!args || !args->is_array() || !args->all<std::string>()) {
+                HARMONYOS_CHECK(false);
+                continue;
+            }
+            result.emplace_back(args->as<Call>());
+        }
+        return result;
+    }
+
+private:
+    std::filesystem::path fake_;
+    std::string scenario_;
+    std::filesystem::path root_;
+    bool safe_root_ = false;
+    bool valid_ = false;
+};
+
+class Unit
+{
+public:
+    Unit(
+        const Fixture& fixture,
+        std::string serial = std::string(kSerial),
+        MaaHarmonyOSScreencapMethod methods = MaaHarmonyOSScreencapMethod_Default,
+        std::optional<std::filesystem::path> executable = std::nullopt)
+    {
+        const auto path = MAA_NS::path_to_utf8_string(executable ? *executable : fixture.fake());
+        handle_ = MaaHarmonyOSControlUnitCreate(path.c_str(), serial.c_str(), methods, MaaHarmonyOSInputMethod_Default, "{}", "");
+        HARMONYOS_CHECK(handle_ != nullptr);
+    }
+
+    ~Unit()
+    {
+        if (!handle_) {
+            return;
+        }
+        std::ignore = handle_->inactive();
+        MaaHarmonyOSControlUnitDestroy(handle_);
+    }
+
+    Unit(const Unit&) = delete;
+    Unit& operator=(const Unit&) = delete;
+
+    explicit operator bool() const { return handle_ != nullptr; }
+
+    MaaHarmonyOSControlUnitHandle operator->() const { return handle_; }
+
+private:
+    MaaHarmonyOSControlUnitHandle handle_ = nullptr;
+};
+
+bool shell_command(const Call& call, std::string_view command)
+{
+    return call.size() == 4 && call[0] == "-t" && call[2] == "shell" && call[3] == command;
+}
+
+size_t count_shell(const std::vector<Call>& calls, std::string_view command)
+{
+    return static_cast<size_t>(std::ranges::count_if(calls, [&](const Call& call) { return shell_command(call, command); }));
+}
+
+std::vector<std::string> shell_commands(const std::vector<Call>& calls, std::string_view prefix = {})
+{
+    std::vector<std::string> result;
+    for (const auto& call : calls) {
+        if (call.size() == 4 && call[0] == "-t" && call[2] == "shell" && call[3].starts_with(prefix)) {
+            result.emplace_back(call[3]);
+        }
+    }
+    return result;
+}
+
+bool wait_for_monitor_count(const Fixture& fixture, size_t expected, std::chrono::milliseconds timeout = 2s)
+{
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    while (std::chrono::steady_clock::now() < deadline) {
+        if (count_shell(fixture.calls(), "cat") >= expected) {
+            return true;
+        }
+        std::this_thread::sleep_for(10ms);
+    }
+    return count_shell(fixture.calls(), "cat") >= expected;
+}
+
+bool connect_unit(const Fixture& fixture, Unit& unit, size_t monitor_count = 1)
+{
+    const bool connected = unit->connect();
+    HARMONYOS_CHECK(connected);
+    HARMONYOS_CHECK(unit->connected());
+    if (connected) {
+        HARMONYOS_CHECK(wait_for_monitor_count(fixture, monitor_count));
+    }
+    return connected;
+}
+
+void check_calls(const std::vector<Call>& actual, const std::vector<Call>& expected)
+{
+    if (actual == expected) {
+        return;
+    }
+    HARMONYOS_CHECK(false);
+    std::cerr << "expected calls:\n";
+    print_calls(expected);
+    std::cerr << "actual calls:\n";
+    print_calls(actual);
+}
+
+void check_physical_info(Unit& unit, std::string_view serial, std::string_view method = {})
+{
+    const auto info = unit->get_info();
+    HARMONYOS_CHECK(info.contains("effective_serial") && info.at("effective_serial").as_string() == serial);
+    HARMONYOS_CHECK(info.contains("connected") && info.at("connected").as_boolean());
+    if (!method.empty()) {
+        HARMONYOS_CHECK(info.contains("screencap_method") && info.at("screencap_method").as_string() == method);
+    }
+    if (!info.contains("physical_size") || !info.at("physical_size").is_array()) {
+        HARMONYOS_CHECK(false);
+        return;
+    }
+    const auto& size = info.at("physical_size").as_array();
+    HARMONYOS_CHECK(size.size() == 2 && size[0].as_integer() == 20 && size[1].as_integer() == 40);
+}
+
+void check_device_empty(const Fixture& fixture)
+{
+    std::error_code error;
+    const auto iter = std::filesystem::directory_iterator(fixture.device(), error);
+    HARMONYOS_CHECK(!error && iter == std::filesystem::directory_iterator());
+}
+
+std::optional<std::string> unique_remote(const std::vector<Call>& calls, std::string_view operation, std::string_view extension)
+{
+    const std::string prefix = std::string(operation) + "'";
+    const std::string suffix = std::string(extension) + "'";
+    std::optional<std::string> result;
+    size_t count = 0;
+    for (const auto& command : shell_commands(calls, operation)) {
+        if (!command.starts_with(prefix) || !command.ends_with(suffix) || command.size() <= prefix.size() + suffix.size()) {
+            continue;
+        }
+        result = command.substr(prefix.size(), command.size() - prefix.size() - 1);
+        ++count;
+    }
+    HARMONYOS_CHECK(count == 1);
+    if (count != 1 || !result || !result->starts_with(kDeviceTempDir)) {
+        HARMONYOS_CHECK(false);
+        return std::nullopt;
+    }
+    return result;
+}
+
+void check_transfer_cleanup(const Fixture& fixture, const std::vector<Call>& calls, const std::string& remote)
+{
+    size_t receive_count = 0;
+    std::filesystem::path host;
+    for (const auto& call : calls) {
+        if (call.size() == 6 && call[0] == "-t" && call[2] == "file" && call[3] == "recv" && call[4] == remote) {
+            ++receive_count;
+            host = MAA_NS::path(call[5]);
+        }
+    }
+    const size_t remove_count = count_shell(calls, "rm -f '" + remote + "'");
+    if (receive_count != 1 || remove_count < 1) {
+        std::cerr << "transfer mismatch for remote: " << remote << "; receive_count=" << receive_count << ", remove_count=" << remove_count
+                  << "\nactual calls:\n";
+        print_calls(calls);
+    }
+    HARMONYOS_CHECK(receive_count == 1);
+    HARMONYOS_CHECK(remove_count >= 1);
+    if (receive_count == 1) {
+        HARMONYOS_CHECK(host.is_absolute());
+        HARMONYOS_CHECK(host.filename() == MAA_NS::path(remote).filename());
+        std::error_code error;
+        HARMONYOS_CHECK(!std::filesystem::exists(host, error) && !error);
+    }
+    std::error_code error;
+    HARMONYOS_CHECK(!std::filesystem::exists(fixture.device() / MAA_NS::path(remote).filename(), error) && !error);
+}
+
+void test_connect(Fixture& fixture)
+{
+    Unit unit(fixture);
+    if (!unit || !connect_unit(fixture, unit)) {
+        return;
+    }
+
+    std::string uuid;
+    HARMONYOS_CHECK(unit->request_uuid(uuid));
+    HARMONYOS_CHECK(uuid == "Fake Model@fake-device");
+    check_physical_info(unit, kSerial);
+
+    std::vector<std::string> devices;
+    HARMONYOS_CHECK(unit->find_device(devices));
+    HARMONYOS_CHECK(devices == std::vector<std::string> { "fake-device" });
+
+    HARMONYOS_CHECK(unit->connect());
+    HARMONYOS_CHECK(unit->connected());
+    HARMONYOS_CHECK(wait_for_monitor_count(fixture, 2));
+    HARMONYOS_CHECK(unit->inactive());
+    HARMONYOS_CHECK(!unit->connected());
+    HARMONYOS_CHECK(unit->inactive());
+    const auto info = unit->get_info();
+    HARMONYOS_CHECK(info.at("effective_serial").as_string().empty());
+    HARMONYOS_CHECK(!info.at("connected").as_boolean());
+    check_device_empty(fixture);
+}
+
+void test_auto_single(Fixture& fixture)
+{
+    Unit unit(fixture, "");
+    if (!unit || !connect_unit(fixture, unit)) {
+        return;
+    }
+    check_physical_info(unit, "fake-auto");
+    std::string uuid;
+    HARMONYOS_CHECK(unit->request_uuid(uuid));
+    HARMONYOS_CHECK(uuid == "Fake Model@fake-auto");
+    for (const auto& call : fixture.calls()) {
+        if (call == Call { "list", "targets" }) {
+            continue;
+        }
+        HARMONYOS_CHECK(call.size() >= 2 && call[0] == "-t" && call[1] == "fake-auto");
+    }
+}
+
+void test_auto_rejected(Fixture& fixture)
+{
+    Unit unit(fixture, "");
+    if (!unit) {
+        return;
+    }
+    HARMONYOS_CHECK(!unit->connect());
+    HARMONYOS_CHECK(!unit->connected());
+    check_calls(fixture.calls(), { { "list", "targets" } });
+}
+
+void test_offline(Fixture& fixture)
+{
+    Unit unit(fixture);
+    if (!unit) {
+        return;
+    }
+    HARMONYOS_CHECK(!unit->connect());
+    HARMONYOS_CHECK(!unit->connected());
+    check_calls(fixture.calls(), { { "-t", "fake-device", "shell", "echo maa-ok" } });
+}
+
+void test_connect_timeout(Fixture& fixture)
+{
+    Unit unit(fixture);
+    if (!unit) {
+        return;
+    }
+    const auto start = std::chrono::steady_clock::now();
+    HARMONYOS_CHECK(!unit->connect());
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    HARMONYOS_CHECK(elapsed < 1500ms);
+    HARMONYOS_CHECK(!unit->connected());
+    HARMONYOS_CHECK(count_shell(fixture.calls(), "cat") == 0);
+}
+
+void test_monitor_exit(Fixture& fixture)
+{
+    Unit unit(fixture);
+    if (!unit) {
+        return;
+    }
+    const bool connected = unit->connect();
+    if (connected) {
+        const auto deadline = std::chrono::steady_clock::now() + 2s;
+        while (unit->connected() && std::chrono::steady_clock::now() < deadline) {
+            std::this_thread::sleep_for(10ms);
+        }
+    }
+    HARMONYOS_CHECK(!unit->connected());
+    HARMONYOS_CHECK(wait_for_monitor_count(fixture, 1));
+}
+
+void test_find_device(Fixture& fixture)
+{
+    Unit unit(fixture);
+    if (!unit) {
+        return;
+    }
+    std::vector<std::string> devices;
+    HARMONYOS_CHECK(unit->find_device(devices));
+    HARMONYOS_CHECK(devices == std::vector<std::string>({ "fake-alpha", "fake-beta" }));
+    check_calls(fixture.calls(), { { "list", "targets" } });
+}
+
+void test_find_device_failure(Fixture& fixture)
+{
+    Unit unit(fixture);
+    if (!unit) {
+        return;
+    }
+    std::vector<std::string> devices { "unchanged" };
+    HARMONYOS_CHECK(!unit->find_device(devices));
+    HARMONYOS_CHECK(devices == std::vector<std::string> { "unchanged" });
+}
+
+void test_capture(Fixture& fixture, bool snapshot)
+{
+    const auto method = snapshot ? MaaHarmonyOSScreencapMethod_SnapshotDisplayAndRecv : MaaHarmonyOSScreencapMethod_ScreenCap;
+    Unit unit(fixture, std::string(kSerial), method);
+    if (!unit || !connect_unit(fixture, unit)) {
+        return;
+    }
+
+    cv::Mat image;
+    HARMONYOS_CHECK(unit->screencap(image));
+    HARMONYOS_CHECK(!image.empty() && image.cols == 20 && image.rows == 40 && image.type() == CV_8UC3);
+    check_physical_info(unit, kSerial, snapshot ? "SnapshotDisplayAndRecv" : "ScreenCap");
+
+    const auto calls = fixture.calls();
+    const auto remote = unique_remote(calls, snapshot ? "snapshot_display -f " : "uitest screenCap -p ", snapshot ? ".jpeg" : ".png");
+    if (remote) {
+        check_transfer_cleanup(fixture, calls, *remote);
+    }
+    HARMONYOS_CHECK(shell_commands(calls, snapshot ? "uitest screenCap -p " : "snapshot_display -f ").empty());
+    check_device_empty(fixture);
+}
+
+void test_fallback(Fixture& fixture)
+{
+    Unit unit(fixture);
+    if (!unit || !connect_unit(fixture, unit)) {
+        return;
+    }
+    cv::Mat image;
+    HARMONYOS_CHECK(unit->screencap(image));
+    HARMONYOS_CHECK(image.cols == 20 && image.rows == 40);
+    check_physical_info(unit, kSerial, "ScreenCap");
+
+    const auto calls = fixture.calls();
+    const auto failed = unique_remote(calls, "snapshot_display -f ", ".jpeg");
+    const auto captured = unique_remote(calls, "uitest screenCap -p ", ".png");
+    if (failed) {
+        HARMONYOS_CHECK(count_shell(calls, "rm -f '" + *failed + "'") >= 1);
+    }
+    if (captured) {
+        check_transfer_cleanup(fixture, calls, *captured);
+    }
+    check_device_empty(fixture);
+}
+
+void test_capture_failure(Fixture& fixture, bool decode)
+{
+    const auto method = decode ? MaaHarmonyOSScreencapMethod_ScreenCap : MaaHarmonyOSScreencapMethod_SnapshotDisplayAndRecv;
+    Unit unit(fixture, std::string(kSerial), method);
+    if (!unit || !connect_unit(fixture, unit)) {
+        return;
+    }
+    cv::Mat image(1, 1, CV_8UC3);
+    HARMONYOS_CHECK(!unit->screencap(image));
+    HARMONYOS_CHECK(!image.empty() && image.cols == 1 && image.rows == 1);
+
+    const auto calls = fixture.calls();
+    const auto remote = unique_remote(calls, decode ? "uitest screenCap -p " : "snapshot_display -f ", decode ? ".png" : ".jpeg");
+    if (remote) {
+        check_transfer_cleanup(fixture, calls, *remote);
+    }
+    check_device_empty(fixture);
+}
+
+void test_input(Fixture& fixture)
+{
+    Unit unit(fixture);
+    if (!unit || !connect_unit(fixture, unit)) {
+        return;
+    }
+    HARMONYOS_CHECK(unit->click(1, 2));
+    HARMONYOS_CHECK(unit->swipe(0, 0, 300, 400, 100));
+    HARMONYOS_CHECK(unit->click_key(4));
+    HARMONYOS_CHECK(unit->input_text("a b'中文"));
+    HARMONYOS_CHECK(!unit->touch_down(0, 1, 2, 1));
+    HARMONYOS_CHECK(!unit->touch_move(0, 2, 3, 1));
+    HARMONYOS_CHECK(!unit->touch_up(0));
+    HARMONYOS_CHECK(!unit->key_down(4));
+    HARMONYOS_CHECK(!unit->key_up(4));
+
+    const auto commands = shell_commands(fixture.calls(), "uitest uiInput ");
+    const std::vector<std::string> expected {
+        "uitest uiInput click 1 2",
+        "uitest uiInput swipe 0 0 300 400 5000",
+        "uitest uiInput keyEvent 2",
+        "uitest uiInput text 'a b'\\''中文'",
+    };
+    if (commands != expected) {
+        HARMONYOS_CHECK(false);
+        for (const auto& command : commands) {
+            std::cerr << "actual input command: " << command << '\n';
+        }
+    }
+}
+
+void test_unmapped_key(Fixture& fixture)
+{
+    Unit unit(fixture);
+    if (!unit || !connect_unit(fixture, unit)) {
+        return;
+    }
+    const auto before = fixture.calls();
+    HARMONYOS_CHECK(!unit->click_key(0));
+    check_calls(fixture.calls(), before);
+}
+
+void test_activity(Fixture& fixture)
+{
+    Unit unit(fixture);
+    if (!unit || !connect_unit(fixture, unit)) {
+        return;
+    }
+    HARMONYOS_CHECK(unit->start_app("com.example.app"));
+    HARMONYOS_CHECK(unit->start_app("com.example.app"));
+    HARMONYOS_CHECK(unit->stop_app("com.example.app/ignored.Ability"));
+
+    const auto calls = fixture.calls();
+    HARMONYOS_CHECK(count_shell(calls, "bm dump -n 'com.example.app'") == 1);
+    HARMONYOS_CHECK(count_shell(calls, "aa start -a 'com.example.app.MainAbility' -b 'com.example.app'") == 2);
+    HARMONYOS_CHECK(count_shell(calls, "aa force-stop 'com.example.app'") == 1);
+}
+
+void test_activity_failure(Fixture& fixture)
+{
+    Unit unit(fixture);
+    if (!unit || !connect_unit(fixture, unit)) {
+        return;
+    }
+    HARMONYOS_CHECK(!unit->start_app("com.example.bad/EntryAbility"));
+    HARMONYOS_CHECK(!unit->stop_app("com.example.bad/EntryAbility"));
+    const auto calls = fixture.calls();
+    HARMONYOS_CHECK(count_shell(calls, "aa start -a 'EntryAbility' -b 'com.example.bad'") == 1);
+    HARMONYOS_CHECK(count_shell(calls, "aa force-stop 'com.example.bad'") == 1);
+}
+
+void test_activity_recovery(Fixture& fixture)
+{
+    Unit unit(fixture);
+    if (!unit || !connect_unit(fixture, unit)) {
+        return;
+    }
+    HARMONYOS_CHECK(unit->start_app("com.example.app"));
+    HARMONYOS_CHECK(unit->start_app("com.example.app"));
+    HARMONYOS_CHECK(unit->start_app("com.example.app"));
+
+    const auto calls = fixture.calls();
+    HARMONYOS_CHECK(count_shell(calls, "bm dump -n 'com.example.app'") == 2);
+    HARMONYOS_CHECK(count_shell(calls, "aa start -a 'com.example.app.MainAbility' -b 'com.example.app'") == 4);
+}
+
+void test_shell_errors(Fixture& fixture)
+{
+    Unit unit(fixture);
+    if (!unit || !connect_unit(fixture, unit)) {
+        return;
+    }
+    std::string output;
+    HARMONYOS_CHECK(unit->shell("badcmd", output, 1s));
+    HARMONYOS_CHECK(output.find("not found") != std::string::npos);
+
+    output = "unchanged";
+    HARMONYOS_CHECK(!unit->shell("fake_nonzero", output, 1s));
+    HARMONYOS_CHECK(output == "unchanged");
+}
+
+void test_shell_timeout(Fixture& fixture)
+{
+    Unit unit(fixture);
+    if (!unit || !connect_unit(fixture, unit)) {
+        return;
+    }
+    std::string output = "unchanged";
+    const auto start = std::chrono::steady_clock::now();
+    HARMONYOS_CHECK(!unit->shell("fake_block", output, 100ms));
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    HARMONYOS_CHECK(elapsed < 1500ms);
+    HARMONYOS_CHECK(output == "unchanged");
+
+    HARMONYOS_CHECK(unit->shell("echo hello", output, 1s));
+    HARMONYOS_CHECK(output == "hello\n");
+}
+
+void test_missing_path(Fixture& fixture)
+{
+    Unit unit(fixture, std::string(kSerial), MaaHarmonyOSScreencapMethod_Default, fixture.root() / "missing" / "hdc");
+    if (!unit) {
+        return;
+    }
+    HARMONYOS_CHECK(!unit->connect());
+    HARMONYOS_CHECK(!unit->connected());
+    std::error_code error;
+    HARMONYOS_CHECK(!std::filesystem::exists(fixture.log_path(), error) && !error);
+}
+
+void test_path_with_spaces(Fixture& fixture)
+{
+    const auto directory = fixture.root() / "path with spaces";
+    const auto copied = directory / MAA_NS::path("fake hdc" + MAA_NS::path_to_utf8_string(fixture.fake().extension()));
+    std::error_code error;
+    std::filesystem::create_directories(directory, error);
+    HARMONYOS_CHECK(!error);
+    if (error) {
+        return;
+    }
+    std::filesystem::copy_file(fixture.fake(), copied, std::filesystem::copy_options::overwrite_existing, error);
+    HARMONYOS_CHECK(!error);
+    if (error) {
+        return;
+    }
+
+    Unit unit(fixture, std::string(kSerial), MaaHarmonyOSScreencapMethod_Default, copied);
+    if (!unit || !connect_unit(fixture, unit)) {
+        return;
+    }
+    std::string uuid;
+    HARMONYOS_CHECK(unit->request_uuid(uuid));
+    HARMONYOS_CHECK(uuid == "Fake Model@fake-device");
+    HARMONYOS_CHECK(unit->get_info().at("hdc_path").as_string() == MAA_NS::path_to_utf8_string(copied));
+}
+} // namespace
+
+int main(int argc, char** argv)
+{
+    if (argc != 3) {
+        std::cerr << "usage: MaaHarmonyOSFakeTesting <fake-hdc> <scenario>\n";
+        return 2;
+    }
+
+    const auto fake = MAA_NS::path(MAA_NS::crt_to_utf8(argv[1]));
+    const std::string scenario = argv[2];
+    Fixture fixture(fake, scenario);
+    if (!fixture.valid()) {
+        return 1;
+    }
+
+    if (scenario == "connect") {
+        test_connect(fixture);
+    }
+    else if (scenario == "auto_single") {
+        test_auto_single(fixture);
+    }
+    else if (scenario == "auto_empty" || scenario == "auto_multiple") {
+        test_auto_rejected(fixture);
+    }
+    else if (scenario == "offline") {
+        test_offline(fixture);
+    }
+    else if (scenario == "connect_timeout") {
+        test_connect_timeout(fixture);
+    }
+    else if (scenario == "monitor_exit") {
+        test_monitor_exit(fixture);
+    }
+    else if (scenario == "find_device") {
+        test_find_device(fixture);
+    }
+    else if (scenario == "find_device_failure") {
+        test_find_device_failure(fixture);
+    }
+    else if (scenario == "snapshot" || scenario == "screencap") {
+        test_capture(fixture, scenario == "snapshot");
+    }
+    else if (scenario == "fallback") {
+        test_fallback(fixture);
+    }
+    else if (scenario == "recv_failure" || scenario == "decode_failure") {
+        test_capture_failure(fixture, scenario == "decode_failure");
+    }
+    else if (scenario == "input") {
+        test_input(fixture);
+    }
+    else if (scenario == "unmapped_key") {
+        test_unmapped_key(fixture);
+    }
+    else if (scenario == "activity") {
+        test_activity(fixture);
+    }
+    else if (scenario == "activity_failure") {
+        test_activity_failure(fixture);
+    }
+    else if (scenario == "activity_recovery") {
+        test_activity_recovery(fixture);
+    }
+    else if (scenario == "shell_errors") {
+        test_shell_errors(fixture);
+    }
+    else if (scenario == "shell_timeout") {
+        test_shell_timeout(fixture);
+    }
+    else if (scenario == "missing_path") {
+        test_missing_path(fixture);
+    }
+    else if (scenario == "path_with_spaces") {
+        test_path_with_spaces(fixture);
+    }
+    else {
+        std::cerr << "unknown fake hdc scenario: " << scenario << '\n';
+        return 2;
+    }
+
+    if (harmonyos_test_failures == 0) {
+        std::cout << scenario << " passed\n";
+    }
+    return harmonyos_test_failures == 0 ? 0 : 1;
+}

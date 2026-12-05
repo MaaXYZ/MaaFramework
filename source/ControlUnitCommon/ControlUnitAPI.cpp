@@ -15,6 +15,7 @@ RelativeMovableUnit::~RelativeMovableUnit() = default;
 ShellableUnit::~ShellableUnit() = default;
 
 AdbControlUnitAPI::~AdbControlUnitAPI() = default;
+HarmonyOSControlUnitAPI::~HarmonyOSControlUnitAPI() = default;
 IOSControlUnitAPI::~IOSControlUnitAPI() = default;
 IOSDeviceAPI::~IOSDeviceAPI() = default;
 AndroidNativeControlUnitAPI::~AndroidNativeControlUnitAPI() = default;

@@ -108,6 +108,24 @@ struct AdbControllerImpl : public ControllerImpl
     static void init_proto(maajs::ObjectType proto, maajs::FunctionType ctor);
 };
 
+using HarmonyOSControllerCtorParam = std::tuple<
+    std::string,
+    std::string,
+    maajs::OptionalParam<MaaHarmonyOSScreencapMethod>,
+    maajs::OptionalParam<MaaHarmonyOSInputMethod>,
+    maajs::OptionalParam<std::string>,
+    maajs::OptionalParam<std::string>>;
+
+struct HarmonyOSControllerImpl : public ControllerImpl
+{
+    using ControllerImpl::ControllerImpl;
+
+    constexpr static char name[] = "HarmonyOSController";
+
+    static HarmonyOSControllerImpl* ctor(const maajs::CallbackInfo&);
+    static void init_proto(maajs::ObjectType proto, maajs::FunctionType ctor);
+};
+
 using IOSControllerCtorParam = std::tuple<
     std::string,
     maajs::OptionalParam<MaaIOSScreencapMethod>,

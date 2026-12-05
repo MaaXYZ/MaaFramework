@@ -83,6 +83,19 @@ export constexpr auto _MaaAdbInputMethod_None = MaaAdbInputMethod_None;
 export constexpr auto _MaaAdbInputMethod_All = MaaAdbInputMethod_All;
 export constexpr auto _MaaAdbInputMethod_Default = MaaAdbInputMethod_Default;
 
+export using ::MaaHarmonyOSScreencapMethod;
+export constexpr auto _MaaHarmonyOSScreencapMethod_None = MaaHarmonyOSScreencapMethod_None;
+export constexpr auto _MaaHarmonyOSScreencapMethod_SnapshotDisplayAndRecv = MaaHarmonyOSScreencapMethod_SnapshotDisplayAndRecv;
+export constexpr auto _MaaHarmonyOSScreencapMethod_ScreenCap = MaaHarmonyOSScreencapMethod_ScreenCap;
+export constexpr auto _MaaHarmonyOSScreencapMethod_All = MaaHarmonyOSScreencapMethod_All;
+export constexpr auto _MaaHarmonyOSScreencapMethod_Default = MaaHarmonyOSScreencapMethod_Default;
+
+export using ::MaaHarmonyOSInputMethod;
+export constexpr auto _MaaHarmonyOSInputMethod_None = MaaHarmonyOSInputMethod_None;
+export constexpr auto _MaaHarmonyOSInputMethod_HdcShell = MaaHarmonyOSInputMethod_HdcShell;
+export constexpr auto _MaaHarmonyOSInputMethod_All = MaaHarmonyOSInputMethod_All;
+export constexpr auto _MaaHarmonyOSInputMethod_Default = MaaHarmonyOSInputMethod_Default;
+
 export using ::MaaIOSConnectionMethod;
 export using ::MaaIOSConnectionMethodEnum;
 export constexpr auto _MaaIOSConnectionMethod_Auto = MaaIOSConnectionMethod_Auto;
@@ -170,6 +183,7 @@ export using ::MaaContextWaitFreezes;
 
 export using ::MaaCustomControllerCallbacks;
 export using ::MaaAdbControllerCreate;
+export using ::MaaHarmonyOSControllerCreate;
 export using ::MaaIOSControllerCreate;
 export using ::MaaWin32ControllerCreate;
 export using ::MaaMacOSControllerCreate;

@@ -101,7 +101,7 @@ jobs:
 
             - name: Build MAA
               run: |
-                  cmake --preset "${{ matrix.arch == 'x86_64' && 'MSVC 2022' || 'MSVC 2022 ARM' }}" -DMAADEPS_TRIPLET="maa-${{ matrix.arch == 'x86_64' && 'x64' || 'arm64' }}-windows" -DCMAKE_SYSTEM_VERSION="10.0.26100.0" -DMAA_HASH_VERSION='${{ needs.meta.outputs.tag }}' -DWITH_NODEJS_BINDING=ON -DWITH_QUICKJS_BINDING=ON -DWITH_REPLAY_CONTROLLER=ON -DWITH_DBG_CONTROLLER=ON -DBUILD_PIPELINE_TESTING=ON -DBUILD_DLOPEN_TESTING=ON -DBUILD_IOS_TEST=ON -DBUILD_TOOLKIT_VBOX_TESTING=ON
+                  cmake --preset "${{ matrix.arch == 'x86_64' && 'MSVC 2022' || 'MSVC 2022 ARM' }}" -DMAADEPS_TRIPLET="maa-${{ matrix.arch == 'x86_64' && 'x64' || 'arm64' }}-windows" -DCMAKE_SYSTEM_VERSION="10.0.26100.0" -DMAA_HASH_VERSION='${{ needs.meta.outputs.tag }}' -DWITH_NODEJS_BINDING=ON -DWITH_QUICKJS_BINDING=ON -DWITH_REPLAY_CONTROLLER=ON -DWITH_DBG_CONTROLLER=ON -DBUILD_PIPELINE_TESTING=ON -DBUILD_DLOPEN_TESTING=ON -DBUILD_IOS_TEST=ON -DBUILD_HARMONYOS_TEST=ON -DBUILD_TOOLKIT_VBOX_TESTING=ON
 
                   cmake --build build --preset "${{ matrix.arch == 'x86_64' && 'MSVC 2022' || 'MSVC 2022 ARM' }} - Debug" -j 16
 
@@ -112,6 +112,10 @@ jobs:
             - name: Run iOS offline tests
               shell: bash
               run: ctest --test-dir build -C Debug -R '^MaaIOS' --output-on-failure --no-tests=error --timeout 60
+
+            - name: Run HarmonyOS offline tests
+              shell: bash
+              run: ctest --test-dir build -C Debug -R '^MaaHarmonyOS' --output-on-failure --no-tests=error --timeout 60
 
             - name: Run Windows geometry regression
               run: |
@@ -139,7 +143,7 @@ jobs:
                     -DCMAKE_PREFIX_PATH="$install_prefix;$dependency_prefix" \
                     -DCMAKE_BUILD_TYPE=Debug
                   cmake --build build-package --config Debug -j 16
-                  ctest --test-dir build-package -C Debug --output-on-failure --timeout 60
+                  ctest --test-dir build-package -C Debug --output-on-failure --no-tests=error --timeout 60
 
             - name: Download Plugin
               uses: robinraju/release-downloader@v1
@@ -349,7 +353,7 @@ jobs:
                     -DMAA_HASH_VERSION='${{ needs.meta.outputs.tag }}' \
                     -DWITH_NODEJS_BINDING=ON -DWITH_QUICKJS_BINDING=ON \
                     -DWITH_REPLAY_CONTROLLER=ON -DWITH_DBG_CONTROLLER=ON -DBUILD_PIPELINE_TESTING=ON \
-                    -DBUILD_DLOPEN_TESTING=ON -DBUILD_IOS_TEST=ON -DBUILD_TOOLKIT_VBOX_TESTING=ON -DBUILD_ADB_PIPE_TESTING=ON \
+                    -DBUILD_DLOPEN_TESTING=ON -DBUILD_IOS_TEST=ON -DBUILD_HARMONYOS_TEST=ON -DBUILD_TOOLKIT_VBOX_TESTING=ON -DBUILD_ADB_PIPE_TESTING=ON \
                     -DBUILD_LINUX_TEST=ON
 
                   cmake --build build --preset 'NinjaMulti Linux ${{ matrix.arch == 'x86_64' && 'x64' || 'arm64' }} - Debug' -j 16
@@ -365,6 +369,10 @@ jobs:
               shell: bash
               run: ctest --test-dir build -C Debug -R '^MaaIOS' --output-on-failure --no-tests=error --timeout 60
 
+            - name: Run HarmonyOS offline tests
+              shell: bash
+              run: ctest --test-dir build -C Debug -R '^MaaHarmonyOS' --output-on-failure --no-tests=error --timeout 60
+
             - name: Install
               shell: bash
               run: |
@@ -379,7 +387,7 @@ jobs:
                     -DCMAKE_PREFIX_PATH="$PWD/install;$PWD/source/MaaUtils/MaaDeps/vcpkg/installed/maa-x64-linux" \
                     -DCMAKE_BUILD_TYPE=Debug
                   cmake --build build-package --config Debug -j 16
-                  ctest --test-dir build-package -C Debug --output-on-failure
+                  ctest --test-dir build-package -C Debug --output-on-failure --no-tests=error
 
             - name: Download Plugin
               uses: robinraju/release-downloader@v1
@@ -527,7 +535,7 @@ jobs:
                     -DCMAKE_OSX_SYSROOT=macosx \
                     -DWITH_NODEJS_BINDING=ON -DWITH_QUICKJS_BINDING=ON \
                     -DWITH_REPLAY_CONTROLLER=ON -DWITH_DBG_CONTROLLER=ON -DBUILD_PIPELINE_TESTING=ON \
-                    -DBUILD_DLOPEN_TESTING=ON -DBUILD_IOS_TEST=ON -DBUILD_TOOLKIT_VBOX_TESTING=ON -DBUILD_ADB_PIPE_TESTING=ON \
+                    -DBUILD_DLOPEN_TESTING=ON -DBUILD_IOS_TEST=ON -DBUILD_HARMONYOS_TEST=ON -DBUILD_TOOLKIT_VBOX_TESTING=ON -DBUILD_ADB_PIPE_TESTING=ON \
                     -DCMAKE_OSX_ARCHITECTURES='${{ matrix.arch == 'x86_64' && 'x86_64' || 'arm64' }}'
 
                   cmake --build build --preset 'NinjaMulti - Debug' -j 16
@@ -540,22 +548,25 @@ jobs:
               shell: bash
               run: ctest --test-dir build -C Debug -R '^MaaIOS' --output-on-failure --no-tests=error --timeout 60
 
+            - name: Run HarmonyOS offline tests
+              shell: bash
+              run: ctest --test-dir build -C Debug -R '^MaaHarmonyOS' --output-on-failure --no-tests=error --timeout 60
+
             - name: Install
               shell: bash
               run: |
                   cmake --install build --prefix install --config Debug
 
             - name: Test installed package
-              if: ${{ matrix.arch == 'x86_64' }}
               shell: bash
               run: |
                   cmake -S test/package -B build-package \
-                    -DCMAKE_PREFIX_PATH="$PWD/install" \
-                    -DBoost_DIR="$PWD/source/MaaUtils/MaaDeps/vcpkg/installed/maa-x64-osx/share/boost" \
-                    -DOpenCV_DIR="$PWD/source/MaaUtils/MaaDeps/vcpkg/installed/maa-x64-osx/share/opencv4" \
+                    -DCMAKE_PREFIX_PATH="$PWD/install;$PWD/source/MaaUtils/MaaDeps/vcpkg/installed/maa-${{ matrix.arch == 'x86_64' && 'x64' || 'arm64' }}-osx" \
+                    -DBoost_DIR="$PWD/source/MaaUtils/MaaDeps/vcpkg/installed/maa-${{ matrix.arch == 'x86_64' && 'x64' || 'arm64' }}-osx/share/boost" \
+                    -DOpenCV_DIR="$PWD/source/MaaUtils/MaaDeps/vcpkg/installed/maa-${{ matrix.arch == 'x86_64' && 'x64' || 'arm64' }}-osx/share/opencv4" \
                     -DCMAKE_BUILD_TYPE=Debug
                   cmake --build build-package --config Debug -j 16
-                  ctest --test-dir build-package -C Debug --output-on-failure
+                  ctest --test-dir build-package -C Debug --output-on-failure --no-tests=error
 
             - name: Download Plugin
               uses: robinraju/release-downloader@v1

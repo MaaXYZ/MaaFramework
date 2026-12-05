@@ -95,6 +95,25 @@ const myAct: maa.CustomActionCallback = async self => {
 }
 
 async function api_test() {
+    assert.equal(typeof maa.HarmonyOSController, 'function')
+    assert.equal(maa.HarmonyOSScreencapMethod.Default, '3')
+    assert.equal(maa.HarmonyOSInputMethod.Default, '1')
+    assert.throws(
+        () => new maa.HarmonyOSController('__maa_definitely_missing_hdc__', 'offline-test-device', '4'),
+        /failed to create instance/
+    )
+    assert.throws(
+        () => new maa.HarmonyOSController('__maa_definitely_missing_hdc__', 'offline-test-device', undefined, undefined, '[]'),
+        /failed to create instance/
+    )
+
+    const harmonyos = new maa.HarmonyOSController('__maa_definitely_missing_hdc__', 'offline-test-device')
+    assert.equal(harmonyos.connected, false)
+    assert.equal(await harmonyos.post_connection().wait().failed, true)
+    assert.equal(harmonyos.connected, false)
+    assert.equal(await harmonyos.post_inactive().wait().succeeded, true)
+    harmonyos.destroy()
+
     const r1 = new maa.Resource()
     r1.inference_execution_provider = 'DirectML'
     r1.inference_execution_provider = 'WebGPU'
