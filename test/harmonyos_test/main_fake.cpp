@@ -377,11 +377,16 @@ void check_construction_info(
     HARMONYOS_CHECK(!info.contains("physical_size"));
 }
 
-void check_device_empty(const Fixture& fixture)
+bool device_is_empty(const Fixture& fixture)
 {
     std::error_code error;
     const auto iter = std::filesystem::directory_iterator(fixture.device(), error);
-    HARMONYOS_CHECK(!error && iter == std::filesystem::directory_iterator());
+    return !error && iter == std::filesystem::directory_iterator();
+}
+
+void check_device_empty(const Fixture& fixture)
+{
+    HARMONYOS_CHECK(device_is_empty(fixture));
 }
 
 std::optional<std::string> unique_remote(const std::vector<Call>& calls, std::string_view operation, std::string_view extension)
@@ -469,6 +474,18 @@ void test_connect(Fixture& fixture)
         HARMONYOS_CHECK(!image.empty() && image.cols == 20 && image.rows == 40);
         HARMONYOS_CHECK(shell_commands(fixture.calls(), "uitest dumpLayout -p ").size() == dump_layout_after_connect);
         check_device_empty(fixture);
+
+        // P1: a failed device-side removal leaves the temporary file registered,
+        // and the next inactive() must retry the cleanup. Without this the test
+        // would only ever see an already-empty device directory.
+        write_control_flag(fixture, "rm-fail-once");
+        cv::Mat second(1, 1, CV_8UC3);
+        HARMONYOS_CHECK(unit->screencap(second));
+        HARMONYOS_CHECK(!second.empty() && second.cols == 20 && second.rows == 40);
+        HARMONYOS_CHECK(!device_is_empty(fixture));
+        HARMONYOS_CHECK(unit->inactive());
+        HARMONYOS_CHECK(unit->connected());
+        HARMONYOS_CHECK(device_is_empty(fixture));
 
         // P1: an explicit reconnect replaces the old monitor instead of
         // reusing it, and the session state is rebuilt.
@@ -715,6 +732,30 @@ void test_geometry_transient_failure(Fixture& fixture)
     HARMONYOS_CHECK(dump_layout_count(fixture) == 3);
 }
 
+void test_geometry_stale_layout_transition(Fixture& fixture)
+{
+    write_size_control(fixture, "dump-layout-size", cv::Size(1080, 2400));
+    Unit unit(fixture);
+    if (!unit || !connect_unit(fixture, unit)) {
+        return;
+    }
+    HARMONYOS_CHECK(dump_layout_count(fixture) == 1);
+
+    // Foldable unfolds to 1800x2000 while dumpLayout still reports the old
+    // portrait geometry during the transition animation.
+    write_size_control(fixture, "snapshot-size", cv::Size(1800, 2000));
+    HARMONYOS_CHECK(capture_size(unit) == cv::Size(1800, 2000));
+    HARMONYOS_CHECK(dump_layout_count(fixture) == 2);
+
+    // The next frame sees the updated bounds and recovers on the immediate retry.
+    write_size_control(fixture, "dump-layout-size", cv::Size(1800, 2000));
+    HARMONYOS_CHECK(capture_size(unit) == cv::Size(1800, 2000));
+    HARMONYOS_CHECK(dump_layout_count(fixture) == 3);
+
+    HARMONYOS_CHECK(capture_size(unit) == cv::Size(1800, 2000));
+    HARMONYOS_CHECK(dump_layout_count(fixture) == 3);
+}
+
 void test_geometry_persistent_failure(Fixture& fixture)
 {
     write_size_control(fixture, "dump-layout-size", cv::Size(1080, 2400));
@@ -810,9 +851,10 @@ void test_framework_sequential_tasks(Fixture& fixture)
     HARMONYOS_CHECK(MaaTaskerBindResource(tasker, resource));
     HARMONYOS_CHECK(MaaTaskerBindController(tasker, controller));
 
+    const auto monitor_pid = wait_for_monitor_pid(fixture);
+    HARMONYOS_CHECK(wait_for_monitor_count(fixture, 1));
     const size_t dump_layout_after_connect = shell_commands(fixture.calls(), "uitest dumpLayout -p ").size();
     const size_t monitor_count_after_connect = count_shell(fixture.calls(), "cat");
-    const auto monitor_pid = wait_for_monitor_pid(fixture);
     HARMONYOS_CHECK(dump_layout_after_connect == 1);
     HARMONYOS_CHECK(monitor_count_after_connect == 1);
 
@@ -1050,6 +1092,9 @@ int main(int argc, char** argv)
     }
     else if (scenario == "geometry_transient_failure") {
         test_geometry_transient_failure(fixture);
+    }
+    else if (scenario == "geometry_stale_layout_transition") {
+        test_geometry_stale_layout_transition(fixture);
     }
     else if (scenario == "geometry_persistent_failure") {
         test_geometry_persistent_failure(fixture);

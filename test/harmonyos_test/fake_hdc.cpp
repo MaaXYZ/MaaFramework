@@ -35,7 +35,7 @@ namespace
 constexpr std::string_view kDeviceTempDir = "/data/local/tmp/";
 constexpr std::string_view kBundle = "com.example.app";
 
-constexpr std::array<std::string_view, 30> kScenarios = {
+constexpr std::array<std::string_view, 31> kScenarios = {
     "connect",
     "auto_single",
     "auto_empty",
@@ -66,6 +66,7 @@ constexpr std::array<std::string_view, 30> kScenarios = {
     "geometry_transient_failure",
     "geometry_persistent_failure",
     "geometry_late_physical_size",
+    "geometry_stale_layout_transition",
 };
 
 long long current_process_id()
@@ -372,6 +373,14 @@ int run_shell(const std::filesystem::path& root, std::string_view scenario, cons
         const auto path = map_device_path(root, *remote);
         if (!path) {
             return 64;
+        }
+        // One-shot device-side removal failure: the file stays on the device so
+        // the control unit keeps it registered and inactive() must retry it.
+        if (control_flag(root, "rm-fail-once")) {
+            std::error_code flag_error;
+            std::filesystem::remove(root / "rm-fail-once", flag_error);
+            std::cout << "[Fail]Error removing file\n";
+            return 0;
         }
         std::error_code error;
         std::filesystem::remove(*path, error);

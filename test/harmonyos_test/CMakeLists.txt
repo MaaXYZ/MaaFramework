@@ -42,6 +42,7 @@ set(fake_hdc_cases
     geometry_runtime_resolution
     geometry_smart_resolution
     geometry_transient_failure
+    geometry_stale_layout_transition
     geometry_persistent_failure
     geometry_late_physical_size
     recv_failure
