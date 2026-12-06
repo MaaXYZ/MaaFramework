@@ -57,13 +57,18 @@ HdcDeviceInfo::HdcDeviceInfo(const HdcConnection& connection)
 {
 }
 
+void HdcDeviceInfo::cleanup_temp_files()
+{
+    files_.cleanup();
+}
+
 void HdcDeviceInfo::reset()
 {
     {
         std::lock_guard lock(mutex_);
         physical_size_.reset();
     }
-    files_.cleanup();
+    cleanup_temp_files();
 }
 
 std::optional<cv::Size> HdcDeviceInfo::physical_size() const

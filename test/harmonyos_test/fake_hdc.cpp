@@ -41,6 +41,15 @@ constexpr std::array<std::string_view, 23> kScenarios = {
     "path_with_spaces", "activity_recovery", "find_device_failure",
 };
 
+long long current_process_id()
+{
+#ifdef _WIN32
+    return static_cast<long long>(_getpid());
+#else
+    return static_cast<long long>(::getpid());
+#endif
+}
+
 std::string environment(const char* name)
 {
 #ifdef _WIN32
@@ -186,6 +195,11 @@ int run_shell(const std::filesystem::path& root, std::string_view scenario, cons
     }
     if (command == "cat") {
         if (scenario != "monitor_exit") {
+            // Report the monitor pid so the test can assert that releasing the
+            // controller really terminates the child process.
+            if (!write_bytes(root / "monitor.pid", std::to_string(current_process_id()))) {
+                return 65;
+            }
             std::this_thread::sleep_for(30s);
         }
         return 0;

@@ -16,7 +16,8 @@ public:
     HdcScreencap(const HdcConnection& connection, HdcDeviceInfo& device_info, MaaHarmonyOSScreencapMethod methods);
 
     bool screencap(cv::Mat& image);
-    void cleanup();
+    void cleanup_temp_files();
+    void reset_session();
     std::string last_method() const;
 
 private:

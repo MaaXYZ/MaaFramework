@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cerrno>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -18,6 +19,13 @@
 #include "MaaUtils/Encoding.h"
 #include "MaaUtils/Platform.h"
 #include "TestUtils.h"
+
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <csignal>
+#include <sys/types.h>
+#endif
 
 using namespace std::chrono_literals;
 using Call = std::vector<std::string>;
@@ -224,6 +232,72 @@ bool wait_for_monitor_count(const Fixture& fixture, size_t expected, std::chrono
     return count_shell(fixture.calls(), "cat") >= expected;
 }
 
+std::optional<long long> read_monitor_pid(const Fixture& fixture)
+{
+    std::ifstream input(fixture.root() / "monitor.pid", std::ios::binary);
+    if (!input) {
+        return std::nullopt;
+    }
+    long long pid = 0;
+    input >> pid;
+    if (!input || pid <= 0) {
+        return std::nullopt;
+    }
+    return pid;
+}
+
+std::optional<long long>
+    wait_for_monitor_pid(const Fixture& fixture, std::optional<long long> previous = std::nullopt, std::chrono::milliseconds timeout = 2s)
+{
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    while (std::chrono::steady_clock::now() < deadline) {
+        const auto pid = read_monitor_pid(fixture);
+        if (pid && pid != previous) {
+            return pid;
+        }
+        std::this_thread::sleep_for(10ms);
+    }
+    const auto pid = read_monitor_pid(fixture);
+    if (pid && pid != previous) {
+        return pid;
+    }
+    return std::nullopt;
+}
+
+bool process_alive(long long pid)
+{
+    if (pid <= 0) {
+        return false;
+    }
+#ifdef _WIN32
+    HANDLE handle = ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(pid));
+    if (handle == nullptr) {
+        return false;
+    }
+    DWORD exit_code = 0;
+    const bool alive = ::GetExitCodeProcess(handle, &exit_code) != 0 && exit_code == STILL_ACTIVE;
+    ::CloseHandle(handle);
+    return alive;
+#else
+    if (::kill(static_cast<pid_t>(pid), 0) == 0) {
+        return true;
+    }
+    return errno == EPERM;
+#endif
+}
+
+bool wait_for_process_exit(long long pid, std::chrono::milliseconds timeout = 2s)
+{
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    while (std::chrono::steady_clock::now() < deadline) {
+        if (!process_alive(pid)) {
+            return true;
+        }
+        std::this_thread::sleep_for(10ms);
+    }
+    return !process_alive(pid);
+}
+
 bool connect_unit(const Fixture& fixture, Unit& unit, size_t monitor_count = 1)
 {
     const bool connected = unit->connect();
@@ -321,30 +395,61 @@ void check_transfer_cleanup(const Fixture& fixture, const std::vector<Call>& cal
 
 void test_connect(Fixture& fixture)
 {
-    Unit unit(fixture);
-    if (!unit || !connect_unit(fixture, unit)) {
-        return;
+    std::optional<long long> monitor_pid;
+    {
+        Unit unit(fixture);
+        if (!unit || !connect_unit(fixture, unit)) {
+            return;
+        }
+
+        std::string uuid;
+        HARMONYOS_CHECK(unit->request_uuid(uuid));
+        HARMONYOS_CHECK(uuid == "Fake Model@fake-device");
+        check_physical_info(unit, kSerial);
+
+        std::vector<std::string> devices;
+        HARMONYOS_CHECK(unit->find_device(devices));
+        HARMONYOS_CHECK(devices == std::vector<std::string> { "fake-device" });
+
+        HARMONYOS_CHECK(wait_for_monitor_pid(fixture).has_value());
+        const size_t dump_layout_after_connect = shell_commands(fixture.calls(), "uitest dumpLayout -p ").size();
+        HARMONYOS_CHECK(dump_layout_after_connect == 1);
+
+        // P1: inactive() only cleans leftover temporary files. The monitor and
+        // the physical-size cache must survive repeated calls.
+        HARMONYOS_CHECK(unit->inactive());
+        HARMONYOS_CHECK(unit->connected());
+        HARMONYOS_CHECK(unit->inactive());
+        HARMONYOS_CHECK(unit->connected());
+        check_physical_info(unit, kSerial);
+        check_device_empty(fixture);
+
+        cv::Mat image(1, 1, CV_8UC3);
+        HARMONYOS_CHECK(unit->screencap(image));
+        HARMONYOS_CHECK(!image.empty() && image.cols == 20 && image.rows == 40);
+        HARMONYOS_CHECK(shell_commands(fixture.calls(), "uitest dumpLayout -p ").size() == dump_layout_after_connect);
+        check_device_empty(fixture);
+
+        // P1: an explicit reconnect replaces the old monitor instead of
+        // reusing it, and the session state is rebuilt.
+        const auto old_pid = read_monitor_pid(fixture);
+        HARMONYOS_CHECK(old_pid.has_value());
+        HARMONYOS_CHECK(unit->connect());
+        HARMONYOS_CHECK(unit->connected());
+        HARMONYOS_CHECK(wait_for_monitor_count(fixture, 2));
+        monitor_pid = wait_for_monitor_pid(fixture, old_pid);
+        HARMONYOS_CHECK(monitor_pid.has_value());
+        HARMONYOS_CHECK(monitor_pid && old_pid && *monitor_pid != *old_pid);
+
+        HARMONYOS_CHECK(unit->inactive());
+        HARMONYOS_CHECK(unit->connected());
     }
 
-    std::string uuid;
-    HARMONYOS_CHECK(unit->request_uuid(uuid));
-    HARMONYOS_CHECK(uuid == "Fake Model@fake-device");
-    check_physical_info(unit, kSerial);
-
-    std::vector<std::string> devices;
-    HARMONYOS_CHECK(unit->find_device(devices));
-    HARMONYOS_CHECK(devices == std::vector<std::string> { "fake-device" });
-
-    HARMONYOS_CHECK(unit->connect());
-    HARMONYOS_CHECK(unit->connected());
-    HARMONYOS_CHECK(wait_for_monitor_count(fixture, 2));
-    HARMONYOS_CHECK(unit->inactive());
-    HARMONYOS_CHECK(!unit->connected());
-    HARMONYOS_CHECK(unit->inactive());
-    const auto info = unit->get_info();
-    HARMONYOS_CHECK(info.at("effective_serial").as_string().empty());
-    HARMONYOS_CHECK(!info.at("connected").as_boolean());
-    check_device_empty(fixture);
+    // P1: the session is released on destruction, so the monitor process exits.
+    HARMONYOS_CHECK(monitor_pid.has_value());
+    if (monitor_pid) {
+        HARMONYOS_CHECK(wait_for_process_exit(*monitor_pid));
+    }
 }
 
 void test_auto_single(Fixture& fixture)

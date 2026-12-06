@@ -28,13 +28,12 @@ HarmonyOSControlUnitMgr::HarmonyOSControlUnitMgr(
 
 bool HarmonyOSControlUnitMgr::connect()
 {
-    screencap_.cleanup();
+    screencap_.reset_session();
     if (!connection_.connect()) {
         return false;
     }
 
     activity_.reset();
-    device_info_.reset();
     if (!device_info_.refresh_physical_size()) {
         LogWarn << "connected without physical display size; screencap will retry lazily";
     }
@@ -118,10 +117,12 @@ bool HarmonyOSControlUnitMgr::key_up(int key)
 
 bool HarmonyOSControlUnitMgr::inactive()
 {
-    screencap_.cleanup();
-    connection_.disconnect();
-    device_info_.reset();
-    activity_.reset();
+    // inactive() runs after every task while the controller queue is empty
+    // (Tasker.cpp). Dropping the monitor here would break the next task and
+    // throw away the physical-size cache, so only leftover temporary files are
+    // cleaned; the session itself ends on destruction or an explicit reconnect.
+    screencap_.cleanup_temp_files();
+    device_info_.cleanup_temp_files();
     return true;
 }
 

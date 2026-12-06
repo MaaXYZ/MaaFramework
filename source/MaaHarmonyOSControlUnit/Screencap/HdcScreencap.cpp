@@ -64,9 +64,14 @@ bool HdcScreencap::screencap(cv::Mat& image)
     return false;
 }
 
-void HdcScreencap::cleanup()
+void HdcScreencap::cleanup_temp_files()
 {
     files_.cleanup();
+}
+
+void HdcScreencap::reset_session()
+{
+    cleanup_temp_files();
     device_info_.reset();
 
     std::lock_guard lock(mutex_);

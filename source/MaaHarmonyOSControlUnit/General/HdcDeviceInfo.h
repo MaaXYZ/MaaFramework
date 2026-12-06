@@ -14,6 +14,7 @@ class HdcDeviceInfo
 public:
     explicit HdcDeviceInfo(const HdcConnection& connection);
 
+    void cleanup_temp_files();
     void reset();
     std::optional<cv::Size> physical_size() const;
     std::optional<cv::Size> refresh_physical_size();
