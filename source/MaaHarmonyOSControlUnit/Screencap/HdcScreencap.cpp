@@ -156,6 +156,12 @@ bool HdcScreencap::receive_and_decode(const HdcTempFile& file, cv::Mat& image)
     return true;
 }
 
+// Known boundary: a same-orientation, same-aspect-ratio resolution switch that
+// happens after connect() but before the first captured frame is not refreshed
+// on that first frame, because stable_raw_size_ is still empty and the aspect
+// ratio already matches. This keeps the first frame free of an extra dumpLayout
+// for smart-resolution devices; every change after the first frame is detected
+// through stable_raw_size_.
 void HdcScreencap::refresh_physical_size_if_needed(const cv::Size& image_size)
 {
     const auto physical = device_info_.physical_size();
