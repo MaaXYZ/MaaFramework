@@ -102,6 +102,8 @@ bool MessageInput::send_or_post_w(HWND target, UINT message, WPARAM wParam, LPAR
 
     bool success = false;
 
+    WindowDpiContextGuard dpi_guard(target);
+
     if (config_.mode == Mode::PostMessage) {
         success = PostMessageW(target, message, wParam, lParam) != 0;
     }
@@ -138,6 +140,7 @@ LPARAM MessageInput::make_mouse_lparam(HWND target, int x, int y)
     if (target == hwnd_) {
         return MAKELPARAM(x, y);
     }
+    WindowDpiContextGuard dpi_guard(hwnd_);
     POINT pt = { x, y };
     if (!ClientToScreen(hwnd_, &pt)) {
         LogError << "ClientToScreen failed in make_mouse_lparam" << VAR(hwnd_) << VAR(GetLastError());
@@ -842,7 +845,8 @@ std::pair<int, int> MessageInput::get_target_pos() const
         return last_pos_;
     }
 
-    // 未设置时返回窗口客户区中心
+    // 未设置时返回窗口客户区中心（与点击坐标一致，按窗口 DPI 坐标计算）
+    WindowDpiContextGuard dpi_guard(hwnd_);
     RECT rect = { };
     if (hwnd_ && GetClientRect(hwnd_, &rect)) {
         return { (rect.right - rect.left) / 2, (rect.bottom - rect.top) / 2 };
@@ -1162,7 +1166,12 @@ bool MessageInput::scroll(int dx, int dy)
         restore_pos();
         return false;
     }
-    POINT screen_pos = client_to_screen(target_pos.first, target_pos.second);
+    // 滚轮消息携带屏幕坐标，须与 send_or_post_w 一样按窗口 DPI 坐标换算
+    POINT screen_pos = { };
+    {
+        WindowDpiContextGuard dpi_guard(hwnd_);
+        screen_pos = client_to_screen(target_pos.first, target_pos.second);
+    }
     LPARAM lParam = MAKELPARAM(screen_pos.x, screen_pos.y);
     bool success = true;
 
