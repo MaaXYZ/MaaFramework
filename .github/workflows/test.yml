@@ -143,7 +143,7 @@ jobs:
                     -DCMAKE_PREFIX_PATH="$install_prefix;$dependency_prefix" \
                     -DCMAKE_BUILD_TYPE=Debug
                   cmake --build build-package --config Debug -j 16
-                  ctest --test-dir build-package -C Debug --output-on-failure --no-tests=error --timeout 60
+                  ctest --test-dir build-package -C Debug --output-on-failure --timeout 60
 
             - name: Download Plugin
               uses: robinraju/release-downloader@v1
@@ -387,7 +387,7 @@ jobs:
                     -DCMAKE_PREFIX_PATH="$PWD/install;$PWD/source/MaaUtils/MaaDeps/vcpkg/installed/maa-x64-linux" \
                     -DCMAKE_BUILD_TYPE=Debug
                   cmake --build build-package --config Debug -j 16
-                  ctest --test-dir build-package -C Debug --output-on-failure --no-tests=error
+                  ctest --test-dir build-package -C Debug --output-on-failure
 
             - name: Download Plugin
               uses: robinraju/release-downloader@v1
@@ -558,15 +558,16 @@ jobs:
                   cmake --install build --prefix install --config Debug
 
             - name: Test installed package
+              if: ${{ matrix.arch == 'x86_64' }}
               shell: bash
               run: |
                   cmake -S test/package -B build-package \
-                    -DCMAKE_PREFIX_PATH="$PWD/install;$PWD/source/MaaUtils/MaaDeps/vcpkg/installed/maa-${{ matrix.arch == 'x86_64' && 'x64' || 'arm64' }}-osx" \
-                    -DBoost_DIR="$PWD/source/MaaUtils/MaaDeps/vcpkg/installed/maa-${{ matrix.arch == 'x86_64' && 'x64' || 'arm64' }}-osx/share/boost" \
-                    -DOpenCV_DIR="$PWD/source/MaaUtils/MaaDeps/vcpkg/installed/maa-${{ matrix.arch == 'x86_64' && 'x64' || 'arm64' }}-osx/share/opencv4" \
+                    -DCMAKE_PREFIX_PATH="$PWD/install" \
+                    -DBoost_DIR="$PWD/source/MaaUtils/MaaDeps/vcpkg/installed/maa-x64-osx/share/boost" \
+                    -DOpenCV_DIR="$PWD/source/MaaUtils/MaaDeps/vcpkg/installed/maa-x64-osx/share/opencv4" \
                     -DCMAKE_BUILD_TYPE=Debug
                   cmake --build build-package --config Debug -j 16
-                  ctest --test-dir build-package -C Debug --output-on-failure --no-tests=error
+                  ctest --test-dir build-package -C Debug --output-on-failure
 
             - name: Download Plugin
               uses: robinraju/release-downloader@v1

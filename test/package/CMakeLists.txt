@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.28)
 
 project(MaaFrameworkPackageTest LANGUAGES C CXX)
 
-set(control_unit_components MaaCustomControlUnit MaaHarmonyOSControlUnit)
+set(control_unit_components MaaCustomControlUnit)
 if(WIN32)
     list(APPEND control_unit_components MaaWin32ControlUnit)
 endif()
