@@ -233,6 +233,40 @@ bool wait_for_monitor_count(const Fixture& fixture, size_t expected, std::chrono
     return count_shell(fixture.calls(), "cat") >= expected;
 }
 
+void write_size_control(const Fixture& fixture, std::string_view name, const cv::Size& size)
+{
+    std::ofstream output(fixture.root() / MAA_NS::path(std::string(name)), std::ios::binary | std::ios::trunc);
+    output << size.width << 'x' << size.height;
+    HARMONYOS_CHECK(output.good());
+}
+
+void remove_control(const Fixture& fixture, std::string_view name)
+{
+    std::error_code error;
+    std::filesystem::remove(fixture.root() / MAA_NS::path(std::string(name)), error);
+    HARMONYOS_CHECK(!error);
+}
+
+void write_control_flag(const Fixture& fixture, std::string_view name)
+{
+    std::ofstream output(fixture.root() / MAA_NS::path(std::string(name)), std::ios::binary | std::ios::trunc);
+    output << '1';
+    HARMONYOS_CHECK(output.good());
+}
+
+size_t dump_layout_count(const Fixture& fixture)
+{
+    return shell_commands(fixture.calls(), "uitest dumpLayout -p ").size();
+}
+
+cv::Size capture_size(Unit& unit)
+{
+    cv::Mat image;
+    HARMONYOS_CHECK(unit->screencap(image));
+    HARMONYOS_CHECK(!image.empty());
+    return image.empty() ? cv::Size {} : image.size();
+}
+
 std::optional<long long> read_monitor_pid(const Fixture& fixture)
 {
     std::ifstream input(fixture.root() / "monitor.pid", std::ios::binary);
@@ -586,10 +620,137 @@ void test_fallback(Fixture& fixture)
     if (failed) {
         HARMONYOS_CHECK(count_shell(calls, "rm -f '" + *failed + "'") >= 1);
     }
+    HARMONYOS_CHECK(captured.has_value());
     if (captured) {
         check_transfer_cleanup(fixture, calls, *captured);
     }
     check_device_empty(fixture);
+}
+
+void test_geometry_aspect_change(Fixture& fixture)
+{
+    write_size_control(fixture, "dump-layout-size", cv::Size(1080, 2400));
+    Unit unit(fixture);
+    if (!unit || !connect_unit(fixture, unit)) {
+        return;
+    }
+    HARMONYOS_CHECK(dump_layout_count(fixture) == 1);
+
+    // Foldable unfolds into another portrait geometry after connect().
+    write_size_control(fixture, "dump-layout-size", cv::Size(1800, 2000));
+    write_size_control(fixture, "snapshot-size", cv::Size(1800, 2000));
+    HARMONYOS_CHECK(capture_size(unit) == cv::Size(1800, 2000));
+    HARMONYOS_CHECK(dump_layout_count(fixture) == 2);
+
+    HARMONYOS_CHECK(capture_size(unit) == cv::Size(1800, 2000));
+    HARMONYOS_CHECK(dump_layout_count(fixture) == 2);
+}
+
+void test_geometry_runtime_resolution(Fixture& fixture)
+{
+    write_size_control(fixture, "dump-layout-size", cv::Size(1128, 2444));
+    write_size_control(fixture, "snapshot-size", cv::Size(1128, 2444));
+    Unit unit(fixture);
+    if (!unit || !connect_unit(fixture, unit)) {
+        return;
+    }
+    HARMONYOS_CHECK(dump_layout_count(fixture) == 1);
+    HARMONYOS_CHECK(capture_size(unit) == cv::Size(1128, 2444));
+
+    // Same aspect ratio resolution switch while the session is running.
+    write_size_control(fixture, "dump-layout-size", cv::Size(752, 1629));
+    write_size_control(fixture, "snapshot-size", cv::Size(752, 1629));
+    HARMONYOS_CHECK(capture_size(unit) == cv::Size(752, 1629));
+    HARMONYOS_CHECK(dump_layout_count(fixture) == 2);
+
+    HARMONYOS_CHECK(capture_size(unit) == cv::Size(752, 1629));
+    HARMONYOS_CHECK(dump_layout_count(fixture) == 2);
+}
+
+void test_geometry_smart_resolution(Fixture& fixture)
+{
+    write_size_control(fixture, "dump-layout-size", cv::Size(1128, 2444));
+    write_size_control(fixture, "snapshot-size", cv::Size(720, 1560));
+    Unit unit(fixture);
+    if (!unit || !connect_unit(fixture, unit)) {
+        return;
+    }
+
+    for (int frame = 0; frame < 3; ++frame) {
+        HARMONYOS_CHECK(capture_size(unit) == cv::Size(1128, 2444));
+    }
+    // Smart-resolution scaling must not trigger any extra dumpLayout.
+    HARMONYOS_CHECK(dump_layout_count(fixture) == 1);
+}
+
+void test_geometry_transient_failure(Fixture& fixture)
+{
+    write_size_control(fixture, "dump-layout-size", cv::Size(1128, 2444));
+    write_size_control(fixture, "snapshot-size", cv::Size(1128, 2444));
+    Unit unit(fixture);
+    if (!unit || !connect_unit(fixture, unit)) {
+        return;
+    }
+    HARMONYOS_CHECK(capture_size(unit) == cv::Size(1128, 2444));
+    HARMONYOS_CHECK(dump_layout_count(fixture) == 1);
+
+    write_size_control(fixture, "dump-layout-size", cv::Size(752, 1629));
+    write_size_control(fixture, "snapshot-size", cv::Size(752, 1629));
+    write_control_flag(fixture, "dump-layout-fail");
+    HARMONYOS_CHECK(capture_size(unit) == cv::Size(1128, 2444));
+    HARMONYOS_CHECK(dump_layout_count(fixture) == 2);
+
+    // The first retry happens on the very next frame, so a transient failure
+    // during the geometry change self-heals immediately.
+    remove_control(fixture, "dump-layout-fail");
+    HARMONYOS_CHECK(capture_size(unit) == cv::Size(752, 1629));
+    HARMONYOS_CHECK(dump_layout_count(fixture) == 3);
+
+    HARMONYOS_CHECK(capture_size(unit) == cv::Size(752, 1629));
+    HARMONYOS_CHECK(dump_layout_count(fixture) == 3);
+}
+
+void test_geometry_persistent_failure(Fixture& fixture)
+{
+    write_size_control(fixture, "dump-layout-size", cv::Size(1080, 2400));
+    Unit unit(fixture);
+    if (!unit || !connect_unit(fixture, unit)) {
+        return;
+    }
+    HARMONYOS_CHECK(dump_layout_count(fixture) == 1);
+
+    // The device unfolds to 1800x2000 while dumpLayout keeps failing.
+    write_size_control(fixture, "snapshot-size", cv::Size(1800, 2000));
+    write_control_flag(fixture, "dump-layout-fail");
+    for (int frame = 0; frame < 10; ++frame) {
+        // A stale physical size must never force a non-uniform stretch.
+        HARMONYOS_CHECK(capture_size(unit) == cv::Size(1800, 2000));
+    }
+    // Exponential backoff: retries on frames 1, 2, 4 and 8 only.
+    HARMONYOS_CHECK(dump_layout_count(fixture) == 5);
+}
+
+void test_geometry_late_physical_size(Fixture& fixture)
+{
+    write_control_flag(fixture, "dump-layout-fail");
+    write_size_control(fixture, "dump-layout-size", cv::Size(1128, 2444));
+    write_size_control(fixture, "snapshot-size", cv::Size(720, 1560));
+    Unit unit(fixture);
+    if (!unit || !connect_unit(fixture, unit)) {
+        return;
+    }
+    HARMONYOS_CHECK(dump_layout_count(fixture) == 1);
+
+    // No physical size is known yet, so the raw frame is returned as-is.
+    HARMONYOS_CHECK(capture_size(unit) == cv::Size(720, 1560));
+    HARMONYOS_CHECK(dump_layout_count(fixture) == 2);
+
+    remove_control(fixture, "dump-layout-fail");
+    HARMONYOS_CHECK(capture_size(unit) == cv::Size(1128, 2444));
+    HARMONYOS_CHECK(dump_layout_count(fixture) == 3);
+
+    HARMONYOS_CHECK(capture_size(unit) == cv::Size(1128, 2444));
+    HARMONYOS_CHECK(dump_layout_count(fixture) == 3);
 }
 
 void test_capture_failure(Fixture& fixture, bool decode)
@@ -872,6 +1033,24 @@ int main(int argc, char** argv)
     }
     else if (scenario == "fallback") {
         test_fallback(fixture);
+    }
+    else if (scenario == "geometry_aspect_change") {
+        test_geometry_aspect_change(fixture);
+    }
+    else if (scenario == "geometry_runtime_resolution") {
+        test_geometry_runtime_resolution(fixture);
+    }
+    else if (scenario == "geometry_smart_resolution") {
+        test_geometry_smart_resolution(fixture);
+    }
+    else if (scenario == "geometry_transient_failure") {
+        test_geometry_transient_failure(fixture);
+    }
+    else if (scenario == "geometry_persistent_failure") {
+        test_geometry_persistent_failure(fixture);
+    }
+    else if (scenario == "geometry_late_physical_size") {
+        test_geometry_late_physical_size(fixture);
     }
     else if (scenario == "recv_failure" || scenario == "decode_failure") {
         test_capture_failure(fixture, scenario == "decode_failure");

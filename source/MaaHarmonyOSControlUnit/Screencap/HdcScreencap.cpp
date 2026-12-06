@@ -2,7 +2,6 @@
 #include "HdcScreencap.h"
 
 #include <chrono>
-#include <thread>
 #include <utility>
 #include <vector>
 
@@ -10,18 +9,24 @@
 #include "General/HdcConnection.h"
 #include "MaaUtils/Logger.h"
 #include "MaaUtils/NoWarningCV.hpp"
+#include "Screencap/HdcSizePolicy.h"
 
 using namespace std::chrono_literals;
 
+MAA_CTRL_UNIT_NS_BEGIN
+
 namespace
 {
-bool opposite_orientation(const cv::Size& lhs, const cv::Size& rhs)
+bool is_orientation_flipped(const cv::Size& lhs, const cv::Size& rhs)
 {
-    return (lhs.width < lhs.height && rhs.width > rhs.height) || (lhs.width > lhs.height && rhs.width < rhs.height);
-}
+    return orientation_flipped(lhs.width, lhs.height, rhs.width, rhs.height);
 }
 
-MAA_CTRL_UNIT_NS_BEGIN
+bool is_aspect_ratio_mismatched(const cv::Size& lhs, const cv::Size& rhs)
+{
+    return aspect_ratio_mismatched(lhs.width, lhs.height, rhs.width, rhs.height);
+}
+}
 
 HdcScreencap::HdcScreencap(const HdcConnection& connection, HdcDeviceInfo& device_info, MaaHarmonyOSScreencapMethod methods)
     : connection_(connection)
@@ -43,21 +48,21 @@ bool HdcScreencap::screencap(cv::Mat& image)
         return false;
     }
 
-    ensure_physical_size();
-
-    cv::Mat captured;
-    if ((methods_ & MaaHarmonyOSScreencapMethod_SnapshotDisplayAndRecv) != 0 && capture_snapshot(captured)
-        && normalize_physical_size(captured)) {
-        image = std::move(captured);
-        set_last_method("SnapshotDisplayAndRecv");
-        return true;
+    if ((methods_ & MaaHarmonyOSScreencapMethod_SnapshotDisplayAndRecv) != 0) {
+        if (capture_and_normalize(true, image)) {
+            set_last_method("SnapshotDisplayAndRecv");
+            return true;
+        }
+        if ((methods_ & MaaHarmonyOSScreencapMethod_ScreenCap) != 0) {
+            LogWarn << "HarmonyOS SnapshotDisplayAndRecv capture failed; falling back to ScreenCap";
+        }
     }
 
-    captured.release();
-    if ((methods_ & MaaHarmonyOSScreencapMethod_ScreenCap) != 0 && capture_screencap(captured) && normalize_physical_size(captured)) {
-        image = std::move(captured);
-        set_last_method("ScreenCap");
-        return true;
+    if ((methods_ & MaaHarmonyOSScreencapMethod_ScreenCap) != 0) {
+        if (capture_and_normalize(false, image)) {
+            set_last_method("ScreenCap");
+            return true;
+        }
     }
 
     LogError << "all enabled HarmonyOS screencap methods failed" << VAR(methods_);
@@ -75,7 +80,10 @@ void HdcScreencap::reset_session()
     device_info_.reset();
 
     std::lock_guard lock(mutex_);
-    physical_size_retry_done_ = false;
+    stable_raw_size_.reset();
+    backoff_raw_size_.reset();
+    refresh_failures_ = 0;
+    frames_since_failure_ = 0;
     last_method_.clear();
 }
 
@@ -119,6 +127,23 @@ bool HdcScreencap::capture_screencap(cv::Mat& image)
     return receive_and_decode(*file, image);
 }
 
+bool HdcScreencap::capture_and_normalize(bool snapshot, cv::Mat& image)
+{
+    cv::Mat captured;
+    const bool captured_ok = snapshot ? capture_snapshot(captured) : capture_screencap(captured);
+    if (!captured_ok) {
+        return false;
+    }
+
+    refresh_physical_size_if_needed(captured.size());
+    if (!normalize_physical_size(captured)) {
+        return false;
+    }
+
+    image = std::move(captured);
+    return true;
+}
+
 bool HdcScreencap::receive_and_decode(const HdcTempFile& file, cv::Mat& image)
 {
     std::vector<uint8_t> content;
@@ -143,30 +168,56 @@ bool HdcScreencap::receive_and_decode(const HdcTempFile& file, cv::Mat& image)
     return true;
 }
 
-void HdcScreencap::ensure_physical_size()
+void HdcScreencap::refresh_physical_size_if_needed(const cv::Size& image_size)
 {
-    if (device_info_.physical_size()) {
+    const auto physical = device_info_.physical_size();
+    bool needs_refresh = !physical || is_orientation_flipped(image_size, *physical) || is_aspect_ratio_mismatched(image_size, *physical);
+
+    bool allowed = false;
+    {
+        std::lock_guard lock(mutex_);
+        if (!needs_refresh && stable_raw_size_ && *stable_raw_size_ != image_size) {
+            needs_refresh = true;
+        }
+        if (!needs_refresh) {
+            stable_raw_size_ = image_size;
+            backoff_raw_size_.reset();
+            refresh_failures_ = 0;
+            frames_since_failure_ = 0;
+            return;
+        }
+
+        if (!backoff_raw_size_ || *backoff_raw_size_ != image_size) {
+            backoff_raw_size_ = image_size;
+            refresh_failures_ = 0;
+            frames_since_failure_ = 0;
+        }
+        allowed = refresh_failures_ == 0 || frames_since_failure_ >= size_refresh_gap_frames(refresh_failures_);
+        if (!allowed) {
+            ++frames_since_failure_;
+        }
+    }
+    if (!allowed) {
         return;
     }
 
-    {
-        std::lock_guard lock(mutex_);
-        if (physical_size_retry_done_) {
-            return;
-        }
-        physical_size_retry_done_ = true;
+    // dumpLayout is a blocking HDC round trip, so it must not run while the
+    // state mutex is held: last_method()/get_info() would stall behind it.
+    const auto refreshed = device_info_.refresh_physical_size();
+
+    std::lock_guard lock(mutex_);
+    const bool aligned =
+        refreshed && !is_orientation_flipped(image_size, *refreshed) && !is_aspect_ratio_mismatched(image_size, *refreshed);
+    if (!aligned) {
+        ++refresh_failures_;
+        frames_since_failure_ = 0;
+        return;
     }
 
-    constexpr int kMaxAttempts = 3;
-    for (int attempt = 0; attempt < kMaxAttempts; ++attempt) {
-        if (attempt != 0) {
-            std::this_thread::sleep_for(1s);
-        }
-        if (device_info_.refresh_physical_size()) {
-            return;
-        }
-    }
-    LogWarn << "HarmonyOS physical size remains unavailable after lazy retries";
+    stable_raw_size_ = image_size;
+    backoff_raw_size_.reset();
+    refresh_failures_ = 0;
+    frames_since_failure_ = 0;
 }
 
 bool HdcScreencap::normalize_physical_size(cv::Mat& image)
@@ -182,14 +233,13 @@ bool HdcScreencap::normalize_physical_size(cv::Mat& image)
     }
 
     const cv::Size image_size = image.size();
-    if (opposite_orientation(image_size, *physical_size)) {
-        if (const auto refreshed = device_info_.refresh_physical_size()) {
-            physical_size = refreshed;
-        }
-    }
-
-    if (opposite_orientation(image_size, *physical_size)) {
+    if (is_orientation_flipped(image_size, *physical_size)) {
         LogWarn << "skipping screenshot resize because its orientation differs from the physical layout" << VAR(image_size.width)
+                << VAR(image_size.height) << VAR(physical_size->width) << VAR(physical_size->height);
+        return true;
+    }
+    if (is_aspect_ratio_mismatched(image_size, *physical_size)) {
+        LogWarn << "skipping screenshot resize because its aspect ratio differs from the physical layout" << VAR(image_size.width)
                 << VAR(image_size.height) << VAR(physical_size->width) << VAR(physical_size->height);
         return true;
     }

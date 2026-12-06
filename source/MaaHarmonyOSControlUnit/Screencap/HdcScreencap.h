@@ -1,6 +1,7 @@
 #pragma once
 
 #include <mutex>
+#include <optional>
 #include <string>
 
 #include "Base/HdcFileTransfer.h"
@@ -23,8 +24,9 @@ public:
 private:
     bool capture_snapshot(cv::Mat& image);
     bool capture_screencap(cv::Mat& image);
+    bool capture_and_normalize(bool snapshot, cv::Mat& image);
     bool receive_and_decode(const HdcTempFile& file, cv::Mat& image);
-    void ensure_physical_size();
+    void refresh_physical_size_if_needed(const cv::Size& image_size);
     bool normalize_physical_size(cv::Mat& image);
     void set_last_method(std::string method);
 
@@ -34,7 +36,10 @@ private:
     HdcFileTransfer files_;
 
     mutable std::mutex mutex_;
-    bool physical_size_retry_done_ = false;
+    std::optional<cv::Size> stable_raw_size_;
+    std::optional<cv::Size> backoff_raw_size_;
+    int refresh_failures_ = 0;
+    int frames_since_failure_ = 0;
     std::string last_method_;
 };
 

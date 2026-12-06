@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <iostream>
 #include <optional>
@@ -33,7 +34,7 @@ namespace
 constexpr std::string_view kDeviceTempDir = "/data/local/tmp/";
 constexpr std::string_view kBundle = "com.example.app";
 
-constexpr std::array<std::string_view, 24> kScenarios = {
+constexpr std::array<std::string_view, 30> kScenarios = {
     "connect",
     "auto_single",
     "auto_empty",
@@ -58,6 +59,12 @@ constexpr std::array<std::string_view, 24> kScenarios = {
     "activity_recovery",
     "find_device_failure",
     "framework_sequential_tasks",
+    "geometry_aspect_change",
+    "geometry_runtime_resolution",
+    "geometry_smart_resolution",
+    "geometry_transient_failure",
+    "geometry_persistent_failure",
+    "geometry_late_physical_size",
 };
 
 long long current_process_id()
@@ -129,10 +136,35 @@ bool write_bytes(const std::filesystem::path& path, std::string_view bytes)
     return !output.fail();
 }
 
-bool write_image(const std::filesystem::path& path)
+bool write_image(const std::filesystem::path& path, const cv::Size& size)
 {
-    const cv::Mat image(20, 10, CV_8UC3, cv::Scalar(17, 42, 93));
+    const cv::Mat image(size.height, size.width, CV_8UC3, cv::Scalar(17, 42, 93));
     return MAA_NS::imwrite(path, image);
+}
+
+// Geometry scenarios drive the fake device through control files in the
+// sandbox: when absent, the original fixed 10x20 raw and 20x40 physical sizes
+// keep every existing case deterministic.
+std::optional<cv::Size> read_size_control(const std::filesystem::path& root, std::string_view name)
+{
+    std::ifstream input(root / MAA_NS::path(std::string(name)));
+    if (!input) {
+        return std::nullopt;
+    }
+    int width = 0;
+    int height = 0;
+    char separator = 0;
+    input >> width >> separator >> height;
+    if (!input || separator != 'x' || width <= 0 || height <= 0 || width > 8192 || height > 8192) {
+        return std::nullopt;
+    }
+    return cv::Size(width, height);
+}
+
+bool control_flag(const std::filesystem::path& root, std::string_view name)
+{
+    std::error_code error;
+    return std::filesystem::exists(root / MAA_NS::path(std::string(name)), error) && !error;
 }
 
 void close_stdout()
@@ -247,8 +279,14 @@ int run_shell(const std::filesystem::path& root, std::string_view scenario, cons
     }
 
     if (const auto remote = quoted_argument(command, "uitest dumpLayout -p '")) {
+        if (control_flag(root, "dump-layout-fail")) {
+            std::cout << "[Fail]Error opening file\n";
+            return 0;
+        }
         const auto path = map_device_path(root, *remote);
-        if (!path || !write_bytes(*path, R"({"attributes":{"bounds":"[0,0][20,40]"},"children":[]})")) {
+        const cv::Size size = read_size_control(root, "dump-layout-size").value_or(cv::Size(20, 40));
+        const std::string bounds = std::format(R"({{"attributes":{{"bounds":"[0,0][{},{}]"}},"children":[]}})", size.width, size.height);
+        if (!path || !write_bytes(*path, bounds)) {
             return 65;
         }
         std::cout << "DumpLayout saved to:" << *remote << '\n';
@@ -260,7 +298,8 @@ int run_shell(const std::filesystem::path& root, std::string_view scenario, cons
             return 0;
         }
         const auto path = map_device_path(root, *remote);
-        if (!path || path->extension() != ".jpeg" || !write_image(*path)) {
+        const cv::Size size = read_size_control(root, "snapshot-size").value_or(cv::Size(10, 20));
+        if (!path || path->extension() != ".jpeg" || !write_image(*path, size)) {
             return 65;
         }
         std::cout << "success: snapshot display 0 width: 10, height: 20\n";
@@ -271,7 +310,8 @@ int run_shell(const std::filesystem::path& root, std::string_view scenario, cons
         if (!path || path->extension() != ".png") {
             return 65;
         }
-        const bool written = scenario == "decode_failure" ? write_bytes(*path, "not an image") : write_image(*path);
+        const cv::Size size = read_size_control(root, "snapshot-size").value_or(cv::Size(10, 20));
+        const bool written = scenario == "decode_failure" ? write_bytes(*path, "not an image") : write_image(*path, size);
         if (!written) {
             return 65;
         }

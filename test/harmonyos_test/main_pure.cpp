@@ -3,6 +3,7 @@
 
 #include "Base/HdcOutput.h"
 #include "Input/HarmonyOSKeyMap.h"
+#include "Screencap/HdcSizePolicy.h"
 #include "TestUtils.h"
 
 namespace
@@ -98,6 +99,40 @@ void test_key_mapping()
     HARMONYOS_CHECK(android_to_harmonyos_keycode(-1) == -1);
 }
 
+void test_size_policy()
+{
+    // Smart-resolution scaling: 720x1560 is exactly 1128x2444 / 1.5666... ratio.
+    HARMONYOS_CHECK(!aspect_ratio_mismatched(720, 1560, 1128, 2444));
+    // 1-2 px rounding differences must stay inside the 5% tolerance.
+    HARMONYOS_CHECK(!aspect_ratio_mismatched(721, 1560, 1128, 2444));
+    HARMONYOS_CHECK(!aspect_ratio_mismatched(719, 1559, 1128, 2444));
+    // Exactly 5% deviation is tolerated; just above it is a mismatch.
+    HARMONYOS_CHECK(!aspect_ratio_mismatched(19, 10, 20, 10));
+    HARMONYOS_CHECK(aspect_ratio_mismatched(18, 10, 20, 10));
+    // Foldable unfold (1080x2400 -> 1800x2000) and near-square unfold.
+    HARMONYOS_CHECK(aspect_ratio_mismatched(1080, 2400, 1800, 2000));
+    HARMONYOS_CHECK(aspect_ratio_mismatched(1080, 2400, 2240, 2240));
+    // Invalid dimensions fail closed.
+    HARMONYOS_CHECK(aspect_ratio_mismatched(0, 10, 20, 40));
+    HARMONYOS_CHECK(aspect_ratio_mismatched(-1, 10, 20, 40));
+    HARMONYOS_CHECK(aspect_ratio_mismatched(10, 20, 0, 40));
+
+    HARMONYOS_CHECK(orientation_flipped(10, 20, 30, 10));
+    HARMONYOS_CHECK(!orientation_flipped(10, 20, 20, 40));
+    HARMONYOS_CHECK(!orientation_flipped(20, 20, 10, 10));
+
+    // gap(n) = min(2^(n-1) - 1, 31).
+    HARMONYOS_CHECK(size_refresh_gap_frames(0) == 0);
+    HARMONYOS_CHECK(size_refresh_gap_frames(1) == 0);
+    HARMONYOS_CHECK(size_refresh_gap_frames(2) == 1);
+    HARMONYOS_CHECK(size_refresh_gap_frames(3) == 3);
+    HARMONYOS_CHECK(size_refresh_gap_frames(4) == 7);
+    HARMONYOS_CHECK(size_refresh_gap_frames(5) == 15);
+    HARMONYOS_CHECK(size_refresh_gap_frames(6) == 31);
+    HARMONYOS_CHECK(size_refresh_gap_frames(7) == 31);
+    HARMONYOS_CHECK(size_refresh_gap_frames(100) == 31);
+}
+
 } // namespace
 
 int main()
@@ -105,5 +140,6 @@ int main()
     test_output_markers();
     test_quoting_and_velocity();
     test_key_mapping();
+    test_size_policy();
     return harmonyos_test_failures == 0 ? 0 : 1;
 }

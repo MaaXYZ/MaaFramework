@@ -38,6 +38,12 @@ set(fake_hdc_cases
     snapshot
     screencap
     fallback
+    geometry_aspect_change
+    geometry_runtime_resolution
+    geometry_smart_resolution
+    geometry_transient_failure
+    geometry_persistent_failure
+    geometry_late_physical_size
     recv_failure
     decode_failure
     framework_sequential_tasks
