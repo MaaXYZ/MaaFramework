@@ -256,6 +256,9 @@ It offers low-code simplicity while maintaining high extensibility. The framewor
 - [MDA](https://github.com/1204244136/MDA) ![Pipeline](https://img.shields.io/badge/Pipeline-%23876f69?logo=paddypower&logoColor=%23FFFFFF) ![Go](https://img.shields.io/badge/Go-007d9c?logo=go) ![license](https://img.shields.io/github/license/1204244136/MDA) ![activity](https://img.shields.io/github/commit-activity/m/1204244136/MDA?color=%23ff69b4) ![stars](https://img.shields.io/github/stars/1204244136/MDA?style=social) [![mirrorc](./docs/static/mirrorc-en.svg)](https://mirrorchyan.com/en/projects?source=maafw-badge)  
     Assistant for _Goddess of Victory: Nikke_. Uses image recognition + simulated control to automate daily rewards, Simulation Room, Arena, Interception, events, and map pushing across desktop and Android, freeing your hands! Powered by MaaFramework!
 
+- [E7M](https://github.com/Kirep-06/E7M) ![Pipeline](https://img.shields.io/badge/Pipeline-%23876f69?logo=paddypower&logoColor=%23FFFFFF) ![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white) ![license](https://img.shields.io/github/license/Kirep-06/E7M) ![activity](https://img.shields.io/github/commit-activity/m/Kirep-06/E7M?color=%23ff69b4) ![stars](https://img.shields.io/github/stars/Kirep-06/E7M?style=social)  
+    Assistant for _Epic Seven_, automating dailies, Arena, dungeon farming, and Secret Shop on both emulators and Android. Powered by MaaFramework!
+
 ## Eco-Building
 
 MAA is planned to be a category of projects rather than just a single piece of software.
