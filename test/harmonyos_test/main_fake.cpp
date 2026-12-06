@@ -756,6 +756,30 @@ void test_geometry_stale_layout_transition(Fixture& fixture)
     HARMONYOS_CHECK(dump_layout_count(fixture) == 3);
 }
 
+void test_geometry_orientation_flip(Fixture& fixture)
+{
+    write_size_control(fixture, "dump-layout-size", cv::Size(1128, 2444));
+    Unit unit(fixture);
+    if (!unit || !connect_unit(fixture, unit)) {
+        return;
+    }
+    HARMONYOS_CHECK(dump_layout_count(fixture) == 1);
+
+    // The device rotates to landscape while dumpLayout still reports the
+    // portrait layout during the rotation animation.
+    write_size_control(fixture, "snapshot-size", cv::Size(2444, 1128));
+    HARMONYOS_CHECK(capture_size(unit) == cv::Size(2444, 1128));
+    HARMONYOS_CHECK(dump_layout_count(fixture) == 2);
+
+    // The next frame sees the landscape layout and refreshes without stretching.
+    write_size_control(fixture, "dump-layout-size", cv::Size(2444, 1128));
+    HARMONYOS_CHECK(capture_size(unit) == cv::Size(2444, 1128));
+    HARMONYOS_CHECK(dump_layout_count(fixture) == 3);
+
+    HARMONYOS_CHECK(capture_size(unit) == cv::Size(2444, 1128));
+    HARMONYOS_CHECK(dump_layout_count(fixture) == 3);
+}
+
 void test_geometry_persistent_failure(Fixture& fixture)
 {
     write_size_control(fixture, "dump-layout-size", cv::Size(1080, 2400));
@@ -1095,6 +1119,9 @@ int main(int argc, char** argv)
     }
     else if (scenario == "geometry_stale_layout_transition") {
         test_geometry_stale_layout_transition(fixture);
+    }
+    else if (scenario == "geometry_orientation_flip") {
+        test_geometry_orientation_flip(fixture);
     }
     else if (scenario == "geometry_persistent_failure") {
         test_geometry_persistent_failure(fixture);

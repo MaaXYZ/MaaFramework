@@ -35,7 +35,7 @@ namespace
 constexpr std::string_view kDeviceTempDir = "/data/local/tmp/";
 constexpr std::string_view kBundle = "com.example.app";
 
-constexpr std::array<std::string_view, 31> kScenarios = {
+constexpr std::array<std::string_view, 32> kScenarios = {
     "connect",
     "auto_single",
     "auto_empty",
@@ -67,6 +67,7 @@ constexpr std::array<std::string_view, 31> kScenarios = {
     "geometry_persistent_failure",
     "geometry_late_physical_size",
     "geometry_stale_layout_transition",
+    "geometry_orientation_flip",
 };
 
 long long current_process_id()
