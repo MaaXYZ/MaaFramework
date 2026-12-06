@@ -21,7 +21,7 @@ target_link_libraries(MaaHarmonyOSFakeHdc PRIVATE MaaUtils ${OpenCV_LIBS})
 
 add_executable(MaaHarmonyOSFakeTesting main_fake.cpp)
 target_compile_features(MaaHarmonyOSFakeTesting PRIVATE cxx_std_20)
-target_link_libraries(MaaHarmonyOSFakeTesting PRIVATE MaaHarmonyOSControlUnit MaaUtils)
+target_link_libraries(MaaHarmonyOSFakeTesting PRIVATE MaaHarmonyOSControlUnit MaaFramework MaaUtils)
 target_include_directories(MaaHarmonyOSFakeTesting PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 add_dependencies(MaaHarmonyOSFakeTesting MaaHarmonyOSFakeHdc)
 
@@ -40,6 +40,7 @@ set(fake_hdc_cases
     fallback
     recv_failure
     decode_failure
+    framework_sequential_tasks
     input
     unmapped_key
     activity

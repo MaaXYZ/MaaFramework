@@ -14,6 +14,7 @@
 #include <vector>
 
 #include <MaaControlUnit/MaaControlUnitAPI.h>
+#include <MaaFramework/MaaAPI.h>
 #include <meojson/json.hpp>
 
 #include "MaaUtils/Encoding.h"
@@ -610,6 +611,67 @@ void test_capture_failure(Fixture& fixture, bool decode)
     check_device_empty(fixture);
 }
 
+void test_framework_sequential_tasks(Fixture& fixture)
+{
+    const std::string hdc_path = MAA_NS::path_to_utf8_string(fixture.fake());
+    auto* controller = MaaHarmonyOSControllerCreate(
+        hdc_path.c_str(),
+        std::string(kSerial).c_str(),
+        MaaHarmonyOSScreencapMethod_Default,
+        MaaHarmonyOSInputMethod_Default,
+        "{}",
+        "");
+    HARMONYOS_CHECK(controller != nullptr);
+    if (!controller) {
+        return;
+    }
+
+    const auto connection = MaaControllerPostConnection(controller);
+    HARMONYOS_CHECK(MaaControllerWait(controller, connection) == MaaStatus_Succeeded);
+    HARMONYOS_CHECK(MaaControllerConnected(controller));
+
+    auto* resource = MaaResourceCreate();
+    auto* tasker = MaaTaskerCreate();
+    HARMONYOS_CHECK(resource != nullptr && tasker != nullptr);
+    if (!resource || !tasker) {
+        MaaResourceDestroy(resource);
+        MaaTaskerDestroy(tasker);
+        MaaControllerDestroy(controller);
+        return;
+    }
+
+    HARMONYOS_CHECK(MaaResourceOverridePipeline(resource, R"({"T13RSequential":{"recognition":"DirectHit","action":"DoNothing"}})"));
+    HARMONYOS_CHECK(MaaTaskerBindResource(tasker, resource));
+    HARMONYOS_CHECK(MaaTaskerBindController(tasker, controller));
+
+    const size_t dump_layout_after_connect = shell_commands(fixture.calls(), "uitest dumpLayout -p ").size();
+    const size_t monitor_count_after_connect = count_shell(fixture.calls(), "cat");
+    const auto monitor_pid = wait_for_monitor_pid(fixture);
+    HARMONYOS_CHECK(dump_layout_after_connect == 1);
+    HARMONYOS_CHECK(monitor_count_after_connect == 1);
+
+    for (int task_index = 0; task_index < 2; ++task_index) {
+        const auto task_id = MaaTaskerPostTask(tasker, "T13RSequential", "{}");
+        HARMONYOS_CHECK(task_id != MaaInvalidId);
+        HARMONYOS_CHECK(MaaTaskerWait(tasker, task_id) == MaaStatus_Succeeded);
+        // P1: Tasker::post_inactive runs between the two sequential tasks; the
+        // controller must stay connected so the second task can succeed.
+        HARMONYOS_CHECK(MaaControllerConnected(controller));
+    }
+
+    HARMONYOS_CHECK(shell_commands(fixture.calls(), "uitest dumpLayout -p ").size() == dump_layout_after_connect);
+    HARMONYOS_CHECK(count_shell(fixture.calls(), "cat") == monitor_count_after_connect);
+
+    MaaTaskerDestroy(tasker);
+    MaaResourceDestroy(resource);
+    MaaControllerDestroy(controller);
+
+    HARMONYOS_CHECK(monitor_pid.has_value());
+    if (monitor_pid) {
+        HARMONYOS_CHECK(wait_for_process_exit(*monitor_pid));
+    }
+}
+
 void test_input(Fixture& fixture)
 {
     Unit unit(fixture);
@@ -813,6 +875,9 @@ int main(int argc, char** argv)
     }
     else if (scenario == "recv_failure" || scenario == "decode_failure") {
         test_capture_failure(fixture, scenario == "decode_failure");
+    }
+    else if (scenario == "framework_sequential_tasks") {
+        test_framework_sequential_tasks(fixture);
     }
     else if (scenario == "input") {
         test_input(fixture);

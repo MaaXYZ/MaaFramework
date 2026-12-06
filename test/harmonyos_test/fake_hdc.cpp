@@ -33,12 +33,31 @@ namespace
 constexpr std::string_view kDeviceTempDir = "/data/local/tmp/";
 constexpr std::string_view kBundle = "com.example.app";
 
-constexpr std::array<std::string_view, 23> kScenarios = {
-    "connect",          "auto_single",       "auto_empty",          "auto_multiple", "offline",
-    "connect_timeout",  "monitor_exit",      "find_device",         "snapshot",      "screencap",
-    "fallback",         "recv_failure",      "decode_failure",      "input",         "unmapped_key",
-    "activity",         "activity_failure",  "shell_errors",        "shell_timeout", "missing_path",
-    "path_with_spaces", "activity_recovery", "find_device_failure",
+constexpr std::array<std::string_view, 24> kScenarios = {
+    "connect",
+    "auto_single",
+    "auto_empty",
+    "auto_multiple",
+    "offline",
+    "connect_timeout",
+    "monitor_exit",
+    "find_device",
+    "snapshot",
+    "screencap",
+    "fallback",
+    "recv_failure",
+    "decode_failure",
+    "input",
+    "unmapped_key",
+    "activity",
+    "activity_failure",
+    "shell_errors",
+    "shell_timeout",
+    "missing_path",
+    "path_with_spaces",
+    "activity_recovery",
+    "find_device_failure",
+    "framework_sequential_tasks",
 };
 
 long long current_process_id()
