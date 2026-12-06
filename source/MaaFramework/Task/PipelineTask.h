@@ -22,7 +22,6 @@ public:
     virtual ~PipelineTask() override = default;
 
     virtual bool run() override;
-    virtual void post_stop() override;
 
 private:
     struct BatchOCRPlan

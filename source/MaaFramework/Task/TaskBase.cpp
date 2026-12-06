@@ -25,7 +25,7 @@ TaskBase::TaskBase(std::string entry, Tasker* tasker, std::shared_ptr<Context> c
 
 std::string TaskBase::termination_reason(bool succeeded) const
 {
-    if (context_ && context_->need_to_stop()) {
+    if (externally_stopped()) {
         return "cancelled";
     }
     return succeeded ? "completed" : failure_reason_;
@@ -102,7 +102,7 @@ RecoResult TaskBase::run_recognition(
     }
 
     cb_detail["reco_details"] = result;
-    const bool cancelled = context_->need_to_stop();
+    const bool cancelled = externally_stopped();
     cb_detail["reason"] = cancelled ? "cancelled" : (result.box ? "matched" : "unknown");
     notify(
         cancelled ? MaaMsg_Node_Recognition_Cancelled : (result.box ? MaaMsg_Node_Recognition_Succeeded : MaaMsg_Node_Recognition_Failed),
@@ -168,7 +168,7 @@ ActionResult TaskBase::run_action(const RecoResult& reco, const PipelineData& da
         }
 
         cb_detail["action_details"] = result;
-        const bool cancelled = context_->need_to_stop();
+        const bool cancelled = externally_stopped();
         cb_detail["reason"] = cancelled ? "cancelled" : (result.success ? "completed" : "action_failed");
         notify(
             cancelled ? MaaMsg_Node_Action_Cancelled : (result.success ? MaaMsg_Node_Action_Succeeded : MaaMsg_Node_Action_Failed),

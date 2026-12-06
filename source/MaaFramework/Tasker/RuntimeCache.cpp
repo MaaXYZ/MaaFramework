@@ -231,6 +231,13 @@ std::optional<MAA_TASK_NS::TaskDetail> RuntimeCache::get_task_detail(MaaTaskId u
     return it->second;
 }
 
+MaaStatus RuntimeCache::get_task_status(MaaTaskId uid) const
+{
+    std::shared_lock lock(task_details_mutex_);
+    auto it = task_details_.find(uid);
+    return it == task_details_.end() ? MaaStatus_Invalid : it->second.status;
+}
+
 void RuntimeCache::set_task_status(MaaTaskId uid, const std::string& entry, MaaStatus status)
 {
     if (uid == MaaInvalidId) {

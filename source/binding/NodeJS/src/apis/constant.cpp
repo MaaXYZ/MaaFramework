@@ -16,6 +16,7 @@ static maajs::ValueType load_status(maajs::EnvType env)
     DE(MaaStatus, Running);
     DE(MaaStatus, Succeeded);
     DE(MaaStatus, Failed);
+    DE(MaaStatus, Cancelled);
 
     return obj;
 }
