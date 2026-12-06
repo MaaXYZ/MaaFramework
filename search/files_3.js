@@ -1,4 +1,4 @@
 var searchData=
 [
-  ['gamepadcontrolunitapi_2eh_0',['GamepadControlUnitAPI.h',['../GamepadControlUnitAPI_8h.html',1,'']]]
+  ['dbgcontrolunitapi_2eh_0',['DbgControlUnitAPI.h',['../DbgControlUnitAPI_8h.html',1,'']]]
 ];

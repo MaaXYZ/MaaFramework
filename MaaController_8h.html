@@ -132,7 +132,10 @@ Functions</h2></td></tr>
 <tr class="memdesc:a5c2f51f37d79fd393442956884a7ba3c"><td class="mdescLeft">&#160;</td><td class="mdescRight">Create an Android native controller backed by MaaAndroidNativeControlUnit.  <br /></td></tr>
 <tr class="separator:a5c2f51f37d79fd393442956884a7ba3c"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a2ff145414faed5fdeedc36e97729677e" id="r_a2ff145414faed5fdeedc36e97729677e"><td class="memItemLeft" align="right" valign="top"><a class="el" href="MaaPort_8h.html#a67006334d91d228121dbba7a8bf8fe05">MAA_FRAMEWORK_API</a> <a class="el" href="MaaDef_8h.html#aa6c9c6967753196880a2a7f778fbb706">MaaController</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2ff145414faed5fdeedc36e97729677e">MaaCustomControllerCreate</a> (<a class="el" href="structMaaCustomControllerCallbacks.html">MaaCustomControllerCallbacks</a> *controller, void *controller_arg)</td></tr>
+<tr class="memdesc:a2ff145414faed5fdeedc36e97729677e"><td class="mdescLeft">&#160;</td><td class="mdescRight">Borrows the frozen callback table, its functions and controller_arg until the last control unit reference is released.  <br /></td></tr>
 <tr class="separator:a2ff145414faed5fdeedc36e97729677e"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:acf4fa103a7923f1b02c1c2581acc6c8a" id="r_acf4fa103a7923f1b02c1c2581acc6c8a"><td class="memItemLeft" align="right" valign="top"><a class="el" href="MaaPort_8h.html#a67006334d91d228121dbba7a8bf8fe05">MAA_FRAMEWORK_API</a> <a class="el" href="MaaDef_8h.html#aa6c9c6967753196880a2a7f778fbb706">MaaController</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#acf4fa103a7923f1b02c1c2581acc6c8a">MaaCustomControllerCreateV2</a> (const <a class="el" href="structMaaCustomControllerCallbacks.html">MaaCustomControllerCallbacks</a> *controller, void *controller_arg, uint32_t abi_version, <a class="el" href="MaaDef_8h.html#a72a89077c419a0fe586d68bde004d856">MaaSize</a> struct_size)</td></tr>
+<tr class="separator:acf4fa103a7923f1b02c1c2581acc6c8a"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a2b17fb7480679a003ccde903cca304c2" id="r_a2b17fb7480679a003ccde903cca304c2"><td class="memItemLeft" align="right" valign="top"><a class="el" href="MaaPort_8h.html#a67006334d91d228121dbba7a8bf8fe05">MAA_FRAMEWORK_API</a> <a class="el" href="MaaDef_8h.html#aa6c9c6967753196880a2a7f778fbb706">MaaController</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a2b17fb7480679a003ccde903cca304c2">MaaCustomControllerCreateFromLibrary</a> (const char *library_path, const char *config_json)</td></tr>
 <tr class="separator:a2b17fb7480679a003ccde903cca304c2"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:aadb57e80415b69b895a4ea1fd26dfa75" id="r_aadb57e80415b69b895a4ea1fd26dfa75"><td class="memItemLeft" align="right" valign="top"><a class="el" href="MaaPort_8h.html#a67006334d91d228121dbba7a8bf8fe05">MAA_FRAMEWORK_API</a> <a class="el" href="MaaDef_8h.html#aa6c9c6967753196880a2a7f778fbb706">MaaController</a> *&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aadb57e80415b69b895a4ea1fd26dfa75">MaaDbgControllerCreate</a> (const char *read_path)</td></tr>
@@ -356,6 +359,7 @@ Functions</h2></td></tr>
         </tr>
       </table>
 </div><div class="memdoc">
+<p>Pass a null hWnd to connect to the host and use the desktop or select a window later with BindTarget. </p>
 
 </div>
 </div>
@@ -460,6 +464,40 @@ Multi-touch is supported: contact is the finger id (0 for the first finger). The
         </tr>
       </table>
 </div><div class="memdoc">
+
+<p>Borrows the frozen callback table, its functions and controller_arg until the last control unit reference is released. </p>
+
+</div>
+</div>
+<a id="acf4fa103a7923f1b02c1c2581acc6c8a" name="acf4fa103a7923f1b02c1c2581acc6c8a"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#acf4fa103a7923f1b02c1c2581acc6c8a">&#9670;&#160;</a></span>MaaCustomControllerCreateV2()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="MaaPort_8h.html#a67006334d91d228121dbba7a8bf8fe05">MAA_FRAMEWORK_API</a> <a class="el" href="MaaDef_8h.html#aa6c9c6967753196880a2a7f778fbb706">MaaController</a> * MaaCustomControllerCreateV2 </td>
+          <td>(</td>
+          <td class="paramtype">const <a class="el" href="structMaaCustomControllerCallbacks.html">MaaCustomControllerCallbacks</a> *</td>          <td class="paramname"><span class="paramname"><em>controller</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">void *</td>          <td class="paramname"><span class="paramname"><em>controller_arg</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">uint32_t</td>          <td class="paramname"><span class="paramname"><em>abi_version</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="MaaDef_8h.html#a72a89077c419a0fe586d68bde004d856">MaaSize</a></td>          <td class="paramname"><span class="paramname"><em>struct_size</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<p>Pass MAA_CUSTOM_CONTROLLER_ABI_VERSION and the byte size of the caller's table. Copies complete known slots during creation. Omitted trailing slots are NULL and unknown trailing slots are ignored. Keep the callback functions and controller_arg (passed as trans_arg) valid until the last control unit reference is released. Returns NULL for an unsupported ABI version, a NULL table, or a known prefix that is empty or ends within a slot. </p>
 
 </div>
 </div>
@@ -681,7 +719,8 @@ Some features are not supported: start_app, input_text, click_key, key_down, key
     <tr><td class="paramname">config_json</td><td>JSON config for the control unit. Required fields:<ul>
 <li>screencap_method: screencap method to use, see MaaLinuxScreencapMethod.</li>
 <li>input_method: input method to use, see MaaLinuxInputMethod. Wlroots / ExtImage Required fields:</li>
-<li>wlr_socket_path: wayland socket path (e.g., "/run/user/1000/wayland-0"). PipeWire monitor capture (via xdg-desktop-portal):</li>
+<li>wlr_socket_path: wayland socket path (e.g., "/run/user/1000/wayland-0"). Weston Required fields:</li>
+<li>weston_socket_path: Wayland socket path. Discover online compositors with MaaToolkitDesktopWindowFindAll (on Linux the class_name is the full socket path). A relative name is resolved under XDG_RUNTIME_DIR. PipeWire monitor capture (via xdg-desktop-portal):</li>
 <li>pw_socket_fd: The PipeWire socket FD (from the ScreenCast portal).</li>
 <li>pw_node_id: The PipeWire Node ID. PipeWire session-daemon node capture (gamescope etc.):</li>
 <li>pw_node_id: attach to a session-daemon node directly; discover the node with MaaToolkitGamescopeInstanceFindAll. UInput Optional fields:</li>
@@ -1681,7 +1720,7 @@ For other controllers, this is a no-op that always succeeds. </dd></dl>
 <div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
   <ul>
     <li class="navelem"><a class="el" href="dir_d44c64559bbebec7f509842c48db8b23.html">include</a></li><li class="navelem"><a class="el" href="dir_370cd1367c21b1a87c5c9c6803b8d0b9.html">MaaFramework</a></li><li class="navelem"><a class="el" href="dir_0debf1eee29073ebb629a4e1dfd2a5f6.html">Instance</a></li><li class="navelem"><a class="el" href="MaaController_8h.html">MaaController.h</a></li>
-    <li class="footer">Generated on Thu Dec 3 2026 for MaaFramework by <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.12.0 </li>
+    <li class="footer">Generated on Sun Dec 6 2026 for MaaFramework by <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.12.0 </li>
   </ul>
 </div>
 </body>

@@ -16,7 +16,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="34" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="34" bodyend="-1"/>
+        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="33" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="33" bodyend="-1"/>
       </memberdef>
       <memberdef kind="variable" id="structMaaCustomControllerCallbacks_1a5294cb3629297bc3449019222b445a79" prot="public" static="no" mutable="no">
         <type><ref refid="MaaDef_8h_1a2f7289f2a8e07f48c6261b52a120cdf6" kindref="member">MaaBool</ref>(*</type>
@@ -30,7 +30,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="35" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="35" bodyend="-1"/>
+        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="34" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="34" bodyend="-1"/>
       </memberdef>
       <memberdef kind="variable" id="structMaaCustomControllerCallbacks_1af0a00cdd379be8608bf360acfdfde4ea" prot="public" static="no" mutable="no">
         <type><ref refid="MaaDef_8h_1a2f7289f2a8e07f48c6261b52a120cdf6" kindref="member">MaaBool</ref>(*</type>
@@ -45,7 +45,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="38" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="38" bodyend="-1"/>
+        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="37" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="37" bodyend="-1"/>
       </memberdef>
       <memberdef kind="variable" id="structMaaCustomControllerCallbacks_1a318dbd580c96d8bf215a2df9d565d450" prot="public" static="no" mutable="no">
         <type><ref refid="MaaDef_8h_1a350d60e24f82240806bc6569f4da65f8" kindref="member">MaaControllerFeature</ref>(*</type>
@@ -59,7 +59,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="39" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="39" bodyend="-1"/>
+        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="38" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="38" bodyend="-1"/>
       </memberdef>
       <memberdef kind="variable" id="structMaaCustomControllerCallbacks_1ac25e877ae83b359a0b3e7ee8b02f534f" prot="public" static="no" mutable="no">
         <type><ref refid="MaaDef_8h_1a2f7289f2a8e07f48c6261b52a120cdf6" kindref="member">MaaBool</ref>(*</type>
@@ -73,7 +73,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="41" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="41" bodyend="-1"/>
+        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="40" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="40" bodyend="-1"/>
       </memberdef>
       <memberdef kind="variable" id="structMaaCustomControllerCallbacks_1a5a1d73d4f14d2d7b702a1cdafcf96efd" prot="public" static="no" mutable="no">
         <type><ref refid="MaaDef_8h_1a2f7289f2a8e07f48c6261b52a120cdf6" kindref="member">MaaBool</ref>(*</type>
@@ -87,7 +87,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="42" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="42" bodyend="-1"/>
+        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="41" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="41" bodyend="-1"/>
       </memberdef>
       <memberdef kind="variable" id="structMaaCustomControllerCallbacks_1a08c5a1a4ae71f851dbc8a98954d60f0b" prot="public" static="no" mutable="no">
         <type><ref refid="MaaDef_8h_1a2f7289f2a8e07f48c6261b52a120cdf6" kindref="member">MaaBool</ref>(*</type>
@@ -102,7 +102,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="45" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="45" bodyend="-1"/>
+        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="44" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="44" bodyend="-1"/>
       </memberdef>
       <memberdef kind="variable" id="structMaaCustomControllerCallbacks_1ace80d9863f4faaa37fcf1a00bc521561" prot="public" static="no" mutable="no">
         <type><ref refid="MaaDef_8h_1a2f7289f2a8e07f48c6261b52a120cdf6" kindref="member">MaaBool</ref>(*</type>
@@ -116,7 +116,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="47" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="47" bodyend="-1"/>
+        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="46" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="46" bodyend="-1"/>
       </memberdef>
       <memberdef kind="variable" id="structMaaCustomControllerCallbacks_1a8ce576133ec0c5560be16bb84b0b650d" prot="public" static="no" mutable="no">
         <type><ref refid="MaaDef_8h_1a2f7289f2a8e07f48c6261b52a120cdf6" kindref="member">MaaBool</ref>(*</type>
@@ -130,7 +130,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="49" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="49" bodyend="-1"/>
+        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="48" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="48" bodyend="-1"/>
       </memberdef>
       <memberdef kind="variable" id="structMaaCustomControllerCallbacks_1a9cab96282d0a73e1354a4fa48c3712f3" prot="public" static="no" mutable="no">
         <type><ref refid="MaaDef_8h_1a2f7289f2a8e07f48c6261b52a120cdf6" kindref="member">MaaBool</ref>(*</type>
@@ -144,7 +144,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="51" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="51" bodyend="-1"/>
+        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="50" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="50" bodyend="-1"/>
       </memberdef>
       <memberdef kind="variable" id="structMaaCustomControllerCallbacks_1ad7eb80327cea4f03830d13480ce03eb7" prot="public" static="no" mutable="no">
         <type><ref refid="MaaDef_8h_1a2f7289f2a8e07f48c6261b52a120cdf6" kindref="member">MaaBool</ref>(*</type>
@@ -158,7 +158,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="53" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="53" bodyend="-1"/>
+        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="52" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="52" bodyend="-1"/>
       </memberdef>
       <memberdef kind="variable" id="structMaaCustomControllerCallbacks_1a17ac7005c5d69ace1aec0762b7909064" prot="public" static="no" mutable="no">
         <type><ref refid="MaaDef_8h_1a2f7289f2a8e07f48c6261b52a120cdf6" kindref="member">MaaBool</ref>(*</type>
@@ -172,7 +172,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="55" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="55" bodyend="-1"/>
+        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="54" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="54" bodyend="-1"/>
       </memberdef>
       <memberdef kind="variable" id="structMaaCustomControllerCallbacks_1a2df5a214e13e5d9542d3458016c5f51c" prot="public" static="no" mutable="no">
         <type><ref refid="MaaDef_8h_1a2f7289f2a8e07f48c6261b52a120cdf6" kindref="member">MaaBool</ref>(*</type>
@@ -186,7 +186,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="57" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="57" bodyend="-1"/>
+        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="56" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="56" bodyend="-1"/>
       </memberdef>
       <memberdef kind="variable" id="structMaaCustomControllerCallbacks_1add383d0ce3995532bfe0db9d008b6f7e" prot="public" static="no" mutable="no">
         <type><ref refid="MaaDef_8h_1a2f7289f2a8e07f48c6261b52a120cdf6" kindref="member">MaaBool</ref>(*</type>
@@ -200,7 +200,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="59" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="59" bodyend="-1"/>
+        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="58" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="58" bodyend="-1"/>
       </memberdef>
       <memberdef kind="variable" id="structMaaCustomControllerCallbacks_1a46da9230073fb4ac1ccc7b8c28d87467" prot="public" static="no" mutable="no">
         <type><ref refid="MaaDef_8h_1a2f7289f2a8e07f48c6261b52a120cdf6" kindref="member">MaaBool</ref>(*</type>
@@ -214,7 +214,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="61" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="61" bodyend="-1"/>
+        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="60" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="60" bodyend="-1"/>
       </memberdef>
       <memberdef kind="variable" id="structMaaCustomControllerCallbacks_1a99d5b6c3270039db39a1f5cdeb27b269" prot="public" static="no" mutable="no">
         <type><ref refid="MaaDef_8h_1a2f7289f2a8e07f48c6261b52a120cdf6" kindref="member">MaaBool</ref>(*</type>
@@ -228,7 +228,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="63" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="63" bodyend="-1"/>
+        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="62" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="62" bodyend="-1"/>
       </memberdef>
       <memberdef kind="variable" id="structMaaCustomControllerCallbacks_1ae2381df699964f6e95fe89ad2fc22e38" prot="public" static="no" mutable="no">
         <type><ref refid="MaaDef_8h_1a2f7289f2a8e07f48c6261b52a120cdf6" kindref="member">MaaBool</ref>(*</type>
@@ -242,7 +242,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="65" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="65" bodyend="-1"/>
+        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="64" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="64" bodyend="-1"/>
       </memberdef>
       <memberdef kind="variable" id="structMaaCustomControllerCallbacks_1a9b3b3cc2dc653c40c3f9090f83142485" prot="public" static="no" mutable="no">
         <type><ref refid="MaaDef_8h_1a2f7289f2a8e07f48c6261b52a120cdf6" kindref="member">MaaBool</ref>(*</type>
@@ -256,7 +256,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="67" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="67" bodyend="-1"/>
+        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="66" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="66" bodyend="-1"/>
       </memberdef>
       <memberdef kind="variable" id="structMaaCustomControllerCallbacks_1a0727d6aacbc583631c94d5ed3ff537e0" prot="public" static="no" mutable="no">
         <type><ref refid="MaaDef_8h_1a2f7289f2a8e07f48c6261b52a120cdf6" kindref="member">MaaBool</ref>(*</type>
@@ -271,7 +271,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="70" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="70" bodyend="-1"/>
+        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="69" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="69" bodyend="-1"/>
       </memberdef>
       <memberdef kind="variable" id="structMaaCustomControllerCallbacks_1a1b40637a2af654c10ce501d968abefc7" prot="public" static="no" mutable="no">
         <type><ref refid="MaaDef_8h_1a2f7289f2a8e07f48c6261b52a120cdf6" kindref="member">MaaBool</ref>(*</type>
@@ -285,7 +285,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="72" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="72" bodyend="-1"/>
+        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="71" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="71" bodyend="-1"/>
       </memberdef>
       <memberdef kind="variable" id="structMaaCustomControllerCallbacks_1a6d16b04282a3cf8354e5e326464263b7" prot="public" static="no" mutable="no">
         <type><ref refid="MaaDef_8h_1a2f7289f2a8e07f48c6261b52a120cdf6" kindref="member">MaaBool</ref>(*</type>
@@ -300,17 +300,16 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="75" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="75" bodyend="-1"/>
+        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="74" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="74" bodyend="-1"/>
       </memberdef>
     </sectiondef>
     <briefdescription>
 <para>The custom controller API. </para>
     </briefdescription>
     <detaileddescription>
-<para>To create a custom controller, you need to implement this API. Append new callbacks at the end to preserve the ABI of tables supplied by controller libraries.</para>
-<para>You do not have to implement all the functions in this API. Instead, just implement the functions you need. Do note that if an unimplemented function is called, the framework will likely crash. </para>
+<para>The frozen MaaCustomControllerCreate layout has connected in the second slot and ends at get_info. Versioned tables preserve the order and signatures of this prefix and append optional callbacks at the end. Initialize unused slots to NULL. </para>
     </detaileddescription>
-    <location file="include/MaaFramework/Instance/MaaCustomController.h" line="32" column="5" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="33" bodyend="76"/>
+    <location file="include/MaaFramework/Instance/MaaCustomController.h" line="31" column="5" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="32" bodyend="75"/>
     <listofallmembers>
       <member refid="structMaaCustomControllerCallbacks_1ace80d9863f4faaa37fcf1a00bc521561" prot="public" virt="non-virtual"><scope>MaaCustomControllerCallbacks</scope><name>click</name></member>
       <member refid="structMaaCustomControllerCallbacks_1a2df5a214e13e5d9542d3458016c5f51c" prot="public" virt="non-virtual"><scope>MaaCustomControllerCallbacks</scope><name>click_key</name></member>

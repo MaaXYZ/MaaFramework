@@ -1,4 +1,5 @@
 var searchData=
 [
-  ['fullcontrolunitapi_0',['FullControlUnitAPI',['../classFullControlUnitAPI.html',1,'']]]
+  ['controlunitapi_0',['ControlUnitAPI',['../classControlUnitAPI.html',1,'']]],
+  ['customcontrolunitapi_1',['CustomControlUnitAPI',['../classCustomControlUnitAPI.html',1,'']]]
 ];

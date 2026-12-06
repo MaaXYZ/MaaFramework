@@ -1,4 +1,4 @@
 var searchData=
 [
-  ['gamepadcontrolunitapi_0',['GamepadControlUnitAPI',['../classGamepadControlUnitAPI.html',1,'']]]
+  ['fullcontrolunitapi_0',['FullControlUnitAPI',['../classFullControlUnitAPI.html',1,'']]]
 ];

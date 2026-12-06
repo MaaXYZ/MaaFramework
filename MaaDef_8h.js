@@ -56,6 +56,7 @@ var MaaDef_8h =
     [ "MaaLinuxScreencapMethod_Wlr", "MaaDef_8h.html#a66d3f4a7bd2ee6634fd6dbab8ed450f9", null ],
     [ "MaaLinuxScreencapMethod_ExtImage", "MaaDef_8h.html#adaf08624f6301a0596c34d9f6dbb5509", null ],
     [ "MaaLinuxScreencapMethod_PipeWire", "MaaDef_8h.html#a9e91d4eafa39cc06c6083ebffa28e0c8", null ],
+    [ "MaaLinuxScreencapMethod_Weston", "MaaDef_8h.html#a55cfecb1a18b5ba6bd08f4d0e8669491", null ],
     [ "MaaLinuxInputMethod_None", "MaaDef_8h.html#acc4023bfcdaeb134ea99829fdad1924d", null ],
     [ "MaaLinuxInputMethod_Wlr", "MaaDef_8h.html#a6f6144e8ef482c32e9c65a93ecc53f4a", null ],
     [ "MaaLinuxInputMethod_UInput", "MaaDef_8h.html#a3e188bedbcb7fa30364a87af9d2a5ad3", null ],
@@ -151,7 +152,8 @@ var MaaDef_8h =
       [ "MaaStatus_Pending", "MaaDef_8h.html#a92a321c9e89a79ab64dc5176057d76a6ad675ca7fe058998743ec8d99c72a914e", null ],
       [ "MaaStatus_Running", "MaaDef_8h.html#a92a321c9e89a79ab64dc5176057d76a6a05c689d4235e1214eab9abaf7cd6809b", null ],
       [ "MaaStatus_Succeeded", "MaaDef_8h.html#a92a321c9e89a79ab64dc5176057d76a6a48d0596abd16c119daeb236a735515d8", null ],
-      [ "MaaStatus_Failed", "MaaDef_8h.html#a92a321c9e89a79ab64dc5176057d76a6a341c204f14050eb7dc068032ee9eaf63", null ]
+      [ "MaaStatus_Failed", "MaaDef_8h.html#a92a321c9e89a79ab64dc5176057d76a6a341c204f14050eb7dc068032ee9eaf63", null ],
+      [ "MaaStatus_Cancelled", "MaaDef_8h.html#a92a321c9e89a79ab64dc5176057d76a6ac2fde294c40d9870cc69accb6ab41e02", null ]
     ] ],
     [ "MaaLoggingLevelEnum", "MaaDef_8h.html#a81060ab7b5fa44bfe6861f3882dec9a9", [
       [ "MaaLoggingLevel_Off", "MaaDef_8h.html#a81060ab7b5fa44bfe6861f3882dec9a9a886d0c4c0b743640330ce103ef377f96", null ],

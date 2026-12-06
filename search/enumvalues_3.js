@@ -48,11 +48,12 @@ var searchData=
   ['maaresoption_5finferenceexecutionprovider_45',['MaaResOption_InferenceExecutionProvider',['../MaaDef_8h.html#a9aa211dbcabe90cacd0c94ea6a03d116ace3b2838a2190168d82cf04fd4d05cf9',1,'MaaDef.h']]],
   ['maaresoption_5finvalid_46',['MaaResOption_Invalid',['../MaaDef_8h.html#a9aa211dbcabe90cacd0c94ea6a03d116afdc31dbaaa6b035f11b40cd574165f8e',1,'MaaDef.h']]],
   ['maaresoption_5fwechatocr_47',['MaaResOption_WeChatOCR',['../MaaDef_8h.html#a9aa211dbcabe90cacd0c94ea6a03d116a7cae90f725e8499dfbd8189896735160',1,'MaaDef.h']]],
-  ['maastatus_5ffailed_48',['MaaStatus_Failed',['../MaaDef_8h.html#a92a321c9e89a79ab64dc5176057d76a6a341c204f14050eb7dc068032ee9eaf63',1,'MaaDef.h']]],
-  ['maastatus_5finvalid_49',['MaaStatus_Invalid',['../MaaDef_8h.html#a92a321c9e89a79ab64dc5176057d76a6a062c9b1508f38dba096aa2587ba08d40',1,'MaaDef.h']]],
-  ['maastatus_5fpending_50',['MaaStatus_Pending',['../MaaDef_8h.html#a92a321c9e89a79ab64dc5176057d76a6ad675ca7fe058998743ec8d99c72a914e',1,'MaaDef.h']]],
-  ['maastatus_5frunning_51',['MaaStatus_Running',['../MaaDef_8h.html#a92a321c9e89a79ab64dc5176057d76a6a05c689d4235e1214eab9abaf7cd6809b',1,'MaaDef.h']]],
-  ['maastatus_5fsucceeded_52',['MaaStatus_Succeeded',['../MaaDef_8h.html#a92a321c9e89a79ab64dc5176057d76a6a48d0596abd16c119daeb236a735515d8',1,'MaaDef.h']]],
-  ['maataskeroption_5finvalid_53',['MaaTaskerOption_Invalid',['../MaaDef_8h.html#a7ce6a82a2484734da58c3c422d19a9b1a44343c1c73aabeacff9a9f91805a16aa',1,'MaaDef.h']]],
-  ['multi_5fswipe_54',['multi_swipe',['../RecordTypes_8h.html#ad7dc06ed9ae2cf0a910eed652dca9a44aa823338b63f54dfe3e9839b4ff1e1509',1,'RecordTypes.h']]]
+  ['maastatus_5fcancelled_48',['MaaStatus_Cancelled',['../MaaDef_8h.html#a92a321c9e89a79ab64dc5176057d76a6ac2fde294c40d9870cc69accb6ab41e02',1,'MaaDef.h']]],
+  ['maastatus_5ffailed_49',['MaaStatus_Failed',['../MaaDef_8h.html#a92a321c9e89a79ab64dc5176057d76a6a341c204f14050eb7dc068032ee9eaf63',1,'MaaDef.h']]],
+  ['maastatus_5finvalid_50',['MaaStatus_Invalid',['../MaaDef_8h.html#a92a321c9e89a79ab64dc5176057d76a6a062c9b1508f38dba096aa2587ba08d40',1,'MaaDef.h']]],
+  ['maastatus_5fpending_51',['MaaStatus_Pending',['../MaaDef_8h.html#a92a321c9e89a79ab64dc5176057d76a6ad675ca7fe058998743ec8d99c72a914e',1,'MaaDef.h']]],
+  ['maastatus_5frunning_52',['MaaStatus_Running',['../MaaDef_8h.html#a92a321c9e89a79ab64dc5176057d76a6a05c689d4235e1214eab9abaf7cd6809b',1,'MaaDef.h']]],
+  ['maastatus_5fsucceeded_53',['MaaStatus_Succeeded',['../MaaDef_8h.html#a92a321c9e89a79ab64dc5176057d76a6a48d0596abd16c119daeb236a735515d8',1,'MaaDef.h']]],
+  ['maataskeroption_5finvalid_54',['MaaTaskerOption_Invalid',['../MaaDef_8h.html#a7ce6a82a2484734da58c3c422d19a9b1a44343c1c73aabeacff9a9f91805a16aa',1,'MaaDef.h']]],
+  ['multi_5fswipe_55',['multi_swipe',['../RecordTypes_8h.html#ad7dc06ed9ae2cf0a910eed652dca9a44aa823338b63f54dfe3e9839b4ff1e1509',1,'RecordTypes.h']]]
 ];

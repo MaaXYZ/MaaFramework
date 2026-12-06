@@ -1,5 +1,7 @@
 var hierarchy =
 [
+    [ "BindableUnit", "classBindableUnit.html", null ],
+    [ "BindTargetParam", "structBindTargetParam.html", null ],
     [ "ControlUnitAPI", "classControlUnitAPI.html", [
       [ "AdbControlUnitAPI", "classAdbControlUnitAPI.html", null ],
       [ "AndroidNativeControlUnitAPI", "classAndroidNativeControlUnitAPI.html", null ],
@@ -51,5 +53,6 @@ var hierarchy =
       [ "AdbControlUnitAPI", "classAdbControlUnitAPI.html", null ],
       [ "CustomControlUnitAPI", "classCustomControlUnitAPI.html", null ],
       [ "FullControlUnitAPI", "classFullControlUnitAPI.html", null ]
-    ] ]
+    ] ],
+    [ "BindTargetParam::Win32", "structBindTargetParam_1_1Win32.html", null ]
 ];

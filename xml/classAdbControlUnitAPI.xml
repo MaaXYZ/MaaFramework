@@ -18,7 +18,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaControlUnit/ControlUnitAPI.h" line="87" column="5"/>
+        <location file="include/MaaControlUnit/ControlUnitAPI.h" line="97" column="5"/>
       </memberdef>
       <memberdef kind="function" id="classAdbControlUnitAPI_1a2debdeaa087d38facc106ba574da6b91" prot="public" static="no" const="no" explicit="no" inline="no" virt="pure-virtual">
         <type>bool</type>
@@ -36,7 +36,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaControlUnit/ControlUnitAPI.h" line="89" column="18"/>
+        <location file="include/MaaControlUnit/ControlUnitAPI.h" line="99" column="18"/>
       </memberdef>
     </sectiondef>
     <briefdescription>
@@ -79,7 +79,7 @@
         <link refid="classShellableUnit"/>
       </node>
     </collaborationgraph>
-    <location file="include/MaaControlUnit/ControlUnitAPI.h" line="82" column="1" bodyfile="include/MaaControlUnit/ControlUnitAPI.h" bodystart="85" bodyend="90"/>
+    <location file="include/MaaControlUnit/ControlUnitAPI.h" line="92" column="1" bodyfile="include/MaaControlUnit/ControlUnitAPI.h" bodystart="95" bodyend="100"/>
     <listofallmembers>
       <member refid="classControlUnitAPI_1a19aeca99e7ca9df969b8dbd9ead5bd11" prot="public" virt="pure-virtual"><scope>AdbControlUnitAPI</scope><name>click</name></member>
       <member refid="classControlUnitAPI_1a1358bdac52ebc09c52d50588a6b6fa92" prot="public" virt="pure-virtual"><scope>AdbControlUnitAPI</scope><name>click_key</name></member>

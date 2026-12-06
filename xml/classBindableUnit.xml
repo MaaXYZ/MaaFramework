@@ -1,0 +1,54 @@
+<?xml version='1.0' encoding='UTF-8' standalone='no'?>
+<doxygen xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="compound.xsd" version="1.12.0" xml:lang="en-US">
+  <compounddef id="classBindableUnit" kind="class" language="C++" prot="public" abstract="yes">
+    <compoundname>BindableUnit</compoundname>
+    <includes refid="ControlUnitAPI_8h" local="no">ControlUnitAPI.h</includes>
+    <sectiondef kind="public-func">
+      <memberdef kind="function" id="classBindableUnit_1ac03029f56632870224e6809bcab9833d" prot="public" static="no" const="no" explicit="no" inline="no" virt="virtual">
+        <type></type>
+        <definition>virtual BindableUnit::~BindableUnit</definition>
+        <argsstring>()</argsstring>
+        <name>~BindableUnit</name>
+        <qualifiedname>BindableUnit::~BindableUnit</qualifiedname>
+        <briefdescription>
+        </briefdescription>
+        <detaileddescription>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/MaaControlUnit/ControlUnitAPI.h" line="60" column="13"/>
+      </memberdef>
+      <memberdef kind="function" id="classBindableUnit_1ab5988af6275148e303073d1254af63f0" prot="public" static="no" const="no" explicit="no" inline="no" virt="pure-virtual">
+        <type>bool</type>
+        <definition>virtual bool BindableUnit::bind_target</definition>
+        <argsstring>(const BindTargetParam &amp;target, const std::atomic_bool &amp;stop)=0</argsstring>
+        <name>bind_target</name>
+        <qualifiedname>BindableUnit::bind_target</qualifiedname>
+        <param>
+          <type>const <ref refid="structBindTargetParam" kindref="compound">BindTargetParam</ref> &amp;</type>
+          <declname>target</declname>
+        </param>
+        <param>
+          <type>const std::atomic_bool &amp;</type>
+          <declname>stop</declname>
+        </param>
+        <briefdescription>
+        </briefdescription>
+        <detaileddescription>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/MaaControlUnit/ControlUnitAPI.h" line="62" column="18"/>
+      </memberdef>
+    </sectiondef>
+    <briefdescription>
+    </briefdescription>
+    <detaileddescription>
+    </detaileddescription>
+    <location file="include/MaaControlUnit/ControlUnitAPI.h" line="57" column="1" bodyfile="include/MaaControlUnit/ControlUnitAPI.h" bodystart="58" bodyend="63"/>
+    <listofallmembers>
+      <member refid="classBindableUnit_1ab5988af6275148e303073d1254af63f0" prot="public" virt="pure-virtual"><scope>BindableUnit</scope><name>bind_target</name></member>
+      <member refid="classBindableUnit_1ac03029f56632870224e6809bcab9833d" prot="public" virt="virtual"><scope>BindableUnit</scope><name>~BindableUnit</name></member>
+    </listofallmembers>
+  </compounddef>
+</doxygen>

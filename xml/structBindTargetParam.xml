@@ -1,0 +1,97 @@
+<?xml version='1.0' encoding='UTF-8' standalone='no'?>
+<doxygen xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="compound.xsd" version="1.12.0" xml:lang="en-US">
+  <compounddef id="structBindTargetParam" kind="struct" language="C++" prot="public">
+    <compoundname>BindTargetParam</compoundname>
+    <includes refid="BindTargetParam_8h" local="no">BindTargetParam.h</includes>
+    <innerclass refid="structBindTargetParam_1_1Win32" prot="public">BindTargetParam::Win32</innerclass>
+    <sectiondef kind="public-attrib">
+      <memberdef kind="variable" id="structBindTargetParam_1af11361d96dfa90b90d1ec8988144b9b1" prot="public" static="no" mutable="no">
+        <type>struct <ref refid="structBindTargetParam_1_1Win32" kindref="compound">BindTargetParam::Win32</ref></type>
+        <definition>struct BindTargetParam::Win32 BindTargetParam::win32</definition>
+        <argsstring></argsstring>
+        <name>win32</name>
+        <qualifiedname>BindTargetParam::win32</qualifiedname>
+        <briefdescription>
+        </briefdescription>
+        <detaileddescription>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/MaaControlUnit/BindTargetParam.h" line="21" column="11"/>
+      </memberdef>
+      <memberdef kind="variable" id="structBindTargetParam_1af030f6240dd3a1891b0e3ac09fc46664" prot="public" static="no" mutable="no">
+        <type>int32_t</type>
+        <definition>int32_t BindTargetParam::bind_timeout</definition>
+        <argsstring></argsstring>
+        <name>bind_timeout</name>
+        <qualifiedname>BindTargetParam::bind_timeout</qualifiedname>
+        <initializer>= 20000</initializer>
+        <briefdescription>
+        </briefdescription>
+        <detaileddescription>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/MaaControlUnit/BindTargetParam.h" line="23" column="13" bodyfile="include/MaaControlUnit/BindTargetParam.h" bodystart="23" bodyend="-1"/>
+      </memberdef>
+    </sectiondef>
+    <sectiondef kind="public-func">
+      <memberdef kind="function" id="structBindTargetParam_1a4d5a4ca7f691b895b7ca9be6417b2d68" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
+        <type></type>
+        <definition>BindTargetParam::MEO_TOJSON</definition>
+        <argsstring>(win32, bind_timeout)</argsstring>
+        <name>MEO_TOJSON</name>
+        <qualifiedname>BindTargetParam::MEO_TOJSON</qualifiedname>
+        <param>
+          <type><ref refid="structBindTargetParam_1af11361d96dfa90b90d1ec8988144b9b1" kindref="member">win32</ref></type>
+        </param>
+        <param>
+          <type><ref refid="structBindTargetParam_1af030f6240dd3a1891b0e3ac09fc46664" kindref="member">bind_timeout</ref></type>
+        </param>
+        <briefdescription>
+        </briefdescription>
+        <detaileddescription>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/MaaControlUnit/BindTargetParam.h" line="25" column="5"/>
+      </memberdef>
+    </sectiondef>
+    <briefdescription>
+    </briefdescription>
+    <detaileddescription>
+    </detaileddescription>
+    <collaborationgraph>
+      <node id="1">
+        <label>BindTargetParam</label>
+        <link refid="structBindTargetParam"/>
+        <childnode refid="2" relation="usage">
+          <edgelabel>win32</edgelabel>
+        </childnode>
+      </node>
+      <node id="2">
+        <label>BindTargetParam::Win32</label>
+        <link refid="structBindTargetParam_1_1Win32"/>
+        <childnode refid="3" relation="usage">
+          <edgelabel>class_regex</edgelabel>
+          <edgelabel>method</edgelabel>
+          <edgelabel>window_regex</edgelabel>
+        </childnode>
+      </node>
+      <node id="4">
+        <label>std::basic_string&lt; Char &gt;</label>
+      </node>
+      <node id="3">
+        <label>std::string</label>
+        <childnode refid="4" relation="public-inheritance">
+        </childnode>
+      </node>
+    </collaborationgraph>
+    <location file="include/MaaControlUnit/BindTargetParam.h" line="12" column="1" bodyfile="include/MaaControlUnit/BindTargetParam.h" bodystart="13" bodyend="26"/>
+    <listofallmembers>
+      <member refid="structBindTargetParam_1af030f6240dd3a1891b0e3ac09fc46664" prot="public" virt="non-virtual"><scope>BindTargetParam</scope><name>bind_timeout</name></member>
+      <member refid="structBindTargetParam_1a4d5a4ca7f691b895b7ca9be6417b2d68" prot="public" virt="non-virtual"><scope>BindTargetParam</scope><name>MEO_TOJSON</name></member>
+      <member refid="structBindTargetParam_1af11361d96dfa90b90d1ec8988144b9b1" prot="public" virt="non-virtual"><scope>BindTargetParam</scope><name>win32</name></member>
+    </listofallmembers>
+  </compounddef>
+</doxygen>

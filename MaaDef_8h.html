@@ -231,6 +231,8 @@ Macros</h2></td></tr>
 <tr class="separator:adaf08624f6301a0596c34d9f6dbb5509"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a9e91d4eafa39cc06c6083ebffa28e0c8" id="r_a9e91d4eafa39cc06c6083ebffa28e0c8"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9e91d4eafa39cc06c6083ebffa28e0c8">MaaLinuxScreencapMethod_PipeWire</a>&#160;&#160;&#160;(1ULL &lt;&lt; 2)</td></tr>
 <tr class="separator:a9e91d4eafa39cc06c6083ebffa28e0c8"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a55cfecb1a18b5ba6bd08f4d0e8669491" id="r_a55cfecb1a18b5ba6bd08f4d0e8669491"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a55cfecb1a18b5ba6bd08f4d0e8669491">MaaLinuxScreencapMethod_Weston</a>&#160;&#160;&#160;(1ULL &lt;&lt; 3)</td></tr>
+<tr class="separator:a55cfecb1a18b5ba6bd08f4d0e8669491"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:acc4023bfcdaeb134ea99829fdad1924d" id="r_acc4023bfcdaeb134ea99829fdad1924d"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#acc4023bfcdaeb134ea99829fdad1924d">MaaLinuxInputMethod_None</a>&#160;&#160;&#160;0ULL</td></tr>
 <tr class="separator:acc4023bfcdaeb134ea99829fdad1924d"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a6f6144e8ef482c32e9c65a93ecc53f4a" id="r_a6f6144e8ef482c32e9c65a93ecc53f4a"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a6f6144e8ef482c32e9c65a93ecc53f4a">MaaLinuxInputMethod_Wlr</a>&#160;&#160;&#160;1ULL</td></tr>
@@ -440,6 +442,8 @@ Enumerations</h2></td></tr>
 &#160;&#160;<a class="el" href="#a92a321c9e89a79ab64dc5176057d76a6a48d0596abd16c119daeb236a735515d8">MaaStatus_Succeeded</a> = 3000
 , <br />
 &#160;&#160;<a class="el" href="#a92a321c9e89a79ab64dc5176057d76a6a341c204f14050eb7dc068032ee9eaf63">MaaStatus_Failed</a> = 4000
+, <br />
+&#160;&#160;<a class="el" href="#a92a321c9e89a79ab64dc5176057d76a6ac2fde294c40d9870cc69accb6ab41e02">MaaStatus_Cancelled</a> = 6000
 <br />
  }</td></tr>
 <tr class="separator:a92a321c9e89a79ab64dc5176057d76a6"><td class="memSeparator" colspan="2">&#160;</td></tr>
@@ -733,7 +737,7 @@ Enumerations</h2></td></tr>
 </div><div class="memdoc">
 <b>Value:</b><div class="fragment"><div class="line">    (<a class="code hl_define" href="#a004b0d855740e5d3894fd14d9e47d080">MaaAdbScreencapMethod_All</a> &amp; (~MaaAdbScreencapMethod_RawByNetcat) &amp; (~MaaAdbScreencapMethod_MinicapDirect) \</div>
 <div class="line">     &amp; (~MaaAdbScreencapMethod_MinicapStream))</div>
-<div class="ttc" id="aMaaDef_8h_html_a004b0d855740e5d3894fd14d9e47d080"><div class="ttname"><a href="#a004b0d855740e5d3894fd14d9e47d080">MaaAdbScreencapMethod_All</a></div><div class="ttdeci">#define MaaAdbScreencapMethod_All</div><div class="ttdef"><b>Definition</b> MaaDef.h:338</div></div>
+<div class="ttc" id="aMaaDef_8h_html_a004b0d855740e5d3894fd14d9e47d080"><div class="ttname"><a href="#a004b0d855740e5d3894fd14d9e47d080">MaaAdbScreencapMethod_All</a></div><div class="ttdeci">#define MaaAdbScreencapMethod_All</div><div class="ttdef"><b>Definition</b> MaaDef.h:339</div></div>
 </div><!-- fragment -->
 </div>
 </div>
@@ -1333,6 +1337,20 @@ Enumerations</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">#define MaaLinuxScreencapMethod_PipeWire&#160;&#160;&#160;(1ULL &lt;&lt; 2)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a55cfecb1a18b5ba6bd08f4d0e8669491" name="a55cfecb1a18b5ba6bd08f4d0e8669491"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a55cfecb1a18b5ba6bd08f4d0e8669491">&#9670;&#160;</a></span>MaaLinuxScreencapMethod_Weston</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define MaaLinuxScreencapMethod_Weston&#160;&#160;&#160;(1ULL &lt;&lt; 3)</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -2575,7 +2593,9 @@ Enumerations</h2></td></tr>
 <tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone">ExtImage   </td><td class="markdownTableBodyNone">Screencap using <code>ext-image-copy-capture-v1</code> protocol    </td></tr>
 <tr class="markdownTableRowOdd">
-<td class="markdownTableBodyNone">PipeWire   </td><td class="markdownTableBodyNone">Screencap using PipeWire (portal fd or session-daemon node)   </td></tr>
+<td class="markdownTableBodyNone">PipeWire   </td><td class="markdownTableBodyNone">Screencap using PipeWire (portal fd or session-daemon node)    </td></tr>
+<tr class="markdownTableRowEven">
+<td class="markdownTableBodyNone">Weston   </td><td class="markdownTableBodyNone">Output capture using the privileged <code>weston_capture_v1</code> protocol   </td></tr>
 </table>
 
 </div>
@@ -2861,6 +2881,7 @@ Enumerations</h2></td></tr>
 <tr><td class="fieldname"><a id="a92a321c9e89a79ab64dc5176057d76a6a05c689d4235e1214eab9abaf7cd6809b" name="a92a321c9e89a79ab64dc5176057d76a6a05c689d4235e1214eab9abaf7cd6809b"></a>MaaStatus_Running&#160;</td><td class="fielddoc"></td></tr>
 <tr><td class="fieldname"><a id="a92a321c9e89a79ab64dc5176057d76a6a48d0596abd16c119daeb236a735515d8" name="a92a321c9e89a79ab64dc5176057d76a6a48d0596abd16c119daeb236a735515d8"></a>MaaStatus_Succeeded&#160;</td><td class="fielddoc"></td></tr>
 <tr><td class="fieldname"><a id="a92a321c9e89a79ab64dc5176057d76a6a341c204f14050eb7dc068032ee9eaf63" name="a92a321c9e89a79ab64dc5176057d76a6a341c204f14050eb7dc068032ee9eaf63"></a>MaaStatus_Failed&#160;</td><td class="fielddoc"></td></tr>
+<tr><td class="fieldname"><a id="a92a321c9e89a79ab64dc5176057d76a6ac2fde294c40d9870cc69accb6ab41e02" name="a92a321c9e89a79ab64dc5176057d76a6ac2fde294c40d9870cc69accb6ab41e02"></a>MaaStatus_Cancelled&#160;</td><td class="fielddoc"></td></tr>
 </table>
 
 </div>
@@ -3085,7 +3106,7 @@ Enumerations</h2></td></tr>
 <div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
   <ul>
     <li class="navelem"><a class="el" href="dir_d44c64559bbebec7f509842c48db8b23.html">include</a></li><li class="navelem"><a class="el" href="dir_370cd1367c21b1a87c5c9c6803b8d0b9.html">MaaFramework</a></li><li class="navelem"><a class="el" href="MaaDef_8h.html">MaaDef.h</a></li>
-    <li class="footer">Generated on Thu Dec 3 2026 for MaaFramework by <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.12.0 </li>
+    <li class="footer">Generated on Sun Dec 6 2026 for MaaFramework by <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.12.0 </li>
   </ul>
 </div>
 </body>

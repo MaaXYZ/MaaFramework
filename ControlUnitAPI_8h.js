@@ -1,6 +1,7 @@
 var ControlUnitAPI_8h =
 [
     [ "ControlUnitAPI", "classControlUnitAPI.html", "classControlUnitAPI" ],
+    [ "BindableUnit", "classBindableUnit.html", "classBindableUnit" ],
     [ "ScrollableUnit", "classScrollableUnit.html", "classScrollableUnit" ],
     [ "RelativeMovableUnit", "classRelativeMovableUnit.html", "classRelativeMovableUnit" ],
     [ "ShellableUnit", "classShellableUnit.html", "classShellableUnit" ],

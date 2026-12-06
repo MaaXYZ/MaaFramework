@@ -1,0 +1,181 @@
+<?xml version='1.0' encoding='UTF-8' standalone='no'?>
+<doxygen xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="compound.xsd" version="1.12.0" xml:lang="en-US">
+  <compounddef id="BindTargetParam_8h" kind="file" language="C++">
+    <compoundname>BindTargetParam.h</compoundname>
+    <includes local="no">cstdint</includes>
+    <includes local="no">string</includes>
+    <includes local="no">meojson/json.hpp</includes>
+    <includes refid="MaaControlUnitDef_8h" local="yes">MaaControlUnit/MaaControlUnitDef.h</includes>
+    <includedby refid="ControlUnitAPI_8h" local="yes">include/MaaControlUnit/ControlUnitAPI.h</includedby>
+    <incdepgraph>
+      <node id="1">
+        <label>include/MaaControlUnit/BindTargetParam.h</label>
+        <link refid="BindTargetParam_8h"/>
+        <childnode refid="2" relation="include">
+        </childnode>
+        <childnode refid="3" relation="include">
+        </childnode>
+        <childnode refid="4" relation="include">
+        </childnode>
+        <childnode refid="5" relation="include">
+        </childnode>
+      </node>
+      <node id="5">
+        <label>MaaControlUnit/MaaControlUnitDef.h</label>
+        <link refid="MaaControlUnitDef_8h"/>
+        <childnode refid="6" relation="include">
+        </childnode>
+      </node>
+      <node id="6">
+        <label>MaaFramework/MaaPort.h</label>
+        <link refid="MaaPort_8h"/>
+      </node>
+      <node id="2">
+        <label>cstdint</label>
+      </node>
+      <node id="4">
+        <label>meojson/json.hpp</label>
+      </node>
+      <node id="3">
+        <label>string</label>
+      </node>
+    </incdepgraph>
+    <invincdepgraph>
+      <node id="3">
+        <label>include/MaaControlUnit/AdbControlUnitAPI.h</label>
+        <link refid="AdbControlUnitAPI_8h"/>
+        <childnode refid="4" relation="include">
+        </childnode>
+      </node>
+      <node id="5">
+        <label>include/MaaControlUnit/AndroidNativeControlUnitAPI.h</label>
+        <link refid="AndroidNativeControlUnitAPI_8h"/>
+        <childnode refid="4" relation="include">
+        </childnode>
+      </node>
+      <node id="1">
+        <label>include/MaaControlUnit/BindTargetParam.h</label>
+        <link refid="BindTargetParam_8h"/>
+        <childnode refid="2" relation="include">
+        </childnode>
+      </node>
+      <node id="2">
+        <label>include/MaaControlUnit/ControlUnitAPI.h</label>
+        <link refid="ControlUnitAPI_8h"/>
+        <childnode refid="3" relation="include">
+        </childnode>
+        <childnode refid="5" relation="include">
+        </childnode>
+        <childnode refid="6" relation="include">
+        </childnode>
+        <childnode refid="7" relation="include">
+        </childnode>
+        <childnode refid="8" relation="include">
+        </childnode>
+        <childnode refid="9" relation="include">
+        </childnode>
+        <childnode refid="10" relation="include">
+        </childnode>
+        <childnode refid="11" relation="include">
+        </childnode>
+        <childnode refid="4" relation="include">
+        </childnode>
+        <childnode refid="12" relation="include">
+        </childnode>
+        <childnode refid="13" relation="include">
+        </childnode>
+        <childnode refid="14" relation="include">
+        </childnode>
+        <childnode refid="15" relation="include">
+        </childnode>
+        <childnode refid="16" relation="include">
+        </childnode>
+        <childnode refid="17" relation="include">
+        </childnode>
+      </node>
+      <node id="6">
+        <label>include/MaaControlUnit/CustomControlUnitAPI.h</label>
+        <link refid="CustomControlUnitAPI_8h"/>
+        <childnode refid="4" relation="include">
+        </childnode>
+      </node>
+      <node id="7">
+        <label>include/MaaControlUnit/DbgControlUnitAPI.h</label>
+        <link refid="DbgControlUnitAPI_8h"/>
+        <childnode refid="4" relation="include">
+        </childnode>
+      </node>
+      <node id="8">
+        <label>include/MaaControlUnit/GamepadControlUnitAPI.h</label>
+        <link refid="GamepadControlUnitAPI_8h"/>
+        <childnode refid="4" relation="include">
+        </childnode>
+      </node>
+      <node id="9">
+        <label>include/MaaControlUnit/IOSControlUnitAPI.h</label>
+        <link refid="IOSControlUnitAPI_8h"/>
+        <childnode refid="4" relation="include">
+        </childnode>
+      </node>
+      <node id="10">
+        <label>include/MaaControlUnit/KWinControlUnitAPI.h</label>
+        <link refid="KWinControlUnitAPI_8h"/>
+        <childnode refid="4" relation="include">
+        </childnode>
+      </node>
+      <node id="11">
+        <label>include/MaaControlUnit/LinuxControlUnitAPI.h</label>
+        <link refid="LinuxControlUnitAPI_8h"/>
+        <childnode refid="4" relation="include">
+        </childnode>
+      </node>
+      <node id="4">
+        <label>include/MaaControlUnit/MaaControlUnitAPI.h</label>
+        <link refid="MaaControlUnitAPI_8h"/>
+      </node>
+      <node id="12">
+        <label>include/MaaControlUnit/MacOSControlUnitAPI.h</label>
+        <link refid="MacOSControlUnitAPI_8h"/>
+        <childnode refid="4" relation="include">
+        </childnode>
+      </node>
+      <node id="13">
+        <label>include/MaaControlUnit/PlayCoverControlUnitAPI.h</label>
+        <link refid="PlayCoverControlUnitAPI_8h"/>
+        <childnode refid="4" relation="include">
+        </childnode>
+      </node>
+      <node id="14">
+        <label>include/MaaControlUnit/RecordControlUnitAPI.h</label>
+        <link refid="RecordControlUnitAPI_8h"/>
+        <childnode refid="4" relation="include">
+        </childnode>
+      </node>
+      <node id="15">
+        <label>include/MaaControlUnit/ReplayControlUnitAPI.h</label>
+        <link refid="ReplayControlUnitAPI_8h"/>
+        <childnode refid="4" relation="include">
+        </childnode>
+      </node>
+      <node id="16">
+        <label>include/MaaControlUnit/Win32ControlUnitAPI.h</label>
+        <link refid="Win32ControlUnitAPI_8h"/>
+        <childnode refid="4" relation="include">
+        </childnode>
+      </node>
+      <node id="17">
+        <label>include/MaaControlUnit/WlRootsControlUnitAPI.h</label>
+        <link refid="WlRootsControlUnitAPI_8h"/>
+        <childnode refid="4" relation="include">
+        </childnode>
+      </node>
+    </invincdepgraph>
+    <innerclass refid="structBindTargetParam" prot="public">BindTargetParam</innerclass>
+    <innerclass refid="structBindTargetParam_1_1Win32" prot="public">BindTargetParam::Win32</innerclass>
+    <briefdescription>
+    </briefdescription>
+    <detaileddescription>
+    </detaileddescription>
+    <location file="include/MaaControlUnit/BindTargetParam.h"/>
+  </compounddef>
+</doxygen>

@@ -16,6 +16,7 @@
       <member refid="group__MaaMsg_1ga8f34fcba37dddf0f26c3fa22b2c70ab4" kind="define"><name>MaaMsg_Tasker_Task_Starting</name></member>
       <member refid="group__MaaMsg_1gae3c9293ecd4737cd86ce9be28e376f3b" kind="define"><name>MaaMsg_Tasker_Task_Succeeded</name></member>
       <member refid="group__MaaMsg_1ga68a45b9c98c9dc65e38bd7834819ae1b" kind="define"><name>MaaMsg_Tasker_Task_Failed</name></member>
+      <member refid="group__MaaMsg_1ga72ad7d96445cbc2f2b800e5ab0100e47" kind="define"><name>MaaMsg_Tasker_Task_Cancelled</name></member>
     </sectiondef>
     <sectiondef kind="user-defined">
       <member refid="group__MaaMsg_1gad6394a742b4107464d31e5673a6c9066" kind="define"><name>MaaMsg_Node_PipelineNode_Starting</name></member>

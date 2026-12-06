@@ -23,6 +23,9 @@
     <loc>https://maafw.com/AndroidNativeControlUnitAPI_8h_source.html</loc>
   </url>
   <url>
+    <loc>https://maafw.com/BindTargetParam_8h_source.html</loc>
+  </url>
+  <url>
     <loc>https://maafw.com/ControlUnitAPI_8h_source.html</loc>
   </url>
   <url>
@@ -155,6 +158,9 @@
     <loc>https://maafw.com/AndroidNativeControlUnitAPI_8h.html</loc>
   </url>
   <url>
+    <loc>https://maafw.com/BindTargetParam_8h.html</loc>
+  </url>
+  <url>
     <loc>https://maafw.com/ControlUnitAPI_8h.html</loc>
   </url>
   <url>
@@ -285,6 +291,24 @@
   </url>
   <url>
     <loc>https://maafw.com/classAndroidNativeControlUnitAPI-members.html</loc>
+  </url>
+  <url>
+    <loc>https://maafw.com/classBindableUnit.html</loc>
+  </url>
+  <url>
+    <loc>https://maafw.com/classBindableUnit-members.html</loc>
+  </url>
+  <url>
+    <loc>https://maafw.com/structBindTargetParam.html</loc>
+  </url>
+  <url>
+    <loc>https://maafw.com/structBindTargetParam-members.html</loc>
+  </url>
+  <url>
+    <loc>https://maafw.com/structBindTargetParam_1_1Win32.html</loc>
+  </url>
+  <url>
+    <loc>https://maafw.com/structBindTargetParam_1_1Win32-members.html</loc>
   </url>
   <url>
     <loc>https://maafw.com/classControlUnitAPI.html</loc>
@@ -587,7 +611,7 @@
     <loc>https://maafw.com/functions.html</loc>
   </url>
   <url>
-    <loc>https://maafw.com/functions_func.html</loc>
+    <loc>https://maafw.com/functions.html</loc>
   </url>
   <url>
     <loc>https://maafw.com/functions_func.html</loc>
@@ -618,6 +642,18 @@
   </url>
   <url>
     <loc>https://maafw.com/functions_func.html</loc>
+  </url>
+  <url>
+    <loc>https://maafw.com/functions_func.html</loc>
+  </url>
+  <url>
+    <loc>https://maafw.com/functions_func.html</loc>
+  </url>
+  <url>
+    <loc>https://maafw.com/functions_vars.html</loc>
+  </url>
+  <url>
+    <loc>https://maafw.com/functions_vars.html</loc>
   </url>
   <url>
     <loc>https://maafw.com/functions_vars.html</loc>

@@ -1,6 +1,6 @@
 var searchData=
 [
-  ['y_0',['y',['../structRecordClick.html#af2b2a4c0faea89e09ae85d64ebef41c8',1,'RecordClick::y'],['../structRecordTouch.html#a1a7da180318019e996f72b523a4c67e1',1,'RecordTouch::y'],['../structMaaRect.html#ad01ed70b06d17f552838eaa84447041c',1,'MaaRect::y']]],
-  ['y1_1',['y1',['../structRecordSwipe.html#aa9600ba192b932e77c943e8445f5b4e5',1,'RecordSwipe']]],
-  ['y2_2',['y2',['../structRecordSwipe.html#a0a76db2885efe33a7743bcf1c803f5be',1,'RecordSwipe']]]
+  ['width_0',['width',['../structRecordConnect.html#adce47e91ee1e06df78e5451e3912aa90',1,'RecordConnect::width'],['../structMaaRect.html#a73e6dc516ec3103c7ac89d94eaa9550b',1,'MaaRect::width']]],
+  ['win32_1',['win32',['../structBindTargetParam.html#af11361d96dfa90b90d1ec8988144b9b1',1,'BindTargetParam']]],
+  ['window_5fregex_2',['window_regex',['../structBindTargetParam_1_1Win32.html#aaee0203fe9d0ddd9015eab5b5c49748c',1,'BindTargetParam::Win32']]]
 ];

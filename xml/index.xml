@@ -7,6 +7,15 @@
   <compound refid="classAndroidNativeControlUnitAPI" kind="class"><name>AndroidNativeControlUnitAPI</name>
     <member refid="classAndroidNativeControlUnitAPI_1a83fd88c31c2ac34d7c3e9d950ab462ca" kind="function"><name>~AndroidNativeControlUnitAPI</name></member>
   </compound>
+  <compound refid="classBindableUnit" kind="class"><name>BindableUnit</name>
+    <member refid="classBindableUnit_1ac03029f56632870224e6809bcab9833d" kind="function"><name>~BindableUnit</name></member>
+    <member refid="classBindableUnit_1ab5988af6275148e303073d1254af63f0" kind="function"><name>bind_target</name></member>
+  </compound>
+  <compound refid="structBindTargetParam" kind="struct"><name>BindTargetParam</name>
+    <member refid="structBindTargetParam_1af11361d96dfa90b90d1ec8988144b9b1" kind="variable"><name>win32</name></member>
+    <member refid="structBindTargetParam_1af030f6240dd3a1891b0e3ac09fc46664" kind="variable"><name>bind_timeout</name></member>
+    <member refid="structBindTargetParam_1a4d5a4ca7f691b895b7ca9be6417b2d68" kind="function"><name>MEO_TOJSON</name></member>
+  </compound>
   <compound refid="classControlUnitAPI" kind="class"><name>ControlUnitAPI</name>
     <member refid="classControlUnitAPI_1a48e2a67c3a517a5aae398e60fc01033f" kind="function"><name>~ControlUnitAPI</name></member>
     <member refid="classControlUnitAPI_1a5bff4217a5cbd6789dca3957b469cd5b" kind="function"><name>connect</name></member>
@@ -165,6 +174,12 @@
     <member refid="classShellableUnit_1af5f923dadfb74535c9550e3ceb2defcb" kind="function"><name>~ShellableUnit</name></member>
     <member refid="classShellableUnit_1a5b255f95926f91a4c2452dbaa3043356" kind="function"><name>shell</name></member>
   </compound>
+  <compound refid="structBindTargetParam_1_1Win32" kind="struct"><name>BindTargetParam::Win32</name>
+    <member refid="structBindTargetParam_1_1Win32_1a2a3c10a61c88994374d3c049c47ad5a6" kind="variable"><name>method</name></member>
+    <member refid="structBindTargetParam_1_1Win32_1ac48cf77c09904779baa82340eb5883ef" kind="variable"><name>class_regex</name></member>
+    <member refid="structBindTargetParam_1_1Win32_1aaee0203fe9d0ddd9015eab5b5c49748c" kind="variable"><name>window_regex</name></member>
+    <member refid="structBindTargetParam_1_1Win32_1a45cd1419ac38a29baf1cd5122d83db55" kind="function"><name>MEO_TOJSON</name></member>
+  </compound>
   <compound refid="classWin32ControlUnitAPI" kind="class"><name>Win32ControlUnitAPI</name>
     <member refid="classWin32ControlUnitAPI_1adb656ca82e1a9ce12d6a3e4c13726603" kind="function"><name>~Win32ControlUnitAPI</name></member>
     <member refid="classWin32ControlUnitAPI_1a23c7db44eae91fcecfb87800016ff288" kind="function"><name>set_mouse_lock_follow</name></member>
@@ -220,6 +235,8 @@
     <member refid="AndroidNativeControlUnitAPI_8h_1a70884fe701612b21a262a3991d9fe224" kind="function"><name>MaaAndroidNativeControlUnitGetVersion</name></member>
     <member refid="AndroidNativeControlUnitAPI_8h_1ad47a1a220c90669beac63dfbfb204b1d" kind="function"><name>MaaAndroidNativeControlUnitCreate</name></member>
     <member refid="AndroidNativeControlUnitAPI_8h_1ab28091ca2e90569a7577010daa9a477f" kind="function"><name>MaaAndroidNativeControlUnitDestroy</name></member>
+  </compound>
+  <compound refid="BindTargetParam_8h" kind="file"><name>BindTargetParam.h</name>
   </compound>
   <compound refid="ControlUnitAPI_8h" kind="file"><name>ControlUnitAPI.h</name>
     <member refid="ControlUnitAPI_8h_1afdd4ccae8b5f8fca2fd8f23c9fee6844" kind="typedef"><name>MaaControlUnitHandle</name></member>
@@ -366,6 +383,7 @@
     <member refid="MaaController_8h_1af8ff627f00593364f9654343461af20c" kind="function"><name>MaaMacOSControllerCreate</name></member>
     <member refid="MaaController_8h_1a5c2f51f37d79fd393442956884a7ba3c" kind="function"><name>MaaAndroidNativeControllerCreate</name></member>
     <member refid="MaaController_8h_1a2ff145414faed5fdeedc36e97729677e" kind="function"><name>MaaCustomControllerCreate</name></member>
+    <member refid="MaaController_8h_1acf4fa103a7923f1b02c1c2581acc6c8a" kind="function"><name>MaaCustomControllerCreateV2</name></member>
     <member refid="MaaController_8h_1a2b17fb7480679a003ccde903cca304c2" kind="function"><name>MaaCustomControllerCreateFromLibrary</name></member>
     <member refid="MaaController_8h_1aadb57e80415b69b895a4ea1fd26dfa75" kind="function"><name>MaaDbgControllerCreate</name></member>
     <member refid="MaaController_8h_1ac617f958211e394d69a38e1177d4f996" kind="function"><name>MaaReplayControllerCreate</name></member>
@@ -410,6 +428,7 @@
     <member refid="MaaController_8h_1a5d20a13ed1473795423cc2f51423bea0" kind="function"><name>MaaControllerPostPressKey</name></member>
   </compound>
   <compound refid="MaaCustomController_8h" kind="file"><name>MaaCustomController.h</name>
+    <member refid="MaaCustomController_8h_1aa0fb525042ca32fba3d9b09b51fee9bf" kind="define"><name>MAA_CUSTOM_CONTROLLER_ABI_VERSION</name></member>
   </compound>
   <compound refid="MaaResource_8h" kind="file"><name>MaaResource.h</name>
     <member refid="MaaResource_8h_1a87f6f24fde2ce7ec333cc77fed5cc36b" kind="function"><name>MaaResourceCreate</name></member>
@@ -535,6 +554,7 @@
     <member refid="MaaDef_8h_1a66d3f4a7bd2ee6634fd6dbab8ed450f9" kind="define"><name>MaaLinuxScreencapMethod_Wlr</name></member>
     <member refid="MaaDef_8h_1adaf08624f6301a0596c34d9f6dbb5509" kind="define"><name>MaaLinuxScreencapMethod_ExtImage</name></member>
     <member refid="MaaDef_8h_1a9e91d4eafa39cc06c6083ebffa28e0c8" kind="define"><name>MaaLinuxScreencapMethod_PipeWire</name></member>
+    <member refid="MaaDef_8h_1a55cfecb1a18b5ba6bd08f4d0e8669491" kind="define"><name>MaaLinuxScreencapMethod_Weston</name></member>
     <member refid="MaaDef_8h_1acc4023bfcdaeb134ea99829fdad1924d" kind="define"><name>MaaLinuxInputMethod_None</name></member>
     <member refid="MaaDef_8h_1a6f6144e8ef482c32e9c65a93ecc53f4a" kind="define"><name>MaaLinuxInputMethod_Wlr</name></member>
     <member refid="MaaDef_8h_1a3e188bedbcb7fa30364a87af9d2a5ad3" kind="define"><name>MaaLinuxInputMethod_UInput</name></member>
@@ -582,6 +602,7 @@
     <member refid="MaaDef_8h_1a92a321c9e89a79ab64dc5176057d76a6a05c689d4235e1214eab9abaf7cd6809b" kind="enumvalue"><name>MaaStatus_Running</name></member>
     <member refid="MaaDef_8h_1a92a321c9e89a79ab64dc5176057d76a6a48d0596abd16c119daeb236a735515d8" kind="enumvalue"><name>MaaStatus_Succeeded</name></member>
     <member refid="MaaDef_8h_1a92a321c9e89a79ab64dc5176057d76a6a341c204f14050eb7dc068032ee9eaf63" kind="enumvalue"><name>MaaStatus_Failed</name></member>
+    <member refid="MaaDef_8h_1a92a321c9e89a79ab64dc5176057d76a6ac2fde294c40d9870cc69accb6ab41e02" kind="enumvalue"><name>MaaStatus_Cancelled</name></member>
     <member refid="MaaDef_8h_1a81060ab7b5fa44bfe6861f3882dec9a9" kind="enum"><name>MaaLoggingLevelEnum</name></member>
     <member refid="MaaDef_8h_1a81060ab7b5fa44bfe6861f3882dec9a9a886d0c4c0b743640330ce103ef377f96" kind="enumvalue"><name>MaaLoggingLevel_Off</name></member>
     <member refid="MaaDef_8h_1a81060ab7b5fa44bfe6861f3882dec9a9aa3fa463a8d3ae69d4e6cd55e468a9b0e" kind="enumvalue"><name>MaaLoggingLevel_Fatal</name></member>
@@ -697,6 +718,7 @@
     <member refid="group__MaaMsg_1ga8f34fcba37dddf0f26c3fa22b2c70ab4" kind="define"><name>MaaMsg_Tasker_Task_Starting</name></member>
     <member refid="group__MaaMsg_1gae3c9293ecd4737cd86ce9be28e376f3b" kind="define"><name>MaaMsg_Tasker_Task_Succeeded</name></member>
     <member refid="group__MaaMsg_1ga68a45b9c98c9dc65e38bd7834819ae1b" kind="define"><name>MaaMsg_Tasker_Task_Failed</name></member>
+    <member refid="group__MaaMsg_1ga72ad7d96445cbc2f2b800e5ab0100e47" kind="define"><name>MaaMsg_Tasker_Task_Cancelled</name></member>
     <member refid="group__MaaMsg_1gad6394a742b4107464d31e5673a6c9066" kind="define"><name>MaaMsg_Node_PipelineNode_Starting</name></member>
     <member refid="group__MaaMsg_1gab65345cec2c40588cb4037c50fc73176" kind="define"><name>MaaMsg_Node_PipelineNode_Succeeded</name></member>
     <member refid="group__MaaMsg_1gad9ef911aefd26bb9185653f5a58ffcf2" kind="define"><name>MaaMsg_Node_PipelineNode_Failed</name></member>
@@ -897,6 +919,7 @@
     <member refid="group__MaaMsg_1ga8f34fcba37dddf0f26c3fa22b2c70ab4" kind="define"><name>MaaMsg_Tasker_Task_Starting</name></member>
     <member refid="group__MaaMsg_1gae3c9293ecd4737cd86ce9be28e376f3b" kind="define"><name>MaaMsg_Tasker_Task_Succeeded</name></member>
     <member refid="group__MaaMsg_1ga68a45b9c98c9dc65e38bd7834819ae1b" kind="define"><name>MaaMsg_Tasker_Task_Failed</name></member>
+    <member refid="group__MaaMsg_1ga72ad7d96445cbc2f2b800e5ab0100e47" kind="define"><name>MaaMsg_Tasker_Task_Cancelled</name></member>
     <member refid="group__MaaMsg_1gad6394a742b4107464d31e5673a6c9066" kind="define"><name>MaaMsg_Node_PipelineNode_Starting</name></member>
     <member refid="group__MaaMsg_1gab65345cec2c40588cb4037c50fc73176" kind="define"><name>MaaMsg_Node_PipelineNode_Succeeded</name></member>
     <member refid="group__MaaMsg_1gad9ef911aefd26bb9185653f5a58ffcf2" kind="define"><name>MaaMsg_Node_PipelineNode_Failed</name></member>

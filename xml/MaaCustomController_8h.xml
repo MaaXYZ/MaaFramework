@@ -56,6 +56,19 @@
       </node>
     </invincdepgraph>
     <innerclass refid="structMaaCustomControllerCallbacks" prot="public">MaaCustomControllerCallbacks</innerclass>
+    <sectiondef kind="define">
+      <memberdef kind="define" id="MaaCustomController_8h_1aa0fb525042ca32fba3d9b09b51fee9bf" prot="public" static="no">
+        <name>MAA_CUSTOM_CONTROLLER_ABI_VERSION</name>
+        <initializer>1u</initializer>
+        <briefdescription>
+        </briefdescription>
+        <detaileddescription>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/MaaFramework/Instance/MaaCustomController.h" line="17" column="9" bodyfile="include/MaaFramework/Instance/MaaCustomController.h" bodystart="17" bodyend="-1"/>
+      </memberdef>
+    </sectiondef>
     <briefdescription>
 <para>Custom controller API. </para>
     </briefdescription>

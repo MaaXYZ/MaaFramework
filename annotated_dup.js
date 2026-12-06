@@ -2,6 +2,8 @@ var annotated_dup =
 [
     [ "AdbControlUnitAPI", "classAdbControlUnitAPI.html", "classAdbControlUnitAPI" ],
     [ "AndroidNativeControlUnitAPI", "classAndroidNativeControlUnitAPI.html", "classAndroidNativeControlUnitAPI" ],
+    [ "BindableUnit", "classBindableUnit.html", "classBindableUnit" ],
+    [ "BindTargetParam", "structBindTargetParam.html", "structBindTargetParam" ],
     [ "ControlUnitAPI", "classControlUnitAPI.html", "classControlUnitAPI" ],
     [ "CustomControlUnitAPI", "classCustomControlUnitAPI.html", "classCustomControlUnitAPI" ],
     [ "FullControlUnitAPI", "classFullControlUnitAPI.html", "classFullControlUnitAPI" ],

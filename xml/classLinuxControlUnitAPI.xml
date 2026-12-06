@@ -19,7 +19,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaControlUnit/ControlUnitAPI.h" line="150" column="5"/>
+        <location file="include/MaaControlUnit/ControlUnitAPI.h" line="160" column="5"/>
       </memberdef>
     </sectiondef>
     <briefdescription>
@@ -74,7 +74,7 @@
         <link refid="classScrollableUnit"/>
       </node>
     </collaborationgraph>
-    <location file="include/MaaControlUnit/ControlUnitAPI.h" line="144" column="1" bodyfile="include/MaaControlUnit/ControlUnitAPI.h" bodystart="148" bodyend="151"/>
+    <location file="include/MaaControlUnit/ControlUnitAPI.h" line="154" column="1" bodyfile="include/MaaControlUnit/ControlUnitAPI.h" bodystart="158" bodyend="161"/>
     <listofallmembers>
       <member refid="classControlUnitAPI_1a19aeca99e7ca9df969b8dbd9ead5bd11" prot="public" virt="pure-virtual"><scope>LinuxControlUnitAPI</scope><name>click</name></member>
       <member refid="classControlUnitAPI_1a1358bdac52ebc09c52d50588a6b6fa92" prot="public" virt="pure-virtual"><scope>LinuxControlUnitAPI</scope><name>click_key</name></member>

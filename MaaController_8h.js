@@ -7,6 +7,7 @@ var MaaController_8h =
     [ "MaaMacOSControllerCreate", "MaaController_8h.html#af8ff627f00593364f9654343461af20c", null ],
     [ "MaaAndroidNativeControllerCreate", "MaaController_8h.html#a5c2f51f37d79fd393442956884a7ba3c", null ],
     [ "MaaCustomControllerCreate", "MaaController_8h.html#a2ff145414faed5fdeedc36e97729677e", null ],
+    [ "MaaCustomControllerCreateV2", "MaaController_8h.html#acf4fa103a7923f1b02c1c2581acc6c8a", null ],
     [ "MaaCustomControllerCreateFromLibrary", "MaaController_8h.html#a2b17fb7480679a003ccde903cca304c2", null ],
     [ "MaaDbgControllerCreate", "MaaController_8h.html#aadb57e80415b69b895a4ea1fd26dfa75", null ],
     [ "MaaReplayControllerCreate", "MaaController_8h.html#ac617f958211e394d69a38e1177d4f996", null ],

@@ -90,7 +90,7 @@
         <name>MaaMsg_Tasker_Task_Starting</name>
         <initializer>(&quot;Tasker.Task.Starting&quot;)</initializer>
         <briefdescription>
-<para>Message for the task. </para>
+<para>Message for the task. Terminal messages also include status (MaaStatus) and reason (string). </para>
         </briefdescription>
         <detaileddescription>
 <para>details_json: { task_id: number, entry: string, uuid: string, hash: string } </para>
@@ -103,7 +103,7 @@
         <name>MaaMsg_Tasker_Task_Succeeded</name>
         <initializer>(&quot;Tasker.Task.Succeeded&quot;)</initializer>
         <briefdescription>
-<para>Message for the task. </para>
+<para>Message for the task. Terminal messages also include status (MaaStatus) and reason (string). </para>
         </briefdescription>
         <detaileddescription>
 <para>details_json: { task_id: number, entry: string, uuid: string, hash: string } </para>
@@ -116,7 +116,7 @@
         <name>MaaMsg_Tasker_Task_Failed</name>
         <initializer>(&quot;Tasker.Task.Failed&quot;)</initializer>
         <briefdescription>
-<para>Message for the task. </para>
+<para>Message for the task. Terminal messages also include status (MaaStatus) and reason (string). </para>
         </briefdescription>
         <detaileddescription>
 <para>details_json: { task_id: number, entry: string, uuid: string, hash: string } </para>
@@ -124,6 +124,19 @@
         <inbodydescription>
         </inbodydescription>
         <location file="include/MaaFramework/MaaMsg.h" line="85" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="85" bodyend="-1"/>
+      </memberdef>
+      <memberdef kind="define" id="group__MaaMsg_1ga72ad7d96445cbc2f2b800e5ab0100e47" prot="public" static="no">
+        <name>MaaMsg_Tasker_Task_Cancelled</name>
+        <initializer>(&quot;Tasker.Task.Cancelled&quot;)</initializer>
+        <briefdescription>
+<para>Message for the task. Terminal messages also include status (MaaStatus) and reason (string). </para>
+        </briefdescription>
+        <detaileddescription>
+<para>details_json: { task_id: number, entry: string, uuid: string, hash: string } </para>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/MaaFramework/MaaMsg.h" line="86" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="86" bodyend="-1"/>
       </memberdef>
     </sectiondef>
     <sectiondef kind="user-defined">
@@ -138,7 +151,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/MaaMsg.h" line="99" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="99" bodyend="-1"/>
+        <location file="include/MaaFramework/MaaMsg.h" line="100" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="100" bodyend="-1"/>
       </memberdef>
       <memberdef kind="define" id="group__MaaMsg_1gab65345cec2c40588cb4037c50fc73176" prot="public" static="no">
         <name>MaaMsg_Node_PipelineNode_Succeeded</name>
@@ -151,7 +164,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/MaaMsg.h" line="100" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="100" bodyend="-1"/>
+        <location file="include/MaaFramework/MaaMsg.h" line="101" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="101" bodyend="-1"/>
       </memberdef>
       <memberdef kind="define" id="group__MaaMsg_1gad9ef911aefd26bb9185653f5a58ffcf2" prot="public" static="no">
         <name>MaaMsg_Node_PipelineNode_Failed</name>
@@ -164,7 +177,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/MaaMsg.h" line="101" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="101" bodyend="-1"/>
+        <location file="include/MaaFramework/MaaMsg.h" line="102" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="102" bodyend="-1"/>
       </memberdef>
     </sectiondef>
     <sectiondef kind="user-defined">
@@ -179,7 +192,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/MaaMsg.h" line="115" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="115" bodyend="-1"/>
+        <location file="include/MaaFramework/MaaMsg.h" line="116" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="116" bodyend="-1"/>
       </memberdef>
       <memberdef kind="define" id="group__MaaMsg_1ga26331c7da53a060e9606278b88bc6c30" prot="public" static="no">
         <name>MaaMsg_Node_RecognitionNode_Succeeded</name>
@@ -192,7 +205,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/MaaMsg.h" line="116" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="116" bodyend="-1"/>
+        <location file="include/MaaFramework/MaaMsg.h" line="117" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="117" bodyend="-1"/>
       </memberdef>
       <memberdef kind="define" id="group__MaaMsg_1ga21b6179ec6309d4b5d2bf2620ac96bf5" prot="public" static="no">
         <name>MaaMsg_Node_RecognitionNode_Failed</name>
@@ -205,7 +218,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/MaaMsg.h" line="117" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="117" bodyend="-1"/>
+        <location file="include/MaaFramework/MaaMsg.h" line="118" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="118" bodyend="-1"/>
       </memberdef>
     </sectiondef>
     <sectiondef kind="user-defined">
@@ -220,7 +233,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/MaaMsg.h" line="131" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="131" bodyend="-1"/>
+        <location file="include/MaaFramework/MaaMsg.h" line="132" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="132" bodyend="-1"/>
       </memberdef>
       <memberdef kind="define" id="group__MaaMsg_1ga9862b79cea1cb5b52a6ee8c6cbf54e4d" prot="public" static="no">
         <name>MaaMsg_Node_ActionNode_Succeeded</name>
@@ -233,7 +246,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/MaaMsg.h" line="132" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="132" bodyend="-1"/>
+        <location file="include/MaaFramework/MaaMsg.h" line="133" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="133" bodyend="-1"/>
       </memberdef>
       <memberdef kind="define" id="group__MaaMsg_1gaeb9fbe452c5250939dca05a757a79ac7" prot="public" static="no">
         <name>MaaMsg_Node_ActionNode_Failed</name>
@@ -246,7 +259,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/MaaMsg.h" line="133" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="133" bodyend="-1"/>
+        <location file="include/MaaFramework/MaaMsg.h" line="134" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="134" bodyend="-1"/>
       </memberdef>
     </sectiondef>
     <sectiondef kind="user-defined">
@@ -261,7 +274,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/MaaMsg.h" line="154" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="154" bodyend="-1"/>
+        <location file="include/MaaFramework/MaaMsg.h" line="155" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="155" bodyend="-1"/>
       </memberdef>
       <memberdef kind="define" id="group__MaaMsg_1ga6094d3a6ed79e17fdd55ca61b9a09ae3" prot="public" static="no">
         <name>MaaMsg_Node_NextList_Succeeded</name>
@@ -274,7 +287,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/MaaMsg.h" line="155" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="155" bodyend="-1"/>
+        <location file="include/MaaFramework/MaaMsg.h" line="156" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="156" bodyend="-1"/>
       </memberdef>
       <memberdef kind="define" id="group__MaaMsg_1gad5d54760f4862350701ad402631d3a12" prot="public" static="no">
         <name>MaaMsg_Node_NextList_Failed</name>
@@ -287,7 +300,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/MaaMsg.h" line="156" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="156" bodyend="-1"/>
+        <location file="include/MaaFramework/MaaMsg.h" line="157" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="157" bodyend="-1"/>
       </memberdef>
     </sectiondef>
     <sectiondef kind="user-defined">
@@ -302,7 +315,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/MaaMsg.h" line="171" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="171" bodyend="-1"/>
+        <location file="include/MaaFramework/MaaMsg.h" line="172" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="172" bodyend="-1"/>
       </memberdef>
       <memberdef kind="define" id="group__MaaMsg_1gaacf32fea61ca2750f2966834d8374cb7" prot="public" static="no">
         <name>MaaMsg_Node_Recognition_Succeeded</name>
@@ -315,7 +328,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/MaaMsg.h" line="172" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="172" bodyend="-1"/>
+        <location file="include/MaaFramework/MaaMsg.h" line="173" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="173" bodyend="-1"/>
       </memberdef>
       <memberdef kind="define" id="group__MaaMsg_1ga633065c435e4278004bfc867cdb28e16" prot="public" static="no">
         <name>MaaMsg_Node_Recognition_Failed</name>
@@ -328,7 +341,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/MaaMsg.h" line="173" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="173" bodyend="-1"/>
+        <location file="include/MaaFramework/MaaMsg.h" line="174" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="174" bodyend="-1"/>
       </memberdef>
     </sectiondef>
     <sectiondef kind="user-defined">
@@ -343,7 +356,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/MaaMsg.h" line="187" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="187" bodyend="-1"/>
+        <location file="include/MaaFramework/MaaMsg.h" line="188" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="188" bodyend="-1"/>
       </memberdef>
       <memberdef kind="define" id="group__MaaMsg_1ga464fd50ef2c65727300fa98b8f3fdc01" prot="public" static="no">
         <name>MaaMsg_Node_Action_Succeeded</name>
@@ -356,7 +369,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/MaaMsg.h" line="188" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="188" bodyend="-1"/>
+        <location file="include/MaaFramework/MaaMsg.h" line="189" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="189" bodyend="-1"/>
       </memberdef>
       <memberdef kind="define" id="group__MaaMsg_1gac2e7283ec9099d4826efa131aff46a8e" prot="public" static="no">
         <name>MaaMsg_Node_Action_Failed</name>
@@ -369,7 +382,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/MaaMsg.h" line="189" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="189" bodyend="-1"/>
+        <location file="include/MaaFramework/MaaMsg.h" line="190" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="190" bodyend="-1"/>
       </memberdef>
     </sectiondef>
     <sectiondef kind="user-defined">
@@ -384,7 +397,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/MaaMsg.h" line="214" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="214" bodyend="-1"/>
+        <location file="include/MaaFramework/MaaMsg.h" line="215" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="215" bodyend="-1"/>
       </memberdef>
       <memberdef kind="define" id="group__MaaMsg_1gadea7b0a37f4fecce7a93ef4b755deb37" prot="public" static="no">
         <name>MaaMsg_Node_WaitFreezes_Succeeded</name>
@@ -397,7 +410,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/MaaMsg.h" line="215" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="215" bodyend="-1"/>
+        <location file="include/MaaFramework/MaaMsg.h" line="216" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="216" bodyend="-1"/>
       </memberdef>
       <memberdef kind="define" id="group__MaaMsg_1gae545a1ad8c417848d8d6a279b8314439" prot="public" static="no">
         <name>MaaMsg_Node_WaitFreezes_Failed</name>
@@ -410,7 +423,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/MaaMsg.h" line="216" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="216" bodyend="-1"/>
+        <location file="include/MaaFramework/MaaMsg.h" line="217" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="217" bodyend="-1"/>
       </memberdef>
     </sectiondef>
     <sectiondef kind="define">
@@ -491,7 +504,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/MaaMsg.h" line="224" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="224" bodyend="-1"/>
+        <location file="include/MaaFramework/MaaMsg.h" line="225" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="225" bodyend="-1"/>
       </memberdef>
       <memberdef kind="define" id="group__MaaMsg_1ga58c44b33785edf757d3f8f89e31af72a" prot="public" static="no">
         <name>MaaMsg_Context_Task_Succeeded</name>
@@ -502,7 +515,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/MaaMsg.h" line="225" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="225" bodyend="-1"/>
+        <location file="include/MaaFramework/MaaMsg.h" line="226" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="226" bodyend="-1"/>
       </memberdef>
       <memberdef kind="define" id="group__MaaMsg_1ga4d67c1db600aaa27cce2c72bfdba135c" prot="public" static="no">
         <name>MaaMsg_Context_Task_Failed</name>
@@ -513,7 +526,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/MaaMsg.h" line="226" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="226" bodyend="-1"/>
+        <location file="include/MaaFramework/MaaMsg.h" line="227" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="227" bodyend="-1"/>
       </memberdef>
       <memberdef kind="define" id="group__MaaMsg_1ga5216febc193c1e822d454c0c2f625d73" prot="public" static="no">
         <name>MaaMsg_Context_Task_Cancelled</name>
@@ -524,7 +537,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/MaaMsg.h" line="227" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="227" bodyend="-1"/>
+        <location file="include/MaaFramework/MaaMsg.h" line="228" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="228" bodyend="-1"/>
       </memberdef>
       <memberdef kind="define" id="group__MaaMsg_1gabf8e38557b8846bbd13398944814b3be" prot="public" static="no">
         <name>MaaMsg_Node_PipelineNode_Cancelled</name>
@@ -535,7 +548,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/MaaMsg.h" line="228" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="228" bodyend="-1"/>
+        <location file="include/MaaFramework/MaaMsg.h" line="229" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="229" bodyend="-1"/>
       </memberdef>
       <memberdef kind="define" id="group__MaaMsg_1gaa19f8bb7a4a0a1c0b28df8e383f5bad2" prot="public" static="no">
         <name>MaaMsg_Node_RecognitionNode_Cancelled</name>
@@ -546,7 +559,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/MaaMsg.h" line="229" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="229" bodyend="-1"/>
+        <location file="include/MaaFramework/MaaMsg.h" line="230" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="230" bodyend="-1"/>
       </memberdef>
       <memberdef kind="define" id="group__MaaMsg_1ga659010d8e4c2583750ae01e28bdf8365" prot="public" static="no">
         <name>MaaMsg_Node_ActionNode_Cancelled</name>
@@ -557,7 +570,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/MaaMsg.h" line="230" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="230" bodyend="-1"/>
+        <location file="include/MaaFramework/MaaMsg.h" line="231" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="231" bodyend="-1"/>
       </memberdef>
       <memberdef kind="define" id="group__MaaMsg_1ga688496cef5c595fc262455604c475064" prot="public" static="no">
         <name>MaaMsg_Node_NextList_Cancelled</name>
@@ -568,7 +581,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/MaaMsg.h" line="231" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="231" bodyend="-1"/>
+        <location file="include/MaaFramework/MaaMsg.h" line="232" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="232" bodyend="-1"/>
       </memberdef>
       <memberdef kind="define" id="group__MaaMsg_1ga9749532f59240dcd9edb297b1b4040be" prot="public" static="no">
         <name>MaaMsg_Node_Recognition_Cancelled</name>
@@ -579,7 +592,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/MaaMsg.h" line="232" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="232" bodyend="-1"/>
+        <location file="include/MaaFramework/MaaMsg.h" line="233" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="233" bodyend="-1"/>
       </memberdef>
       <memberdef kind="define" id="group__MaaMsg_1ga7ec4d4836ca166fdd2456f02226cd0cb" prot="public" static="no">
         <name>MaaMsg_Node_Action_Cancelled</name>
@@ -590,7 +603,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/MaaMsg.h" line="233" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="233" bodyend="-1"/>
+        <location file="include/MaaFramework/MaaMsg.h" line="234" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="234" bodyend="-1"/>
       </memberdef>
       <memberdef kind="define" id="group__MaaMsg_1ga9708c5a231bc5e26c59e9776e22091f0" prot="public" static="no">
         <name>MaaMsg_Node_WaitFreezes_Cancelled</name>
@@ -601,7 +614,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/MaaMsg.h" line="234" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="234" bodyend="-1"/>
+        <location file="include/MaaFramework/MaaMsg.h" line="235" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="235" bodyend="-1"/>
       </memberdef>
       <memberdef kind="define" id="group__MaaMsg_1ga84af3e472abfc5f93fe69ee6b622d2ca" prot="public" static="no">
         <name>MaaMsg_Node_Transition</name>
@@ -613,7 +626,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/MaaMsg.h" line="241" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="241" bodyend="-1"/>
+        <location file="include/MaaFramework/MaaMsg.h" line="242" column="9" bodyfile="include/MaaFramework/MaaMsg.h" bodystart="242" bodyend="-1"/>
       </memberdef>
     </sectiondef>
     <briefdescription>

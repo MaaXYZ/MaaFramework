@@ -15,6 +15,7 @@ var group__MaaMsg =
     [ "MaaMsg_Tasker_Task_Starting", "group__MaaMsg.html#ga8f34fcba37dddf0f26c3fa22b2c70ab4", null ],
     [ "MaaMsg_Tasker_Task_Succeeded", "group__MaaMsg.html#gae3c9293ecd4737cd86ce9be28e376f3b", null ],
     [ "MaaMsg_Tasker_Task_Failed", "group__MaaMsg.html#ga68a45b9c98c9dc65e38bd7834819ae1b", null ],
+    [ "MaaMsg_Tasker_Task_Cancelled", "group__MaaMsg.html#ga72ad7d96445cbc2f2b800e5ab0100e47", null ],
     [ "MaaMsg_Node_PipelineNode_Starting", "group__MaaMsg.html#gad6394a742b4107464d31e5673a6c9066", null ],
     [ "MaaMsg_Node_PipelineNode_Succeeded", "group__MaaMsg.html#gab65345cec2c40588cb4037c50fc73176", null ],
     [ "MaaMsg_Node_PipelineNode_Failed", "group__MaaMsg.html#gad9ef911aefd26bb9185653f5a58ffcf2", null ],

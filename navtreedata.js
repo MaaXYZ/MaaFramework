@@ -54,9 +54,9 @@ var NAVTREE =
 var NAVTREEINDEX =
 [
 "AdbControlUnitAPI_8h.html",
-"MaaDef_8h.html#a280c5b45d707fc75dee7b03bcbd3f2ce",
-"MaaTasker_8h.html#a5e00add0d572f3baaf90873443af08ec",
-"globals_r.html"
+"MaaDef_8h.html#a1e9ad5d0eda27465f19c56680d49c2aa",
+"MaaTasker_8h.html#a2807a557aa5cac9d2bee6281ec22f836",
+"functions_func.html"
 ];
 
 var SYNCONMSG = 'click to disable panel synchronisation';

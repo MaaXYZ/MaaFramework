@@ -161,14 +161,17 @@ Macros</h2></td></tr>
 <tr class="memdesc:gad2393417af43fa2fcbed8e6683f78c02"><td class="mdescLeft">&#160;</td><td class="mdescRight">Message for the controller actions.  <br /></td></tr>
 <tr class="separator:gad2393417af43fa2fcbed8e6683f78c02"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:ga8f34fcba37dddf0f26c3fa22b2c70ab4" id="r_ga8f34fcba37dddf0f26c3fa22b2c70ab4"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ga8f34fcba37dddf0f26c3fa22b2c70ab4">MaaMsg_Tasker_Task_Starting</a>&#160;&#160;&#160;(&quot;Tasker.Task.Starting&quot;)</td></tr>
-<tr class="memdesc:ga8f34fcba37dddf0f26c3fa22b2c70ab4"><td class="mdescLeft">&#160;</td><td class="mdescRight">Message for the task.  <br /></td></tr>
+<tr class="memdesc:ga8f34fcba37dddf0f26c3fa22b2c70ab4"><td class="mdescLeft">&#160;</td><td class="mdescRight">Message for the task. Terminal messages also include status (MaaStatus) and reason (string).  <br /></td></tr>
 <tr class="separator:ga8f34fcba37dddf0f26c3fa22b2c70ab4"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:gae3c9293ecd4737cd86ce9be28e376f3b" id="r_gae3c9293ecd4737cd86ce9be28e376f3b"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#gae3c9293ecd4737cd86ce9be28e376f3b">MaaMsg_Tasker_Task_Succeeded</a>&#160;&#160;&#160;(&quot;Tasker.Task.Succeeded&quot;)</td></tr>
-<tr class="memdesc:gae3c9293ecd4737cd86ce9be28e376f3b"><td class="mdescLeft">&#160;</td><td class="mdescRight">Message for the task.  <br /></td></tr>
+<tr class="memdesc:gae3c9293ecd4737cd86ce9be28e376f3b"><td class="mdescLeft">&#160;</td><td class="mdescRight">Message for the task. Terminal messages also include status (MaaStatus) and reason (string).  <br /></td></tr>
 <tr class="separator:gae3c9293ecd4737cd86ce9be28e376f3b"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:ga68a45b9c98c9dc65e38bd7834819ae1b" id="r_ga68a45b9c98c9dc65e38bd7834819ae1b"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ga68a45b9c98c9dc65e38bd7834819ae1b">MaaMsg_Tasker_Task_Failed</a>&#160;&#160;&#160;(&quot;Tasker.Task.Failed&quot;)</td></tr>
-<tr class="memdesc:ga68a45b9c98c9dc65e38bd7834819ae1b"><td class="mdescLeft">&#160;</td><td class="mdescRight">Message for the task.  <br /></td></tr>
+<tr class="memdesc:ga68a45b9c98c9dc65e38bd7834819ae1b"><td class="mdescLeft">&#160;</td><td class="mdescRight">Message for the task. Terminal messages also include status (MaaStatus) and reason (string).  <br /></td></tr>
 <tr class="separator:ga68a45b9c98c9dc65e38bd7834819ae1b"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:ga72ad7d96445cbc2f2b800e5ab0100e47" id="r_ga72ad7d96445cbc2f2b800e5ab0100e47"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ga72ad7d96445cbc2f2b800e5ab0100e47">MaaMsg_Tasker_Task_Cancelled</a>&#160;&#160;&#160;(&quot;Tasker.Task.Cancelled&quot;)</td></tr>
+<tr class="memdesc:ga72ad7d96445cbc2f2b800e5ab0100e47"><td class="mdescLeft">&#160;</td><td class="mdescRight">Message for the task. Terminal messages also include status (MaaStatus) and reason (string).  <br /></td></tr>
+<tr class="separator:ga72ad7d96445cbc2f2b800e5ab0100e47"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:gad6394a742b4107464d31e5673a6c9066" id="r_gad6394a742b4107464d31e5673a6c9066"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#gad6394a742b4107464d31e5673a6c9066">MaaMsg_Node_PipelineNode_Starting</a>&#160;&#160;&#160;(&quot;Node.PipelineNode.Starting&quot;)</td></tr>
 <tr class="memdesc:gad6394a742b4107464d31e5673a6c9066"><td class="mdescLeft">&#160;</td><td class="mdescRight">Message for the node.  <br /></td></tr>
 <tr class="separator:gad6394a742b4107464d31e5673a6c9066"><td class="memSeparator" colspan="2">&#160;</td></tr>
@@ -434,7 +437,7 @@ Macros</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p>Message for the task. </p>
+<p>Message for the task. Terminal messages also include status (MaaStatus) and reason (string). </p>
 <p>details_json: { task_id: number, entry: string, uuid: string, hash: string } </p>
 
 </div>
@@ -451,7 +454,7 @@ Macros</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p>Message for the task. </p>
+<p>Message for the task. Terminal messages also include status (MaaStatus) and reason (string). </p>
 <p>details_json: { task_id: number, entry: string, uuid: string, hash: string } </p>
 
 </div>
@@ -468,7 +471,24 @@ Macros</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p>Message for the task. </p>
+<p>Message for the task. Terminal messages also include status (MaaStatus) and reason (string). </p>
+<p>details_json: { task_id: number, entry: string, uuid: string, hash: string } </p>
+
+</div>
+</div>
+<a id="ga72ad7d96445cbc2f2b800e5ab0100e47" name="ga72ad7d96445cbc2f2b800e5ab0100e47"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ga72ad7d96445cbc2f2b800e5ab0100e47">&#9670;&#160;</a></span>MaaMsg_Tasker_Task_Cancelled</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define MaaMsg_Tasker_Task_Cancelled&#160;&#160;&#160;(&quot;Tasker.Task.Cancelled&quot;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Message for the task. Terminal messages also include status (MaaStatus) and reason (string). </p>
 <p>details_json: { task_id: number, entry: string, uuid: string, hash: string } </p>
 
 </div>
@@ -1005,7 +1025,7 @@ Macros</h2></td></tr>
 <!-- start footer part -->
 <div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
   <ul>
-    <li class="footer">Generated on Thu Dec 3 2026 for MaaFramework by <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.12.0 </li>
+    <li class="footer">Generated on Sun Dec 6 2026 for MaaFramework by <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.12.0 </li>
   </ul>
 </div>
 </body>

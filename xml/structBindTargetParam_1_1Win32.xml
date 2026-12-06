@@ -1,0 +1,107 @@
+<?xml version='1.0' encoding='UTF-8' standalone='no'?>
+<doxygen xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="compound.xsd" version="1.12.0" xml:lang="en-US">
+  <compounddef id="structBindTargetParam_1_1Win32" kind="struct" language="C++" prot="public">
+    <compoundname>BindTargetParam::Win32</compoundname>
+    <includes refid="BindTargetParam_8h" local="no">BindTargetParam.h</includes>
+    <sectiondef kind="public-attrib">
+      <memberdef kind="variable" id="structBindTargetParam_1_1Win32_1a2a3c10a61c88994374d3c049c47ad5a6" prot="public" static="no" mutable="no">
+        <type>std::string</type>
+        <definition>std::string BindTargetParam::Win32::method</definition>
+        <argsstring></argsstring>
+        <name>method</name>
+        <qualifiedname>BindTargetParam::Win32::method</qualifiedname>
+        <initializer>= &quot;Window&quot;</initializer>
+        <briefdescription>
+        </briefdescription>
+        <detaileddescription>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/MaaControlUnit/BindTargetParam.h" line="16" column="21" bodyfile="include/MaaControlUnit/BindTargetParam.h" bodystart="16" bodyend="-1"/>
+      </memberdef>
+      <memberdef kind="variable" id="structBindTargetParam_1_1Win32_1ac48cf77c09904779baa82340eb5883ef" prot="public" static="no" mutable="no">
+        <type>std::string</type>
+        <definition>std::string BindTargetParam::Win32::class_regex</definition>
+        <argsstring></argsstring>
+        <name>class_regex</name>
+        <qualifiedname>BindTargetParam::Win32::class_regex</qualifiedname>
+        <briefdescription>
+        </briefdescription>
+        <detaileddescription>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/MaaControlUnit/BindTargetParam.h" line="17" column="21" bodyfile="include/MaaControlUnit/BindTargetParam.h" bodystart="17" bodyend="-1"/>
+      </memberdef>
+      <memberdef kind="variable" id="structBindTargetParam_1_1Win32_1aaee0203fe9d0ddd9015eab5b5c49748c" prot="public" static="no" mutable="no">
+        <type>std::string</type>
+        <definition>std::string BindTargetParam::Win32::window_regex</definition>
+        <argsstring></argsstring>
+        <name>window_regex</name>
+        <qualifiedname>BindTargetParam::Win32::window_regex</qualifiedname>
+        <briefdescription>
+        </briefdescription>
+        <detaileddescription>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/MaaControlUnit/BindTargetParam.h" line="18" column="21" bodyfile="include/MaaControlUnit/BindTargetParam.h" bodystart="18" bodyend="-1"/>
+      </memberdef>
+    </sectiondef>
+    <sectiondef kind="public-func">
+      <memberdef kind="function" id="structBindTargetParam_1_1Win32_1a45cd1419ac38a29baf1cd5122d83db55" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
+        <type></type>
+        <definition>BindTargetParam::Win32::MEO_TOJSON</definition>
+        <argsstring>(method, class_regex, window_regex)</argsstring>
+        <name>MEO_TOJSON</name>
+        <qualifiedname>BindTargetParam::Win32::MEO_TOJSON</qualifiedname>
+        <param>
+          <type><ref refid="structBindTargetParam_1_1Win32_1a2a3c10a61c88994374d3c049c47ad5a6" kindref="member">method</ref></type>
+        </param>
+        <param>
+          <type><ref refid="structBindTargetParam_1_1Win32_1ac48cf77c09904779baa82340eb5883ef" kindref="member">class_regex</ref></type>
+        </param>
+        <param>
+          <type><ref refid="structBindTargetParam_1_1Win32_1aaee0203fe9d0ddd9015eab5b5c49748c" kindref="member">window_regex</ref></type>
+        </param>
+        <briefdescription>
+        </briefdescription>
+        <detaileddescription>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/MaaControlUnit/BindTargetParam.h" line="20" column="9"/>
+      </memberdef>
+    </sectiondef>
+    <briefdescription>
+    </briefdescription>
+    <detaileddescription>
+    </detaileddescription>
+    <collaborationgraph>
+      <node id="1">
+        <label>BindTargetParam::Win32</label>
+        <link refid="structBindTargetParam_1_1Win32"/>
+        <childnode refid="2" relation="usage">
+          <edgelabel>class_regex</edgelabel>
+          <edgelabel>method</edgelabel>
+          <edgelabel>window_regex</edgelabel>
+        </childnode>
+      </node>
+      <node id="3">
+        <label>std::basic_string&lt; Char &gt;</label>
+      </node>
+      <node id="2">
+        <label>std::string</label>
+        <childnode refid="3" relation="public-inheritance">
+        </childnode>
+      </node>
+    </collaborationgraph>
+    <location file="include/MaaControlUnit/BindTargetParam.h" line="14" column="5" bodyfile="include/MaaControlUnit/BindTargetParam.h" bodystart="15" bodyend="21"/>
+    <listofallmembers>
+      <member refid="structBindTargetParam_1_1Win32_1ac48cf77c09904779baa82340eb5883ef" prot="public" virt="non-virtual"><scope>BindTargetParam::Win32</scope><name>class_regex</name></member>
+      <member refid="structBindTargetParam_1_1Win32_1a45cd1419ac38a29baf1cd5122d83db55" prot="public" virt="non-virtual"><scope>BindTargetParam::Win32</scope><name>MEO_TOJSON</name></member>
+      <member refid="structBindTargetParam_1_1Win32_1a2a3c10a61c88994374d3c049c47ad5a6" prot="public" virt="non-virtual"><scope>BindTargetParam::Win32</scope><name>method</name></member>
+      <member refid="structBindTargetParam_1_1Win32_1aaee0203fe9d0ddd9015eab5b5c49748c" prot="public" virt="non-virtual"><scope>BindTargetParam::Win32</scope><name>window_regex</name></member>
+    </listofallmembers>
+  </compounddef>
+</doxygen>
