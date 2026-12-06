@@ -64,6 +64,7 @@ protected:
     void sleep(std::chrono::milliseconds ms) const;
 
     bool externally_stopped() const { return context_->need_to_stop() && tasker_->stopping(); }
+
     bool debug_mode() const;
     void notify(std::string_view msg, const json::value detail);
 

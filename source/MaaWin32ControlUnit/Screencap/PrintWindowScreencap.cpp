@@ -21,8 +21,7 @@ std::optional<cv::Mat> PrintWindowScreencap::screencap()
     // 同一窗口只告警一次，避免每帧截图都刷日志
     if (!prev_dpi_ctx && last_dpi_switch_failed_hwnd_ != hwnd_) {
         DWORD error = GetLastError();
-        LogWarn << "Failed to switch to window DPI awareness context, screenshot may be cropped" << VAR_VOIDP(hwnd_)
-                << VAR(error);
+        LogWarn << "Failed to switch to window DPI awareness context, screenshot may be cropped" << VAR_VOIDP(hwnd_) << VAR(error);
     }
     last_dpi_switch_failed_hwnd_ = prev_dpi_ctx ? nullptr : hwnd_;
     OnScopeLeave([&]() {

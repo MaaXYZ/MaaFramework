@@ -133,7 +133,10 @@ MaaTaskId Context::run_task(const std::string& entry, const json::value& pipelin
     bool ret = subtask.run();
     details["reason"] = subtask.termination_reason(ret);
     const bool cancelled = details.at("reason").as_string() == "cancelled";
-    runtime_cache.set_task_status(subtask.task_id(), entry, cancelled ? MaaStatus_Cancelled : (ret ? MaaStatus_Succeeded : MaaStatus_Failed));
+    runtime_cache.set_task_status(
+        subtask.task_id(),
+        entry,
+        cancelled ? MaaStatus_Cancelled : (ret ? MaaStatus_Succeeded : MaaStatus_Failed));
     child_context->notify(
         cancelled ? MaaMsg_Context_Task_Cancelled : (ret ? MaaMsg_Context_Task_Succeeded : MaaMsg_Context_Task_Failed),
         details);

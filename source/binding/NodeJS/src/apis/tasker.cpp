@@ -487,7 +487,8 @@ static void bind_tasker_sink_and_wait(Napi::Object proto)
                 return native.wait.call(this, id);
             }
         };
-    }))js").As<Napi::Function>();
+    }))js")
+                    .As<Napi::Function>();
     auto methods = wrap.Call({ native }).As<Napi::Object>();
     auto add_sink = methods.Get("add_sink").As<Napi::Function>();
     auto process = env.Global().Get("process").As<Napi::Object>();
@@ -498,22 +499,22 @@ static void bind_tasker_sink_and_wait(Napi::Object proto)
         // Older Node.js ESM releases need the application module's import context.
         auto add = Napi::Persistent(add_sink);
         maajs::BindValue(proto, "add_sink", Napi::Function::New(env, [add = std::move(add)](const Napi::CallbackInfo& info) {
-            auto env = info.Env();
-            auto method = info.This().As<Napi::Object>().Get("add_sink").As<Napi::Object>();
-            auto importer = method.Get(Napi::Symbol::For(env, "maa.tasker.loadAsyncHooks"));
-            if (!importer.IsFunction()) {
-                try {
-                    auto ctor = env.Global().Get("Function").As<Napi::Function>();
-                    importer = ctor.New({ Napi::String::New(env, "return import('node:async_hooks')") });
-                }
-                catch (const Napi::Error& error) {
-                    if (error.Value().Get("name").ToString().Utf8Value() != "EvalError") {
-                        throw;
-                    }
-                }
-            }
-            return add.Value().Call(info.This(), { info[0], importer });
-        }));
+                             auto env = info.Env();
+                             auto method = info.This().As<Napi::Object>().Get("add_sink").As<Napi::Object>();
+                             auto importer = method.Get(Napi::Symbol::For(env, "maa.tasker.loadAsyncHooks"));
+                             if (!importer.IsFunction()) {
+                                 try {
+                                     auto ctor = env.Global().Get("Function").As<Napi::Function>();
+                                     importer = ctor.New({ Napi::String::New(env, "return import('node:async_hooks')") });
+                                 }
+                                 catch (const Napi::Error& error) {
+                                     if (error.Value().Get("name").ToString().Utf8Value() != "EvalError") {
+                                         throw;
+                                     }
+                                 }
+                             }
+                             return add.Value().Call(info.This(), { info[0], importer });
+                         }));
     }
     maajs::BindValue(proto, "wait", methods.Get("wait"));
 }
