@@ -93,7 +93,15 @@ void test_lifecycle_and_fail_closed_behavior()
     HARMONYOS_CHECK(info.contains("type") && info.at("type").as_string() == "harmonyos");
     HARMONYOS_CHECK(info.contains("hdc_path") && info.at("hdc_path").as_string() == "__maa_definitely_missing_hdc__");
     HARMONYOS_CHECK(info.contains("hdc_serial") && info.at("hdc_serial").as_string() == "offline-test-device");
+    HARMONYOS_CHECK(info.contains("screencap_methods"));
+    HARMONYOS_CHECK(info.contains("input_methods"));
+    HARMONYOS_CHECK(info.contains("agent_path"));
     HARMONYOS_CHECK(info.contains("config") && info.at("config").is_object());
+    // get_info() only exposes construction parameters.
+    HARMONYOS_CHECK(!info.contains("effective_serial"));
+    HARMONYOS_CHECK(!info.contains("connected"));
+    HARMONYOS_CHECK(!info.contains("screencap_method"));
+    HARMONYOS_CHECK(!info.contains("physical_size"));
 
     MaaHarmonyOSControlUnitDestroy(handle);
 }

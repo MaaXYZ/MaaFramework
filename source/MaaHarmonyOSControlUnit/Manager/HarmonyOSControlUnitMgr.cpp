@@ -136,15 +136,6 @@ json::object HarmonyOSControlUnitMgr::get_info() const
     info["input_methods"] = static_cast<int64_t>(input_methods_);
     info["agent_path"] = MAA_NS::path_to_utf8_string(agent_path_);
     info["config"] = config_;
-    info["effective_serial"] = connection_.effective_serial();
-    info["connected"] = connection_.connected();
-    info["screencap_method"] = screencap_.last_method();
-    if (const auto size = device_info_.physical_size()) {
-        info["physical_size"] = json::array { size->width, size->height };
-    }
-    else {
-        info["physical_size"] = json::array {};
-    }
     return info;
 }
 

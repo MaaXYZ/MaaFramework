@@ -38,11 +38,6 @@ HdcScreencap::HdcScreencap(const HdcConnection& connection, HdcDeviceInfo& devic
 
 bool HdcScreencap::screencap(cv::Mat& image)
 {
-    {
-        std::lock_guard lock(mutex_);
-        last_method_.clear();
-    }
-
     if (!connection_.connected()) {
         LogError << "cannot capture HarmonyOS screen while disconnected";
         return false;
@@ -50,7 +45,7 @@ bool HdcScreencap::screencap(cv::Mat& image)
 
     if ((methods_ & MaaHarmonyOSScreencapMethod_SnapshotDisplayAndRecv) != 0) {
         if (capture_and_normalize(true, image)) {
-            set_last_method("SnapshotDisplayAndRecv");
+            LogInfo << "HarmonyOS screencap captured with SnapshotDisplayAndRecv";
             return true;
         }
         if ((methods_ & MaaHarmonyOSScreencapMethod_ScreenCap) != 0) {
@@ -60,7 +55,7 @@ bool HdcScreencap::screencap(cv::Mat& image)
 
     if ((methods_ & MaaHarmonyOSScreencapMethod_ScreenCap) != 0) {
         if (capture_and_normalize(false, image)) {
-            set_last_method("ScreenCap");
+            LogInfo << "HarmonyOS screencap captured with ScreenCap";
             return true;
         }
     }
@@ -84,13 +79,6 @@ void HdcScreencap::reset_session()
     backoff_raw_size_.reset();
     refresh_failures_ = 0;
     frames_since_failure_ = 0;
-    last_method_.clear();
-}
-
-std::string HdcScreencap::last_method() const
-{
-    std::lock_guard lock(mutex_);
-    return last_method_;
 }
 
 bool HdcScreencap::capture_snapshot(cv::Mat& image)
@@ -202,7 +190,7 @@ void HdcScreencap::refresh_physical_size_if_needed(const cv::Size& image_size)
     }
 
     // dumpLayout is a blocking HDC round trip, so it must not run while the
-    // state mutex is held: last_method()/get_info() would stall behind it.
+    // state mutex is held: get_info() would stall behind it.
     const auto refreshed = device_info_.refresh_physical_size();
 
     std::lock_guard lock(mutex_);
@@ -263,12 +251,6 @@ bool HdcScreencap::normalize_physical_size(cv::Mat& image)
 
     image = std::move(resized);
     return true;
-}
-
-void HdcScreencap::set_last_method(std::string method)
-{
-    std::lock_guard lock(mutex_);
-    last_method_ = std::move(method);
 }
 
 MAA_CTRL_UNIT_NS_END

@@ -356,20 +356,25 @@ void check_calls(const std::vector<Call>& actual, const std::vector<Call>& expec
     print_calls(actual);
 }
 
-void check_physical_info(Unit& unit, std::string_view serial, std::string_view method = {})
+void check_construction_info(
+    const Unit& unit,
+    std::string_view hdc_serial,
+    MaaHarmonyOSScreencapMethod methods = MaaHarmonyOSScreencapMethod_Default)
 {
     const auto info = unit->get_info();
-    HARMONYOS_CHECK(info.contains("effective_serial") && info.at("effective_serial").as_string() == serial);
-    HARMONYOS_CHECK(info.contains("connected") && info.at("connected").as_boolean());
-    if (!method.empty()) {
-        HARMONYOS_CHECK(info.contains("screencap_method") && info.at("screencap_method").as_string() == method);
-    }
-    if (!info.contains("physical_size") || !info.at("physical_size").is_array()) {
-        HARMONYOS_CHECK(false);
-        return;
-    }
-    const auto& size = info.at("physical_size").as_array();
-    HARMONYOS_CHECK(size.size() == 2 && size[0].as_integer() == 20 && size[1].as_integer() == 40);
+    HARMONYOS_CHECK(info.contains("type") && info.at("type").as_string() == "harmonyos");
+    HARMONYOS_CHECK(info.contains("hdc_path") && info.at("hdc_path").is_string());
+    HARMONYOS_CHECK(info.contains("hdc_serial") && info.at("hdc_serial").as_string() == hdc_serial);
+    HARMONYOS_CHECK(info.contains("screencap_methods") && info.at("screencap_methods").as_integer() == static_cast<int64_t>(methods));
+    HARMONYOS_CHECK(
+        info.contains("input_methods") && info.at("input_methods").as_integer() == static_cast<int64_t>(MaaHarmonyOSInputMethod_Default));
+    HARMONYOS_CHECK(info.contains("agent_path") && info.at("agent_path").is_string());
+    HARMONYOS_CHECK(info.contains("config") && info.at("config").is_object());
+    // Runtime state is exposed through dedicated interfaces only.
+    HARMONYOS_CHECK(!info.contains("effective_serial"));
+    HARMONYOS_CHECK(!info.contains("connected"));
+    HARMONYOS_CHECK(!info.contains("screencap_method"));
+    HARMONYOS_CHECK(!info.contains("physical_size"));
 }
 
 void check_device_empty(const Fixture& fixture)
@@ -440,7 +445,7 @@ void test_connect(Fixture& fixture)
         std::string uuid;
         HARMONYOS_CHECK(unit->request_uuid(uuid));
         HARMONYOS_CHECK(uuid == "Fake Model@fake-device");
-        check_physical_info(unit, kSerial);
+        check_construction_info(unit, kSerial);
 
         std::vector<std::string> devices;
         HARMONYOS_CHECK(unit->find_device(devices));
@@ -456,7 +461,7 @@ void test_connect(Fixture& fixture)
         HARMONYOS_CHECK(unit->connected());
         HARMONYOS_CHECK(unit->inactive());
         HARMONYOS_CHECK(unit->connected());
-        check_physical_info(unit, kSerial);
+        check_construction_info(unit, kSerial);
         check_device_empty(fixture);
 
         cv::Mat image(1, 1, CV_8UC3);
@@ -493,7 +498,7 @@ void test_auto_single(Fixture& fixture)
     if (!unit || !connect_unit(fixture, unit)) {
         return;
     }
-    check_physical_info(unit, "fake-auto");
+    check_construction_info(unit, "");
     std::string uuid;
     HARMONYOS_CHECK(unit->request_uuid(uuid));
     HARMONYOS_CHECK(uuid == "Fake Model@fake-auto");
@@ -592,7 +597,7 @@ void test_capture(Fixture& fixture, bool snapshot)
     cv::Mat image;
     HARMONYOS_CHECK(unit->screencap(image));
     HARMONYOS_CHECK(!image.empty() && image.cols == 20 && image.rows == 40 && image.type() == CV_8UC3);
-    check_physical_info(unit, kSerial, snapshot ? "SnapshotDisplayAndRecv" : "ScreenCap");
+    check_construction_info(unit, kSerial, method);
 
     const auto calls = fixture.calls();
     const auto remote = unique_remote(calls, snapshot ? "snapshot_display -f " : "uitest screenCap -p ", snapshot ? ".jpeg" : ".png");
@@ -612,7 +617,7 @@ void test_fallback(Fixture& fixture)
     cv::Mat image;
     HARMONYOS_CHECK(unit->screencap(image));
     HARMONYOS_CHECK(image.cols == 20 && image.rows == 40);
-    check_physical_info(unit, kSerial, "ScreenCap");
+    check_construction_info(unit, kSerial);
 
     const auto calls = fixture.calls();
     const auto failed = unique_remote(calls, "snapshot_display -f ", ".jpeg");

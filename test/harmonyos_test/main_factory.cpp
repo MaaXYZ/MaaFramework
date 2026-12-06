@@ -60,6 +60,11 @@ void test_public_controller()
         if (info && info->is_object()) {
             const auto& object = info->as_object();
             HARMONYOS_CHECK(object.contains("type") && object.at("type").as_string() == "harmonyos");
+            HARMONYOS_CHECK(object.contains("hdc_serial") && object.at("hdc_serial").as_string() == "offline-test-device");
+            HARMONYOS_CHECK(!object.contains("effective_serial"));
+            HARMONYOS_CHECK(!object.contains("connected"));
+            HARMONYOS_CHECK(!object.contains("screencap_method"));
+            HARMONYOS_CHECK(!object.contains("physical_size"));
         }
     }
     MaaStringBufferDestroy(info_buffer);
