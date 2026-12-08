@@ -113,14 +113,28 @@ int run(int argc, char** argv)
         std::fputs("Could not initialize the controller provider.\n", stderr);
         return EXIT_FAILURE;
     }
-    const auto uuid = "win32:" + MaaNS::from_u16({ computer, size }) + ":" + std::to_string(session_id);
-    if (!publish(pipe, json::value { { "endpoint", endpoint }, { "token", token } }.dumps())) {
-        return EXIT_FAILURE;
-    }
     const auto stopped = [pipe] {
         DWORD available = 0;
         return pipe != INVALID_HANDLE_VALUE && (!PeekNamedPipe(pipe, nullptr, 0, nullptr, &available, nullptr) || available != 0);
     };
+    if (pipe != INVALID_HANDLE_VALUE) {
+        // A reconnected RDP session can be active before ScreenDC can read its first frame.
+        const auto deadline = GetTickCount64() + 30000;
+        while (!unit->connect() || !maa_provider::can_capture_desktop(*unit)) {
+            if (stopped()) {
+                return EXIT_SUCCESS;
+            }
+            if (GetTickCount64() >= deadline) {
+                std::fputs("Timed out waiting for a capturable Windows desktop.\n", stderr);
+                return EXIT_FAILURE;
+            }
+            Sleep(100);
+        }
+    }
+    const auto uuid = "win32:" + MaaNS::from_u16({ computer, size }) + ":" + std::to_string(session_id);
+    if (!publish(pipe, json::value { { "endpoint", endpoint }, { "token", token } }.dumps())) {
+        return stopped() ? EXIT_SUCCESS : EXIT_FAILURE;
+    }
     return maa_provider::serve(transport, *unit, token, uuid, stopped) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 } // namespace

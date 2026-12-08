@@ -122,6 +122,13 @@ private:
 };
 } // namespace
 
+bool can_capture_desktop(MAA_CTRL_UNIT_NS::Win32ControlUnitAPI& unit)
+{
+    // A windowless Win32 backend can connect in host-only mode if capture initialization failed.
+    cv::Mat probe;
+    return unit.screencap(probe) && !probe.empty() && probe.type() == CV_8UC3;
+}
+
 bool serve(
     MAA_AGENT_NS::ControlTransport& transport,
     MAA_CTRL_UNIT_NS::Win32ControlUnitAPI& unit,
@@ -133,14 +140,11 @@ bool serve(
     if (!first) {
         return stopped && stopped();
     }
-    // A windowless Win32 backend can connect in host-only mode if capture initialization failed.
-    cv::Mat probe;
     if (first->op != "connect" || first->args.find<int>("version") != 1 || first->args.find<std::string>("token") != token
-        || !unit.connect() || !unit.screencap(probe) || probe.empty() || probe.type() != CV_8UC3) {
+        || (!unit.connected() && !unit.connect()) || !can_capture_desktop(unit)) {
         transport.reply(*first, false);
         return false;
     }
-    probe.release();
     Desktop desktop(unit);
     if (!transport.reply(*first, true, json::object { { "uuid", desktop_uuid }, { "features", std::to_string(unit.get_features()) } })) {
         return false;

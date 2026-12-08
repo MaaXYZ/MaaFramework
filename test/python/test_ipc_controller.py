@@ -143,6 +143,12 @@ class BundledProviderTest(unittest.TestCase):
     @unittest.skipUnless(os.getenv("MAA_TEST_WIN32_CHILD_SESSION") == "1", "requires an interactive Windows child desktop")
     def test_click_on_child_desktop(self):
         import ctypes
+        from ctypes import wintypes
+
+        def parent_cursor():
+            point = wintypes.POINT()
+            self.assertTrue(ctypes.windll.user32.GetPhysicalCursorPos(ctypes.byref(point)))
+            return point.x, point.y
 
         def wait_for_color(controller, bgr):
             deadline = time.monotonic() + 10
@@ -160,12 +166,14 @@ class BundledProviderTest(unittest.TestCase):
         lifetime = tempfile.NamedTemporaryFile()
         self.addCleanup(lifetime.close)
         clicked_rgb = b"\xbb" + os.urandom(2)
-        clicked_color = f"#{clicked_rgb.hex()}"
         clicked_bgr = list(reversed(clicked_rgb))
+        keyed_rgb = b"\x77" + clicked_rgb[1:]
+        keyed_bgr = list(reversed(keyed_rgb))
         app = (
             f"import os, tkinter as tk; w=tk.Tk(); w.title({title!r}); w.attributes('-fullscreen', True); "
             "w.attributes('-topmost', True); w.configure(bg='#1cbeaf'); "
-            f"w.bind('<Button-1>', lambda e: w.configure(bg='{clicked_color}'))\n"
+            f"w.bind('<Button-1>', lambda e: w.configure(bg='#{clicked_rgb.hex()}'))\n"
+            f"w.bind('<space>', lambda e: w.configure(bg='#{keyed_rgb.hex()}'))\n"
             "def check_lifetime():\n"
             f"    if os.path.exists({lifetime.name!r}):\n"
             "        w.after(500, check_lifetime)\n"
@@ -182,17 +190,22 @@ class BundledProviderTest(unittest.TestCase):
 
                 x, y = wait_for_color(controller, [0xaf, 0xbe, 0x1c])
                 self.assertFalse(ctypes.windll.user32.FindWindowW(None, title), "Test window appeared on the main desktop")
+                if parent_cursor() == (x, y):
+                    x //= 2
                 self.assertTrue(controller.post_click(x, y).wait().succeeded)
                 wait_for_color(controller, clicked_bgr)
+                self.assertNotEqual(parent_cursor(), (x, y), "Child click moved the main desktop cursor")
+                self.assertTrue(controller.post_click_key(0x20).wait().succeeded)  # VK_SPACE
+                wait_for_color(controller, keyed_bgr)
             finally:
                 del controller
 
-        # A new Provider should see the same application's post-click state.
+        # A new Provider should see the same application's last input.
         with Toolkit.start_win32_child_session_provider() as session:
             controller = IpcController(session.connection)
             try:
                 self.assertTrue(controller.post_connection().wait().succeeded)
-                wait_for_color(controller, clicked_bgr)
+                wait_for_color(controller, keyed_bgr)
             finally:
                 del controller
 

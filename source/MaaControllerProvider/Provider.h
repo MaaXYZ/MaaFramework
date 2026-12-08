@@ -8,6 +8,8 @@
 
 namespace maa_provider
 {
+bool can_capture_desktop(MAA_CTRL_UNIT_NS::Win32ControlUnitAPI& unit);
+
 bool serve(
     MAA_AGENT_NS::ControlTransport& transport,
     MAA_CTRL_UNIT_NS::Win32ControlUnitAPI& unit,

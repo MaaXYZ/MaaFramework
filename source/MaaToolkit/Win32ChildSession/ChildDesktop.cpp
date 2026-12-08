@@ -237,6 +237,8 @@ void configure_client(IUnknown* control, ComPtr<IDispatch>& client)
     if (mode.vt != VT_BOOL || mode.boolVal == VARIANT_FALSE) {
         throw std::runtime_error("RDP control did not enable child-session mode");
     }
+    // Seize moves the child cursor. The hidden RDP client must not mirror that move onto the parent desktop.
+    check_hr(extended->put_Property(Variant(L"IgnoreServerGeneratedMouseMoves").bstrVal, &enabled), "Set IgnoreServerGeneratedMouseMoves");
     check_hr(control->QueryInterface(IID_PPV_ARGS(&client)), "RDP ActiveX IDispatch");
     set_property(client.Get(), L"Server", Variant(L"localhost"));
     set_property(client.Get(), L"DesktopWidth", Variant(desktop_width));
