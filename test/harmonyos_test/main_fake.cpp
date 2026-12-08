@@ -43,14 +43,14 @@ std::string environment(const char* name)
     wchar_t* buffer = nullptr;
     size_t size = 0;
     if (::_wdupenv_s(&buffer, &size, wide_name.c_str()) != 0 || buffer == nullptr) {
-        return {};
+        return { };
     }
     std::string value = MAA_NS::from_u16(buffer);
     std::free(buffer);
     return value;
 #else
     const char* value = std::getenv(name);
-    return value ? std::string(value) : std::string {};
+    return value ? std::string(value) : std::string { };
 #endif
 }
 
@@ -122,12 +122,12 @@ public:
     {
         std::ifstream log(log_path(), std::ios::binary);
         if (!log) {
-            return {};
+            return { };
         }
         const std::string content { std::istreambuf_iterator<char>(log), std::istreambuf_iterator<char>() };
         const size_t last_newline = content.rfind('\n');
         if (last_newline == std::string::npos) {
-            return {};
+            return { };
         }
 
         std::vector<Call> result;
@@ -210,7 +210,7 @@ size_t count_shell(const std::vector<Call>& calls, std::string_view command)
     return static_cast<size_t>(std::ranges::count_if(calls, [&](const Call& call) { return shell_command(call, command); }));
 }
 
-std::vector<std::string> shell_commands(const std::vector<Call>& calls, std::string_view prefix = {})
+std::vector<std::string> shell_commands(const std::vector<Call>& calls, std::string_view prefix = { })
 {
     std::vector<std::string> result;
     for (const auto& call : calls) {
@@ -264,7 +264,7 @@ cv::Size capture_size(Unit& unit)
     cv::Mat image;
     HARMONYOS_CHECK(unit->screencap(image));
     HARMONYOS_CHECK(!image.empty());
-    return image.empty() ? cv::Size {} : image.size();
+    return image.empty() ? cv::Size { } : image.size();
 }
 
 std::optional<long long> read_monitor_pid(const Fixture& fixture)

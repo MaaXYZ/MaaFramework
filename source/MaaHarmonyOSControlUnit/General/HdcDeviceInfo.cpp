@@ -20,7 +20,7 @@ std::optional<int> parse_positive_int(std::string_view text)
     const std::string stripped = MAA_CTRL_UNIT_NS::hdc_output::trim(text);
     int value = 0;
     const auto [end, error] = std::from_chars(stripped.data(), stripped.data() + stripped.size(), value);
-    if (error != std::errc {} || end != stripped.data() + stripped.size() || value <= 0) {
+    if (error != std::errc { } || end != stripped.data() + stripped.size() || value <= 0) {
         return std::nullopt;
     }
     return value;
@@ -125,7 +125,7 @@ std::optional<cv::Size> HdcDeviceInfo::parse_layout_bounds(std::string_view cont
         return std::nullopt;
     }
 
-    const std::string bounds = layout->get("attributes", "bounds", std::string {});
+    const std::string bounds = layout->get("attributes", "bounds", std::string { });
     return parse_bounds(bounds);
 }
 

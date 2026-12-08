@@ -265,7 +265,7 @@ public:
                 LogError << "failed to reset hdc stdout event" << VAR(error);
                 return ReadStatus::failed;
             }
-            overlapped_ = {};
+            overlapped_ = { };
             overlapped_.hEvent = event_.get();
 
             const BOOL read_started = ReadFile(pipe_.get(), buffer_.data(), static_cast<DWORD>(buffer_.size()), nullptr, &overlapped_);
@@ -342,10 +342,10 @@ private:
 private:
     UniqueHandle pipe_;
     UniqueHandle event_;
-    OVERLAPPED overlapped_ {};
+    OVERLAPPED overlapped_ { };
     // read_all() can return while I/O is pending; the buffer must live until
     // this reader's destructor has cancelled and reaped that operation.
-    std::array<char, 64 * 1024> buffer_ {};
+    std::array<char, 64 * 1024> buffer_ { };
     bool pending_ = false;
 };
 
@@ -454,7 +454,7 @@ bool run_windows_stream(
         return false;
     }
 
-    STARTUPINFOEXW startup {};
+    STARTUPINFOEXW startup { };
     startup.StartupInfo.cb = sizeof(startup);
     startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
     startup.StartupInfo.hStdInput = null_device.get();
@@ -471,7 +471,7 @@ bool run_windows_stream(
     WindowsPipeReader reader(std::move(read_pipe), std::move(read_event));
 
     const std::filesystem::path working_directory = exec.parent_path();
-    PROCESS_INFORMATION process_info {};
+    PROCESS_INFORMATION process_info { };
     const WindowsDeadline deadline(timeout);
     if (!CreateProcessW(
             exec.c_str(),

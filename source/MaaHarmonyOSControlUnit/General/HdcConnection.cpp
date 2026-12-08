@@ -191,7 +191,7 @@ bool HdcConnection::request_uuid(std::string& uuid) const
 
     std::string output;
     const bool model_ok = run_shell("param get const.product.model", 20s, output) && !hdc_output::has_failure_marker(output);
-    const std::string model = model_ok ? hdc_output::trim(output) : std::string {};
+    const std::string model = model_ok ? hdc_output::trim(output) : std::string { };
     uuid = model.empty() ? serial : model + "@" + serial;
     return true;
 }
