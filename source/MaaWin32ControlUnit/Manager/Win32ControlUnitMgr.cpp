@@ -11,7 +11,7 @@
 #include "MaaUtils/Logger.h"
 #include "MaaUtils/Time.hpp"
 
-#include <tlhelp32.h>
+#include "Utils/Win32Process.hpp"
 
 #include "Input/AnchoredTouchInput.h"
 #include "Input/BackgroundManagedKeyInput.h"
@@ -483,48 +483,7 @@ bool Win32ControlUnitMgr::stop_app(const std::string& intent)
         return true;
     }
 
-    std::wstring target_exe = MAA_NS::to_u16(intent);
-    HANDLE hSnap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-    if (hSnap == INVALID_HANDLE_VALUE) {
-        LogError << "CreateToolhelp32Snapshot failed, error:" << GetLastError();
-        return false;
-    }
-
-    PROCESSENTRY32W pe;
-    pe.dwSize = sizeof(pe);
-    bool terminated_any = false;
-
-    if (!Process32FirstW(hSnap, &pe)) {
-        LogError << "Process32FirstW failed, error:" << GetLastError();
-        CloseHandle(hSnap);
-        return false;
-    }
-
-    do {
-        if (target_exe != pe.szExeFile) {
-            continue;
-        }
-
-        HANDLE hProcess = OpenProcess(PROCESS_TERMINATE, FALSE, pe.th32ProcessID);
-        if (!hProcess) {
-            LogError << "OpenProcess failed for PID" << pe.th32ProcessID << "error:" << GetLastError();
-            continue;
-        }
-
-        if (TerminateProcess(hProcess, 0)) {
-            LogInfo << "Process" << pe.th32ProcessID << "terminated successfully by intent matching";
-            terminated_any = true;
-        }
-        else {
-            LogError << "TerminateProcess failed for PID" << pe.th32ProcessID << "error:" << GetLastError();
-        }
-
-        CloseHandle(hProcess);
-
-    } while (Process32NextW(hSnap, &pe));
-    CloseHandle(hSnap);
-
-    return terminated_any;
+    return maa::win32::stop_processes_by_name(MAA_NS::to_u16(intent));
 }
 
 bool Win32ControlUnitMgr::screencap(cv::Mat& image)

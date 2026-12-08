@@ -216,6 +216,7 @@ std::string ProviderLaunch::start(const std::filesystem::path& provider, const C
     }
     desktop.verify_session();
     remove_task();
+    ready_ = true;
     return { descriptor.data(), bytes };
 }
 
@@ -231,10 +232,15 @@ ProviderLaunch::~ProviderLaunch()
 {
     pipe_.reset();
     // Closing the private pipe also works if the Toolkit process exits unexpectedly.
-    if (running_ && (!process_ || WaitForSingleObject(process_.get(), 5000) == WAIT_TIMEOUT)) {
+    if (running_ && !ready_) {
         running_->Stop();
     }
     try {
+        // Keep the RDP apartment alive until the verified Provider has released its held inputs.
+        if (ready_) {
+            while (pump(process_.get(), 100)) {
+            }
+        }
         remove_task();
     }
     catch (const std::exception& ex) {

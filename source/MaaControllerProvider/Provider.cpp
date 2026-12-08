@@ -1,6 +1,12 @@
 #include "Provider.h"
 
 #include <bitset>
+#include <cstdlib>
+#include <mutex>
+#include <thread>
+
+#include "MaaUtils/Encoding.h"
+#include "Utils/Win32Process.hpp"
 
 namespace maa_provider
 {
@@ -16,6 +22,17 @@ public:
 
     ~Desktop()
     {
+        release_inputs();
+        unit_.inactive();
+    }
+
+    void release_inputs()
+    {
+        std::scoped_lock lock(input_mutex_);
+        if (closing_) {
+            return;
+        }
+        closing_ = true;
         for (size_t i = 0; i < contacts_.size(); ++i) {
             if (contacts_[i]) {
                 unit_.touch_up(static_cast<int>(i));
@@ -26,7 +43,6 @@ public:
                 unit_.key_up(static_cast<int>(i));
             }
         }
-        unit_.inactive();
     }
 
     bool dispatch(MAA_AGENT_NS::ControlTransport& transport, const MAA_AGENT_NS::ControlRequest& request, json::value& result)
@@ -45,9 +61,24 @@ public:
             result["image"] = std::move(uuid);
             return true;
         }
-        if (op == "start_app" || op == "input_text") {
-            const auto text = args.find<std::string>(op == "start_app" ? "intent" : "text");
-            return text && text->find('\0') == std::string::npos && (op == "start_app" ? unit_.start_app(*text) : unit_.input_text(*text));
+        if (op == "start_app") {
+            const auto intent = args.find<std::string>("intent");
+            return intent && intent->find('\0') == std::string::npos && unit_.start_app(*intent);
+        }
+        if (op == "stop_app") {
+            const auto intent = args.find<std::string>("intent");
+            DWORD session = 0;
+            return intent && !intent->empty() && intent->find('\0') == std::string::npos
+                   && ProcessIdToSessionId(GetCurrentProcessId(), &session)
+                   && maa::win32::stop_processes_by_name(MaaNS::to_u16(*intent), session);
+        }
+        std::scoped_lock lock(input_mutex_);
+        if (closing_) {
+            return false;
+        }
+        if (op == "input_text") {
+            const auto text = args.find<std::string>("text");
+            return text && text->find('\0') == std::string::npos && unit_.input_text(*text);
         }
         if (op == "click") {
             const auto x = args.find<int>("x"), y = args.find<int>("y");
@@ -117,9 +148,31 @@ private:
     }
 
     MAA_CTRL_UNIT_NS::Win32ControlUnitAPI& unit_;
+    std::mutex input_mutex_;
+    bool closing_ = false;
     std::bitset<5> contacts_; // Left, right, middle, X1, X2.
     std::bitset<256> keys_;   // Windows virtual-key codes.
 };
+
+void watch_launcher(std::stop_token finished, Desktop& desktop, const std::function<bool()>& stopped)
+{
+    using namespace std::chrono_literals;
+    while (!finished.stop_requested() && !stopped()) {
+        std::this_thread::sleep_for(50ms);
+    }
+    if (finished.stop_requested()) {
+        return;
+    }
+    desktop.release_inputs();
+    // A native operation (for example, an elevation dialog) can outlive the launcher.
+    const auto deadline = std::chrono::steady_clock::now() + 5s;
+    while (!finished.stop_requested() && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(50ms);
+    }
+    if (!finished.stop_requested()) {
+        std::_Exit(EXIT_SUCCESS);
+    }
+}
 } // namespace
 
 bool can_capture_desktop(MAA_CTRL_UNIT_NS::Win32ControlUnitAPI& unit)
@@ -130,30 +183,47 @@ bool can_capture_desktop(MAA_CTRL_UNIT_NS::Win32ControlUnitAPI& unit)
 }
 
 bool serve(
-    MAA_AGENT_NS::ControlTransport& transport,
+    std::unique_ptr<MAA_AGENT_NS::ControlTransport> transport,
     MAA_CTRL_UNIT_NS::Win32ControlUnitAPI& unit,
     const std::string& token,
     const std::string& desktop_uuid,
     const std::function<bool()>& stopped)
 {
-    const auto first = transport.receive_request(stopped);
-    if (!first) {
+    Desktop desktop(unit);
+    std::jthread watcher;
+    if (stopped) {
+        watcher = std::jthread(watch_launcher, std::ref(desktop), std::cref(stopped));
+    }
+    std::optional<MAA_AGENT_NS::ControlRequest> first;
+    while (transport) {
+        first = transport->receive_request();
+        if (stopped && stopped()) {
+            return true;
+        }
+        if (first && first->op == "connect" && first->args.find<int>("version") == 1 && first->args.find<std::string>("token") == token) {
+            break;
+        }
+        if (first) {
+            transport->reply(*first, false);
+        }
+        transport = transport->retry_listener();
+    }
+    if (!transport) {
         return stopped && stopped();
     }
-    if (first->op != "connect" || first->args.find<int>("version") != 1 || first->args.find<std::string>("token") != token
-        || (!unit.connected() && !unit.connect()) || !can_capture_desktop(unit)) {
-        transport.reply(*first, false);
+    transport->accept_peer();
+    if ((!unit.connected() && !unit.connect()) || !can_capture_desktop(unit)) {
+        transport->reply(*first, false);
         return false;
     }
-    Desktop desktop(unit);
-    if (!transport.reply(*first, true, json::object { { "uuid", desktop_uuid }, { "features", std::to_string(unit.get_features()) } })) {
+    if (!transport->reply(*first, true, json::object { { "uuid", desktop_uuid }, { "features", std::to_string(unit.get_features()) } })) {
         return false;
     }
-    while (auto request = transport.receive_request(stopped)) {
+    while (auto request = transport->receive_request()) {
         json::value result = json::object {};
-        const bool ok = desktop.dispatch(transport, *request, result);
-        if (!transport.reply(*request, ok, std::move(result))) {
-            return false;
+        const bool ok = desktop.dispatch(*transport, *request, result);
+        if (!transport->reply(*request, ok, std::move(result))) {
+            return stopped && stopped();
         }
     }
     return true;

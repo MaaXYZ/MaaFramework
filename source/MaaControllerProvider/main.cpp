@@ -24,7 +24,7 @@ bool enable_child_sessions()
         return false;
     }
     OnScopeLeave([&] { FreeLibrary(wts); });
-    using Enable = BOOL (*)(BOOL);
+    using Enable = BOOL(WINAPI*)(BOOL);
     const auto enable = reinterpret_cast<Enable>(GetProcAddress(wts, "WTSEnableChildSessions"));
     return enable && enable(TRUE);
 }
@@ -120,19 +120,25 @@ int run(int argc, char** argv)
     std::unique_ptr<MAA_CTRL_UNIT_NS::Win32ControlUnitAPI, decltype(&MaaWin32ControlUnitDestroy)> unit(
         MaaWin32ControlUnitCreate(nullptr, MaaWin32ScreencapMethod_ScreenDC, MaaWin32InputMethod_Seize, MaaWin32InputMethod_Seize),
         MaaWin32ControlUnitDestroy);
-    MAA_AGENT_NS::ControlTransport transport;
     const auto token = make_token();
-    const auto endpoint = transport.listen();
     wchar_t computer[MAX_COMPUTERNAME_LENGTH + 1] {};
     DWORD size = ARRAYSIZE(computer);
-    if (!unit || token.empty() || endpoint.empty() || !GetComputerNameW(computer, &size)) {
+    if (!unit || token.empty() || !GetComputerNameW(computer, &size)) {
         std::fputs("Could not initialize the controller provider.\n", stderr);
         return EXIT_FAILURE;
     }
-    const auto stopped = [pipe] {
-        DWORD available = 0;
-        return pipe != INVALID_HANDLE_VALUE && (!PeekNamedPipe(pipe, nullptr, 0, nullptr, &available, nullptr) || available != 0);
-    };
+    std::function<bool()> stopped;
+    if (pipe != INVALID_HANDLE_VALUE) {
+        stopped = [pipe] {
+            DWORD available = 0;
+            return !PeekNamedPipe(pipe, nullptr, 0, nullptr, &available, nullptr) || available != 0;
+        };
+    }
+    auto transport = std::make_unique<MAA_AGENT_NS::ControlTransport>();
+    const auto endpoint = transport->listen(stopped);
+    if (endpoint.empty()) {
+        return EXIT_FAILURE;
+    }
     if (pipe != INVALID_HANDLE_VALUE) {
         // A reconnected RDP session can be active before ScreenDC can read its first frame.
         const auto deadline = GetTickCount64() + 30000;
@@ -149,9 +155,9 @@ int run(int argc, char** argv)
     }
     const auto uuid = "win32:" + MaaNS::from_u16({ computer, size }) + ":" + std::to_string(session_id);
     if (!publish(pipe, json::value { { "endpoint", endpoint }, { "token", token } }.dumps())) {
-        return stopped() ? EXIT_SUCCESS : EXIT_FAILURE;
+        return stopped && stopped() ? EXIT_SUCCESS : EXIT_FAILURE;
     }
-    return maa_provider::serve(transport, *unit, token, uuid, stopped) ? EXIT_SUCCESS : EXIT_FAILURE;
+    return maa_provider::serve(std::move(transport), *unit, token, uuid, stopped) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 } // namespace
 

@@ -42,7 +42,12 @@ Windows 可能在主桌面弹出两个不同的窗口。首次启用子会话时
 
 如果登录主桌面后才启用子会话，Windows 在重新连接时可能再次要求密码。保存工作并注销主账户，再用账户密码登录，通常可以恢复子会话的自动登录。连续执行多个任务时可复用同一个会话句柄和控制器，最后再统一释放。[Windows 子会话的自动登录条件](https://learn.microsoft.com/en-us/windows/win32/termserv/child-sessions)
 
-在解压后的 Windows release 上，可设置 `MAA_TEST_WIN32_CHILD_SESSION=1` 并运行子桌面验收用例。它在子桌面截图，验证点击、按键和中英文文本输入，检查主桌面鼠标的位置，并在重连后核对原窗口的状态。[IPC 测试](../../../test/python/test_ipc_controller.py)
+托管 Windows CI 在 runner 的交互桌面启动安装包里的 Provider，通过截图像素验证测试窗口收到鼠标点击、空格键和完整的 `Maa42中文`。在登录前已启用子会话的机器上，将 `MAAFW_BINARY_PATH` 指向安装包的 `bin` 目录，运行以下命令可通过真实 RDP 执行同一组操作。RDP 用例还会检查主桌面鼠标位置，并在重连后核对原窗口的状态。[IPC 测试](../../../test/python/test_ipc_controller.py)
+
+```powershell
+$env:MAA_TEST_WIN32_CHILD_SESSION = "1"
+python test/python/test_ipc_controller.py BundledProviderTest.test_click_on_child_desktop
+```
 
 ## 连接其他 Provider
 
@@ -60,3 +65,5 @@ Provider 始终监听，控制器始终连接。Provider 绑定本机回环端�
 ```
 
 随后控制器按顺序请求设备操作。`screencap` 通过 MaaAgent 的 `_ImageHeader` 和原始 BGR8 像素返回截图，`result.image` 引用该帧的 UUID。点击、触点、键盘、文本和 `start_app` 沿用对应 ControlUnit 的操作名和参数语义。输入坐标使用原图像素。成功的输入返回 `ok: true` 和空的 `result`，不支持的操作返回 `ok: false`。断线时主端将未完成操作标为失败，Provider 释放按住的键和触点。已发出的输入不会自动重试。
+
+Windows Provider 的 `stop_app` 接受可执行文件名，例如 `notepad.exe`，并停止 Provider 所在 Windows 会话中与之匹配的进程。

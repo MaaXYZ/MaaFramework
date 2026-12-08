@@ -184,25 +184,14 @@ jobs:
                   python3 -m pip install -r ./test/requirements.txt
                   python3 ./test/run_tests.py ./source/binding/Python ./install
 
-            - name: Test Windows child desktop
-              id: child_desktop
-              timeout-minutes: 4
+            - name: Test installed Provider desktop capture and input
+              timeout-minutes: 2
               shell: bash
               env:
-                  MAA_TEST_WIN32_CHILD_SESSION: '1'
+                  MAA_TEST_WIN32_PROVIDER_DESKTOP: '1'
                   MAAFW_BINARY_PATH: ${{ github.workspace }}/install/bin
                   PYTHONPATH: ${{ github.workspace }}/source/binding/Python
-              run: python3 -u test/python/test_ipc_controller.py BundledProviderTest.test_click_on_child_desktop
-
-            - name: Show RDP events if child desktop testing fails
-              if: failure() && steps.child_desktop.outcome == 'failure'
-              shell: pwsh
-              run: |
-                  $start = (Get-Date).AddMinutes(-5)
-                  foreach ($log in 'Microsoft-Windows-TerminalServices-RDPClient/Operational', 'Microsoft-Windows-TerminalServices-LocalSessionManager/Operational') {
-                      Get-WinEvent -FilterHashtable @{ LogName = $log; StartTime = $start } -ErrorAction SilentlyContinue |
-                          Select-Object -First 25 TimeCreated, Id, Message | Format-List
-                  }
+              run: python3 -u test/python/test_ipc_controller.py BundledProviderTest.test_input_on_provider_desktop
 
             - name: Run iOS management testing
               shell: bash

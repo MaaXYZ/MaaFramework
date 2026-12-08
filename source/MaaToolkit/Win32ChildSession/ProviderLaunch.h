@@ -23,6 +23,7 @@ private:
     ComPtr<IRunningTask> running_;
     std::wstring task_name_;
     bool registered_ = false;
+    bool ready_ = false;
 };
 } // namespace maa::toolkit::child_session
 

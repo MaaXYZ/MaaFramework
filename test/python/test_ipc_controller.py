@@ -1,11 +1,14 @@
 import json
 import multiprocessing
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
+from contextlib import contextmanager
+from pathlib import Path
 
 import numpy
 import zmq
@@ -109,6 +112,7 @@ def close_launcher_before_connect(provider):
     ) as process:
         try:
             with listener.accept() as connection:
+                # AF_PIPE reads one Windows pipe message per WriteFile, including this raw JSON descriptor.
                 descriptor = json.loads(connection.recv_bytes(4096))
                 if not descriptor.get("token") or not descriptor.get("endpoint"):
                     raise ValueError("Provider published an incomplete descriptor")
@@ -127,16 +131,14 @@ class BundledProviderTest(unittest.TestCase):
             result = launcher.apply_async(close_launcher_before_connect, (provider,))
             self.assertEqual(result.get(timeout=15), 0)
 
-    def test_connect_and_exit_from_installed_package(self):
+    @contextmanager
+    def standalone_provider(self):
         provider = Library.framework_libpath.with_name("MaaControllerProvider.exe")
         with tempfile.TemporaryFile() as diagnostics, subprocess.Popen(
             [provider], stdout=subprocess.PIPE, stderr=diagnostics, text=True, encoding="utf-8"
         ) as process:
             try:
-                controller = IpcController(process.stdout.readline())
-                self.assertTrue(controller.post_connection().wait().succeeded)
-                self.assertTrue(controller.post_screencap().wait().succeeded)
-                del controller
+                yield process.stdout.readline()
                 self.assertEqual(process.wait(timeout=10), 0)
                 diagnostics.seek(0)
                 self.assertNotIn(b"recv canceled", diagnostics.read())
@@ -144,8 +146,41 @@ class BundledProviderTest(unittest.TestCase):
                 if process.poll() is None:
                     process.kill()
 
+    def test_connect_and_exit_from_installed_package(self):
+        with self.standalone_provider() as connection:
+            controller = IpcController(connection)
+            try:
+                self.assertTrue(controller.post_connection().wait().succeeded)
+                self.assertTrue(controller.post_screencap().wait().succeeded)
+                with tempfile.TemporaryDirectory() as directory:
+                    fixture = Path(directory, f"MaaStopApp-{os.getpid()}.exe")
+                    shutil.copyfile(Path(os.environ["SystemRoot"], "System32", "ping.exe"), fixture)
+                    with subprocess.Popen(
+                        [str(fixture), "-n", "60", "127.0.0.1"], stdout=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW
+                    ) as process:
+                        try:
+                            self.assertTrue(controller.post_stop_app(fixture.name).wait().succeeded)
+                            self.assertEqual(process.wait(timeout=5), 0)
+                        finally:
+                            if process.poll() is None:
+                                process.kill()
+            finally:
+                del controller
+
+    @unittest.skipUnless(os.getenv("MAA_TEST_WIN32_PROVIDER_DESKTOP") == "1", "uses the interactive Windows desktop")
+    def test_input_on_provider_desktop(self):
+        self.exercise_desktop(self.standalone_provider, child=False)
+
     @unittest.skipUnless(os.getenv("MAA_TEST_WIN32_CHILD_SESSION") == "1", "requires an interactive Windows child desktop")
     def test_click_on_child_desktop(self):
+        @contextmanager
+        def child_provider():
+            with Toolkit.start_win32_child_session_provider() as session:
+                yield session.connection
+
+        self.exercise_desktop(child_provider, child=True)
+
+    def exercise_desktop(self, provider, child):
         import ctypes
         from ctypes import wintypes
         from textwrap import dedent
@@ -159,12 +194,13 @@ class BundledProviderTest(unittest.TestCase):
             deadline = time.monotonic() + 10
             while time.monotonic() < deadline:
                 image = controller.post_screencap().get(wait=True)
-                height, width = image.shape[:2]
-                x, y = width // 2, height // 2
-                if image[y, x].tolist() == bgr:
-                    return x, y
+                if image is not None:
+                    height, width = image.shape[:2]
+                    x, y = width // 2, height // 2
+                    if image[y, x].tolist() == bgr:
+                        return x, y
                 time.sleep(0.1)
-            self.fail(f"Child window did not show BGR {bgr}")
+            self.fail(f"Test window did not show BGR {bgr}")
 
         title = f"MaaChildDesktop-{os.getpid()}"
         # Keep the window alive through an interactive sign-in, and close it even if the test fails.
@@ -215,20 +251,22 @@ class BundledProviderTest(unittest.TestCase):
         """)
         pythonw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
         launch = subprocess.list2cmdline([pythonw if os.path.isfile(pythonw) else sys.executable, "-c", app])
-        with Toolkit.start_win32_child_session_provider() as session:
-            controller = IpcController(session.connection)
+        with provider() as connection:
+            controller = IpcController(connection)
             try:
                 self.assertTrue(controller.post_connection().wait().succeeded)
                 self.assertTrue(controller.set_screenshot_use_raw_size(True))
                 self.assertTrue(controller.post_start_app(launch).wait().succeeded)
 
                 x, y = wait_for_color(controller, [0xaf, 0xbe, 0x1c])
-                self.assertFalse(ctypes.windll.user32.FindWindowW(None, title), "Test window appeared on the main desktop")
-                if parent_cursor() == (x, y):
-                    x //= 2
+                if child:
+                    self.assertFalse(ctypes.windll.user32.FindWindowW(None, title), "Test window appeared on the main desktop")
+                    if parent_cursor() == (x, y):
+                        x //= 2
                 self.assertTrue(controller.post_click(x, y).wait().succeeded)
                 wait_for_color(controller, clicked_bgr)
-                self.assertNotEqual(parent_cursor(), (x, y), "Child click moved the main desktop cursor")
+                if child:
+                    self.assertNotEqual(parent_cursor(), (x, y), "Child click moved the main desktop cursor")
                 self.assertTrue(controller.post_click_key(0x20).wait().succeeded)  # VK_SPACE
                 wait_for_color(controller, keyed_bgr)
                 self.assertTrue(controller.post_input_text(sample_text).wait().succeeded)
@@ -236,11 +274,14 @@ class BundledProviderTest(unittest.TestCase):
             finally:
                 del controller
 
-        # A new Provider should see the same application's last input.
-        with Toolkit.start_win32_child_session_provider() as session:
-            controller = IpcController(session.connection)
+        if not child:
+            return
+        # Reconnecting to the child session should reveal the same application's last input.
+        with provider() as connection:
+            controller = IpcController(connection)
             try:
                 self.assertTrue(controller.post_connection().wait().succeeded)
+                self.assertTrue(controller.set_screenshot_use_raw_size(True))
                 wait_for_color(controller, typed_bgr)
             finally:
                 del controller

@@ -42,7 +42,12 @@ Windows can show two separate prompts on the main desktop. Approve the UAC promp
 
 If child sessions were enabled after sign-in to the main desktop, Windows may prompt again on reconnection. Saving your work, signing out of the main account and signing back in with its password normally allows Windows to sign in to child sessions automatically. Reuse the same session handle and controller across consecutive tasks, then release them after the last task. [Windows child session sign-in conditions](https://learn.microsoft.com/en-us/windows/win32/termserv/child-sessions)
 
-With an extracted Windows release, set `MAA_TEST_WIN32_CHILD_SESSION=1` and run the child desktop acceptance test. It captures the child desktop, verifies a click, a key press and Unicode text input, checks the cursor position on the main desktop, and confirms the original window's state after reconnecting. [IPC tests](../../../test/python/test_ipc_controller.py)
+Hosted Windows CI runs the installed Provider on the runner's interactive desktop. It checks screenshot pixels after a click, a Space key press and the entry of `Maa42中文` in a test window. On a machine where child sessions were enabled before sign-in, run the same interactions through RDP with the commands below. The RDP test also checks the main desktop's cursor and confirms the original window's state after reconnecting. Set `MAAFW_BINARY_PATH` to the installed `bin` directory. [IPC tests](../../../test/python/test_ipc_controller.py)
+
+```powershell
+$env:MAA_TEST_WIN32_CHILD_SESSION = "1"
+python test/python/test_ipc_controller.py BundledProviderTest.test_click_on_child_desktop
+```
 
 ## Connecting to other Providers
 
@@ -60,3 +65,5 @@ The peers reuse MaaAgent's ZeroMQ PAIR transport, `_req_id` / `_resp_id` and ima
 ```
 
 The controller then requests device operations in order. For `screencap`, the Provider sends MaaAgent's `_ImageHeader` and raw BGR8 pixels and references the frame UUID in `result.image`. Click, touch, keyboard, text and `start_app` use the corresponding ControlUnit operation names and argument semantics. Screen coordinates are raw image pixels. Successful input returns `ok: true` with an empty `result`. An unsupported operation returns `ok: false`. On disconnect the host fails pending operations and the Provider releases held keys and contacts. Inputs already sent are never replayed automatically.
+
+For the Windows Provider, `stop_app` takes an executable name, such as `notepad.exe`, and stops matching processes in the Provider's own Windows session.

@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <functional>
+#include <memory>
 
 #include "MaaAgent/Transceiver.h"
 
@@ -36,8 +37,10 @@ public:
     std::optional<ControlResponse> request(const std::string& op, json::value args = json::object {});
     using Transceiver::get_image_cache;
 
-    std::string listen();
-    std::optional<ControlRequest> receive_request(const std::function<bool()>& stop = {});
+    std::string listen(std::function<bool()> stop);
+    std::unique_ptr<ControlTransport> retry_listener();
+    void accept_peer();
+    std::optional<ControlRequest> receive_request();
     bool reply(const ControlRequest& req, bool ok, json::value result = json::object {});
     using Transceiver::send_image;
 
@@ -47,12 +50,16 @@ private:
 
     bool handle_inserted_request(const json::value&) override { return false; }
 
+    void on_event_listening(const zmq_event_t& event, const char*) override;
     void on_event_accepted(const zmq_event_t& event, const char*) override;
     void on_event_connected(const zmq_event_t& event, const char*) override;
     void on_event_disconnected(const zmq_event_t& event, const char*) override;
 
     bool listening_ = false;
     bool disconnected_ = false;
+    bool awaiting_handshake_ = false;
+    int listening_fd_ = -1;
+    int inherited_fd_ = -1;
     std::optional<int32_t> peer_fd_;
     int64_t req_id_ = 0;
     std::chrono::steady_clock::time_point deadline_ = std::chrono::steady_clock::time_point::max();

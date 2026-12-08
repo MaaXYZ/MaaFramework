@@ -94,7 +94,7 @@ T child_session_api(const char* name)
 DWORD child_id()
 {
     DWORD child = no_session;
-    static const auto get_child = child_session_api<BOOL (*)(PULONG)>("WTSGetChildSessionId");
+    static const auto get_child = child_session_api<BOOL(WINAPI*)(PULONG)>("WTSGetChildSessionId");
     if (!get_child(&child) && GetLastError() != ERROR_NOT_FOUND) {
         check_win32(FALSE, "WTSGetChildSessionId");
     }
@@ -180,8 +180,8 @@ void enable_sessions(const std::filesystem::path& provider)
 {
     LogFunc;
     BOOL enabled = FALSE;
-    static const auto is_enabled = child_session_api<BOOL (*)(PBOOL)>("WTSIsChildSessionsEnabled");
-    static const auto enable = child_session_api<BOOL (*)(BOOL)>("WTSEnableChildSessions");
+    static const auto is_enabled = child_session_api<BOOL(WINAPI*)(PBOOL)>("WTSIsChildSessionsEnabled");
+    static const auto enable = child_session_api<BOOL(WINAPI*)(BOOL)>("WTSEnableChildSessions");
     check_win32(is_enabled(&enabled), "WTSIsChildSessionsEnabled");
     if (enabled) {
         return;
