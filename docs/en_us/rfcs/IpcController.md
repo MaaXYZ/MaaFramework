@@ -40,7 +40,9 @@ March7thAssistant uses a loopback RDP child session to separate desktop input an
 
 Windows can show two separate prompts on the main desktop. Approve the UAC prompt to enable child sessions on first use. If Windows Security then requests credentials, sign in to the current Windows account in that dialog. The UI should wait for startup on a worker thread so the user can complete sign-in.
 
-With an extracted Windows release, set `MAA_TEST_WIN32_CHILD_SESSION=1` and run the [IPC tests](../../../test/python/test_ipc_controller.py). The test opens a window on the child desktop, locates it in a screenshot and verifies that a click changes its color. During manual acceptance, also check that the mouse remains usable on the main desktop.
+If child sessions were enabled after sign-in to the main desktop, Windows may prompt again on reconnection. Saving your work, signing out of the main account and signing back in with its password normally allows Windows to sign in to child sessions automatically. Reuse the same session handle and controller across consecutive tasks, then release them after the last task. [Windows child session sign-in conditions](https://learn.microsoft.com/en-us/windows/win32/termserv/child-sessions)
+
+With an extracted Windows release, set `MAA_TEST_WIN32_CHILD_SESSION=1` and run the child desktop acceptance test. It captures the child desktop, verifies a click, a key press and Unicode text input, checks the cursor position on the main desktop, and confirms the original window's state after reconnecting. [IPC tests](../../../test/python/test_ipc_controller.py)
 
 ## Connecting to other Providers
 

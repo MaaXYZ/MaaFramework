@@ -40,7 +40,9 @@ March7thAssistant 已用本机 RDP 子会话分离两个桌面的输入，并按
 
 Windows 可能在主桌面弹出两个不同的窗口。首次启用子会话时，在 UAC 窗口确认授权。如果随后出现 Windows 安全中心的登录提示，在该窗口验证当前 Windows 账户。UI 应在后台线程等待启动结果，让用户能够完成登录。
 
-在解压后的 Windows release 上，可设置 `MAA_TEST_WIN32_CHILD_SESSION=1` 并运行 [IPC 测试](../../../test/python/test_ipc_controller.py)。它在子桌面启动测试窗口，通过截图定位窗口并验证点击后的颜色变化。人工验收时可同时检查主桌面鼠标仍能正常使用。
+如果登录主桌面后才启用子会话，Windows 在重新连接时可能再次要求密码。保存工作并注销主账户，再用账户密码登录，通常可以恢复子会话的自动登录。连续执行多个任务时可复用同一个会话句柄和控制器，最后再统一释放。[Windows 子会话的自动登录条件](https://learn.microsoft.com/en-us/windows/win32/termserv/child-sessions)
+
+在解压后的 Windows release 上，可设置 `MAA_TEST_WIN32_CHILD_SESSION=1` 并运行子桌面验收用例。它在子桌面截图，验证点击、按键和中英文文本输入，检查主桌面鼠标的位置，并在重连后核对原窗口的状态。[IPC 测试](../../../test/python/test_ipc_controller.py)
 
 ## 连接其他 Provider
 

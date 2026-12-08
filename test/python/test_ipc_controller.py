@@ -185,20 +185,21 @@ class BundledProviderTest(unittest.TestCase):
             w.title({title!r})
             w.attributes('-fullscreen', True)
             w.attributes('-topmost', True)
-            w.configure(bg='#1cbeaf')
             text = tk.StringVar()
-            entry = tk.Entry(w, textvariable=text)
-            entry.pack()
+            entry = tk.Entry(w, textvariable=text, bg='#1cbeaf')
+            entry.pack(fill='both', expand=True)
+
+            def click(event):
+                entry.focus_force()
+                entry.configure(bg='#{clicked_rgb.hex()}')
 
             def press_space(event):
-                text.set('')
-                entry.focus_set()
-                w.configure(bg='#{keyed_rgb.hex()}')
+                entry.configure(bg='#{keyed_rgb.hex()}')
                 return 'break'
 
             def text_changed(*_):
                 if text.get() == {sample_text!r}:
-                    w.configure(bg='#{typed_rgb.hex()}')
+                    entry.configure(bg='#{typed_rgb.hex()}')
 
             def check_lifetime():
                 if os.path.exists({lifetime.name!r}):
@@ -206,18 +207,20 @@ class BundledProviderTest(unittest.TestCase):
                 else:
                     w.destroy()
 
-            w.bind('<Button-1>', lambda e: w.configure(bg='#{clicked_rgb.hex()}'))
-            w.bind('<space>', press_space)
+            entry.bind('<Button-1>', click)
+            entry.bind('<space>', press_space)
             text.trace_add('write', text_changed)
             check_lifetime()
             w.mainloop()
         """)
+        pythonw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+        launch = subprocess.list2cmdline([pythonw if os.path.isfile(pythonw) else sys.executable, "-c", app])
         with Toolkit.start_win32_child_session_provider() as session:
             controller = IpcController(session.connection)
             try:
                 self.assertTrue(controller.post_connection().wait().succeeded)
                 self.assertTrue(controller.set_screenshot_use_raw_size(True))
-                self.assertTrue(controller.post_start_app(subprocess.list2cmdline([sys.executable, "-c", app])).wait().succeeded)
+                self.assertTrue(controller.post_start_app(launch).wait().succeeded)
 
                 x, y = wait_for_color(controller, [0xaf, 0xbe, 0x1c])
                 self.assertFalse(ctypes.windll.user32.FindWindowW(None, title), "Test window appeared on the main desktop")
