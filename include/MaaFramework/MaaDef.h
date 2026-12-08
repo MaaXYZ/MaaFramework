@@ -369,6 +369,33 @@ typedef uint64_t MaaAdbInputMethod;
 #define MaaAdbInputMethod_All (~MaaAdbInputMethod_None)
 #define MaaAdbInputMethod_Default (MaaAdbInputMethod_All & (~MaaAdbInputMethod_EmulatorExtras))
 
+// MaaHarmonyOSScreencapMethod:
+/**
+ * @brief HarmonyOS screencap method flags.
+ *
+ * These flags select HDC CLI capture strategies. When both are enabled,
+ * SnapshotDisplayAndRecv is preferred and ScreenCap is the per-capture fallback.
+ */
+typedef uint64_t MaaHarmonyOSScreencapMethod;
+#define MaaHarmonyOSScreencapMethod_None 0ULL
+#define MaaHarmonyOSScreencapMethod_SnapshotDisplayAndRecv 1ULL
+#define MaaHarmonyOSScreencapMethod_ScreenCap (1ULL << 1)
+#define MaaHarmonyOSScreencapMethod_All (MaaHarmonyOSScreencapMethod_SnapshotDisplayAndRecv | MaaHarmonyOSScreencapMethod_ScreenCap)
+#define MaaHarmonyOSScreencapMethod_Default MaaHarmonyOSScreencapMethod_All
+
+// MaaHarmonyOSInputMethod:
+/**
+ * @brief HarmonyOS input method flags.
+ *
+ * HdcShell uses the HDC CLI for click, swipe, mapped key and text input.
+ * Independent touch down/move/up and key down/up are not supported.
+ */
+typedef uint64_t MaaHarmonyOSInputMethod;
+#define MaaHarmonyOSInputMethod_None 0ULL
+#define MaaHarmonyOSInputMethod_HdcShell 1ULL
+#define MaaHarmonyOSInputMethod_All MaaHarmonyOSInputMethod_HdcShell
+#define MaaHarmonyOSInputMethod_Default MaaHarmonyOSInputMethod_HdcShell
+
 // MaaIOSScreencapMethod:
 /**
  * @brief iOS screencap method flags.

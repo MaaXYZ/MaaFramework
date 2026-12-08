@@ -1,6 +1,7 @@
 #include <iostream>
 
 #include "LibraryHolder/ControlUnit.h"
+#include "MaaControlUnit/HarmonyOSControlUnitAPI.h"
 
 int main()
 {
@@ -16,6 +17,29 @@ int main()
         "./");
     if (!adb_handle) {
         std::cerr << "Failed to create adb control unit" << std::endl;
+        return -1;
+    }
+
+#endif
+
+#ifdef WITH_HARMONYOS_CONTROLLER
+
+    std::cout << "********** HarmonyOSControlUnitLibraryHolder::create_control_unit **********" << std::endl;
+    auto harmonyos_handle = MAA_NS::HarmonyOSControlUnitLibraryHolder::create_control_unit(
+        "hdc",
+        "offline-test-device",
+        MaaHarmonyOSScreencapMethod_Default,
+        MaaHarmonyOSInputMethod_Default,
+        "{}",
+        "");
+    if (!harmonyos_handle) {
+        std::cerr << "Failed to create HarmonyOS control unit" << std::endl;
+        return -1;
+    }
+    MaaControlUnitHandle harmonyos_base = harmonyos_handle.get();
+    if (dynamic_cast<MAA_CTRL_UNIT_NS::HarmonyOSControlUnitAPI*>(harmonyos_base) != harmonyos_handle.get()
+        || !dynamic_cast<MAA_CTRL_UNIT_NS::ShellableUnit*>(harmonyos_base) || harmonyos_handle->connected()) {
+        std::cerr << "Invalid HarmonyOS control unit capabilities or initial state" << std::endl;
         return -1;
     }
 

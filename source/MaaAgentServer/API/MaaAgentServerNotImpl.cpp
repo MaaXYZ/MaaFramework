@@ -8,6 +8,13 @@ MaaController* MaaAdbControllerCreate(const char*, const char*, MaaAdbScreencapM
     return nullptr;
 }
 
+MaaController*
+    MaaHarmonyOSControllerCreate(const char*, const char*, MaaHarmonyOSScreencapMethod, MaaHarmonyOSInputMethod, const char*, const char*)
+{
+    LogError << "MaaAgentServer Not implement this API, Please use MaaFramework";
+    return nullptr;
+}
+
 MaaController* MaaIOSControllerCreate(const char*, MaaIOSScreencapMethod, MaaIOSConnectionMethod, const char*)
 {
     LogError << "MaaAgentServer Not implement this API, Please use MaaFramework";

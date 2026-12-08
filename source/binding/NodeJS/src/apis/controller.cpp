@@ -504,6 +504,32 @@ maajs::ValueType load_adb_controller(maajs::EnvType env)
     return ctor;
 }
 
+HarmonyOSControllerImpl* HarmonyOSControllerImpl::ctor(const maajs::CallbackInfo& info)
+{
+    auto [hdc_path, hdc_serial, screencap_methods, input_methods, config, agent_path] =
+        maajs::UnWrapArgs<HarmonyOSControllerCtorParam, void>(info);
+    auto ctrl = MaaHarmonyOSControllerCreate(
+        hdc_path.c_str(),
+        hdc_serial.c_str(),
+        screencap_methods.value_or(MaaHarmonyOSScreencapMethod_Default),
+        input_methods.value_or(MaaHarmonyOSInputMethod_Default),
+        config.value_or("{}").c_str(),
+        agent_path.value_or("").c_str());
+    return ctrl ? new HarmonyOSControllerImpl(ctrl, true) : nullptr;
+}
+
+void HarmonyOSControllerImpl::init_proto(maajs::ObjectType, maajs::FunctionType)
+{
+}
+
+maajs::ValueType load_harmonyos_controller(maajs::EnvType env)
+{
+    maajs::FunctionType ctor;
+    maajs::NativeClass<HarmonyOSControllerImpl>::init<ControllerImpl>(env, ctor, &ExtContext::get(env)->controllerCtor);
+    ExtContext::get(env)->harmonyosControllerCtor = maajs::PersistentFunction(ctor);
+    return ctor;
+}
+
 maajs::PromiseType IOSControllerImpl::find(
     maajs::EnvType env,
     maajs::OptionalParam<int32_t> timeout_ms,

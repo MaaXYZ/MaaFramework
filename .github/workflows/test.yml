@@ -101,7 +101,7 @@ jobs:
 
             - name: Build MAA
               run: |
-                  cmake --preset "${{ matrix.arch == 'x86_64' && 'MSVC 2022' || 'MSVC 2022 ARM' }}" -DMAADEPS_TRIPLET="maa-${{ matrix.arch == 'x86_64' && 'x64' || 'arm64' }}-windows" -DCMAKE_SYSTEM_VERSION="10.0.26100.0" -DMAA_HASH_VERSION='${{ needs.meta.outputs.tag }}' -DWITH_NODEJS_BINDING=ON -DWITH_QUICKJS_BINDING=ON -DWITH_REPLAY_CONTROLLER=ON -DWITH_DBG_CONTROLLER=ON -DBUILD_PIPELINE_TESTING=ON -DBUILD_DLOPEN_TESTING=ON -DBUILD_IOS_TEST=ON -DBUILD_TOOLKIT_VBOX_TESTING=ON
+                  cmake --preset "${{ matrix.arch == 'x86_64' && 'MSVC 2022' || 'MSVC 2022 ARM' }}" -DMAADEPS_TRIPLET="maa-${{ matrix.arch == 'x86_64' && 'x64' || 'arm64' }}-windows" -DCMAKE_SYSTEM_VERSION="10.0.26100.0" -DMAA_HASH_VERSION='${{ needs.meta.outputs.tag }}' -DWITH_NODEJS_BINDING=ON -DWITH_QUICKJS_BINDING=ON -DWITH_REPLAY_CONTROLLER=ON -DWITH_DBG_CONTROLLER=ON -DBUILD_PIPELINE_TESTING=ON -DBUILD_DLOPEN_TESTING=ON -DBUILD_IOS_TEST=ON -DBUILD_HARMONYOS_TEST=ON -DBUILD_TOOLKIT_VBOX_TESTING=ON
 
                   cmake --build build --preset "${{ matrix.arch == 'x86_64' && 'MSVC 2022' || 'MSVC 2022 ARM' }} - Debug" -j 16
 
@@ -112,6 +112,10 @@ jobs:
             - name: Run iOS offline tests
               shell: bash
               run: ctest --test-dir build -C Debug -R '^MaaIOS' --output-on-failure --no-tests=error --timeout 60
+
+            - name: Run HarmonyOS offline tests
+              shell: bash
+              run: ctest --test-dir build -C Debug -R '^MaaHarmonyOS' --output-on-failure --no-tests=error --timeout 60
 
             - name: Run Windows geometry regression
               run: |
@@ -349,7 +353,7 @@ jobs:
                     -DMAA_HASH_VERSION='${{ needs.meta.outputs.tag }}' \
                     -DWITH_NODEJS_BINDING=ON -DWITH_QUICKJS_BINDING=ON \
                     -DWITH_REPLAY_CONTROLLER=ON -DWITH_DBG_CONTROLLER=ON -DBUILD_PIPELINE_TESTING=ON \
-                    -DBUILD_DLOPEN_TESTING=ON -DBUILD_IOS_TEST=ON -DBUILD_TOOLKIT_VBOX_TESTING=ON -DBUILD_ADB_PIPE_TESTING=ON \
+                    -DBUILD_DLOPEN_TESTING=ON -DBUILD_IOS_TEST=ON -DBUILD_HARMONYOS_TEST=ON -DBUILD_TOOLKIT_VBOX_TESTING=ON -DBUILD_ADB_PIPE_TESTING=ON \
                     -DBUILD_LINUX_TEST=ON
 
                   cmake --build build --preset 'NinjaMulti Linux ${{ matrix.arch == 'x86_64' && 'x64' || 'arm64' }} - Debug' -j 16
@@ -364,6 +368,10 @@ jobs:
             - name: Run iOS offline tests
               shell: bash
               run: ctest --test-dir build -C Debug -R '^MaaIOS' --output-on-failure --no-tests=error --timeout 60
+
+            - name: Run HarmonyOS offline tests
+              shell: bash
+              run: ctest --test-dir build -C Debug -R '^MaaHarmonyOS' --output-on-failure --no-tests=error --timeout 60
 
             - name: Install
               shell: bash
@@ -527,7 +535,7 @@ jobs:
                     -DCMAKE_OSX_SYSROOT=macosx \
                     -DWITH_NODEJS_BINDING=ON -DWITH_QUICKJS_BINDING=ON \
                     -DWITH_REPLAY_CONTROLLER=ON -DWITH_DBG_CONTROLLER=ON -DBUILD_PIPELINE_TESTING=ON \
-                    -DBUILD_DLOPEN_TESTING=ON -DBUILD_IOS_TEST=ON -DBUILD_TOOLKIT_VBOX_TESTING=ON -DBUILD_ADB_PIPE_TESTING=ON \
+                    -DBUILD_DLOPEN_TESTING=ON -DBUILD_IOS_TEST=ON -DBUILD_HARMONYOS_TEST=ON -DBUILD_TOOLKIT_VBOX_TESTING=ON -DBUILD_ADB_PIPE_TESTING=ON \
                     -DCMAKE_OSX_ARCHITECTURES='${{ matrix.arch == 'x86_64' && 'x86_64' || 'arm64' }}'
 
                   cmake --build build --preset 'NinjaMulti - Debug' -j 16
@@ -539,6 +547,10 @@ jobs:
             - name: Run iOS offline tests
               shell: bash
               run: ctest --test-dir build -C Debug -R '^MaaIOS' --output-on-failure --no-tests=error --timeout 60
+
+            - name: Run HarmonyOS offline tests
+              shell: bash
+              run: ctest --test-dir build -C Debug -R '^MaaHarmonyOS' --output-on-failure --no-tests=error --timeout 60
 
             - name: Install
               shell: bash
