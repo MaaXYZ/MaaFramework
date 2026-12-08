@@ -38,6 +38,8 @@ Windows release 必须包含 `bin/MaaControllerProvider.exe`、同架构的 Win3
 
 March7thAssistant 已用本机 RDP 子会话分离两个桌面的输入，并按会话 ID 启动程序。Toolkit 在一次启动调用中处理这两步，以及 Windows 首次启用子会话所需的系统授权。用户取消或 Windows 不支持时按启动失败处理。[March7thAssistant 的会话内启动](https://github.com/moesnow/March7thAssistant/blob/4f54dd23624a45b7a735d27a7e5842f9765761a8/utils/desktop_twin.py#L263-L280) · [Windows Child Sessions](https://learn.microsoft.com/en-us/windows/win32/termserv/child-sessions)
 
+Windows 可能在主桌面弹出两个不同的窗口。首次启用子会话时，在 UAC 窗口确认授权。如果随后出现 Windows 安全中心的登录提示，在该窗口验证当前 Windows 账户。UI 应在后台线程等待启动结果，让用户能够完成登录。
+
 在解压后的 Windows release 上，可设置 `MAA_TEST_WIN32_CHILD_SESSION=1` 并运行 [IPC 测试](../../../test/python/test_ipc_controller.py)。它在子桌面启动测试窗口，通过截图定位窗口并验证点击后的颜色变化。人工验收时可同时检查主桌面鼠标仍能正常使用。
 
 ## 连接其他 Provider

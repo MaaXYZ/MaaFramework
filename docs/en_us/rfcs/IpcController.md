@@ -38,6 +38,8 @@ The Windows release must include `bin/MaaControllerProvider.exe`, the Win32 Cont
 
 March7thAssistant uses a loopback RDP child session to separate desktop input and launches programs by session ID. Toolkit handles both steps in the startup call, including any Windows authorization needed to enable child sessions for the first time. Cancellation by the user or missing Windows support results in startup failure. [March7thAssistant session launcher](https://github.com/moesnow/March7thAssistant/blob/4f54dd23624a45b7a735d27a7e5842f9765761a8/utils/desktop_twin.py#L263-L280) · [Windows Child Sessions](https://learn.microsoft.com/en-us/windows/win32/termserv/child-sessions)
 
+Windows can show two separate prompts on the main desktop. Approve the UAC prompt to enable child sessions on first use. If Windows Security then requests credentials, sign in to the current Windows account in that dialog. The UI should wait for startup on a worker thread so the user can complete sign-in.
+
 With an extracted Windows release, set `MAA_TEST_WIN32_CHILD_SESSION=1` and run the [IPC tests](../../../test/python/test_ipc_controller.py). The test opens a window on the child desktop, locates it in a screenshot and verifies that a click changes its color. During manual acceptance, also check that the mouse remains usable on the main desktop.
 
 ## Connecting to other Providers

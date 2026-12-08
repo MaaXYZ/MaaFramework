@@ -7,6 +7,7 @@
 #include <wtsapi32.h>
 
 #include <format>
+#include <optional>
 #include <vector>
 
 #include "MaaUtils/Logger.h"
@@ -65,11 +66,18 @@ DWORD child_id()
     return child;
 }
 
-WTSINFOW session_info(DWORD id)
+std::optional<WTSINFOW> session_info(DWORD id, bool wait_for_logon = false)
 {
     LPWSTR buffer = nullptr;
     DWORD length = 0;
-    check_win32(WTSQuerySessionInformationW(nullptr, id, WTSSessionInfo, &buffer, &length), "WTSSessionInfo");
+    if (!WTSQuerySessionInformationW(nullptr, id, WTSSessionInfo, &buffer, &length)) {
+        const auto error = GetLastError();
+        // The child ID can be published before the signed-in user can query its session.
+        if (error == ERROR_FILE_NOT_FOUND || error == ERROR_CTX_WINSTATION_NOT_FOUND || (wait_for_logon && error == ERROR_ACCESS_DENIED)) {
+            return std::nullopt;
+        }
+        throw std::system_error(error, std::system_category(), "WTSSessionInfo");
+    }
     std::unique_ptr<WCHAR, decltype(&WTSFreeMemory)> info(buffer, &WTSFreeMemory);
     if (length < sizeof(WTSINFOW)) {
         throw std::runtime_error("Incomplete Windows session information");
@@ -230,7 +238,7 @@ void ChildDesktop::verify_session() const
         throw std::runtime_error("The RDP child desktop has disconnected");
     }
     const auto info = session_info(session_id_);
-    if (info.State != WTSActive || info.LogonTime.QuadPart != logon_time_) {
+    if (!info || info->State != WTSActive || info->LogonTime.QuadPart != logon_time_) {
         throw std::runtime_error("The RDP child desktop changed during Provider launch");
     }
 }
@@ -256,14 +264,19 @@ void ChildDesktop::connect(const std::filesystem::path& provider, HANDLE stop)
         throw std::runtime_error("The caller must be signed in as the desktop owner");
     }
     enable_sessions(provider);
-    DWORD previous = child_id();
+    const DWORD previous = child_id();
+    if (previous == parent) {
+        throw std::runtime_error("The child desktop must be separate from the parent");
+    }
     LONGLONG previous_logon = 0;
     if (previous != no_session) {
-        const auto info = session_info(previous);
-        previous_logon = info.LogonTime.QuadPart;
-        if (previous == parent || info.State != WTSDisconnected || !previous_logon
-            || saved_logon(marker_name(parent, previous)) != previous_logon || user_sid_for_session(previous) != user_sid_) {
-            throw std::runtime_error("An existing child desktop is active or belongs to another client");
+        // WTS can retain a child ID after an interrupted sign-in even though the session is gone.
+        if (const auto info = session_info(previous)) {
+            previous_logon = info->LogonTime.QuadPart;
+            if (info->State != WTSDisconnected || !previous_logon || saved_logon(marker_name(parent, previous)) != previous_logon
+                || user_sid_for_session(previous) != user_sid_) {
+                throw std::runtime_error("An existing child desktop is active or belongs to another client");
+            }
         }
     }
 
@@ -296,12 +309,14 @@ void ChildDesktop::connect(const std::filesystem::path& provider, HANDLE stop)
     check_hr(get_control(window_, &control), "Get RDP ActiveX control");
     configure_client(control.Get(), client_);
     LogInfo << "Connecting to RDP child desktop";
+    FILETIME started;
+    GetSystemTimeAsFileTime(&started);
     invoke(client_.Get(), L"Connect", DISPATCH_METHOD);
 
     auto last_state = connection_state();
     LogInfo << "RDP connection request submitted" << VAR(last_state);
-    const auto deadline = GetTickCount64() + 60000;
-    while (GetTickCount64() < deadline && pump(stop, 100)) {
+    auto ready_deadline = GetTickCount64() + 60000;
+    while (pump(stop, 100)) {
         const auto state = connection_state();
         if (state == 0 && last_state != 0) {
             Variant reason;
@@ -312,6 +327,12 @@ void ChildDesktop::connect(const std::filesystem::path& provider, HANDLE stop)
         if (state != last_state) {
             LogInfo << "RDP connection state changed" << VAR(state);
             last_state = state;
+            ready_deadline = GetTickCount64() + 60000;
+        }
+        // ActiveX manages the transport timeout and can run a modal Windows sign-in dialog here.
+        // Give WTS its own readiness deadline once the connection has finished.
+        if (state != 2 && GetTickCount64() >= ready_deadline) {
+            break;
         }
         if (state != 1) {
             continue;
@@ -320,22 +341,25 @@ void ChildDesktop::connect(const std::filesystem::path& provider, HANDLE stop)
         if (child == no_session || !child || child == parent) {
             continue;
         }
-        const auto info = session_info(child);
-        if (info.State != WTSActive || !info.LogonTime.QuadPart) {
+        const auto info = session_info(child, true);
+        if (!info || info->State != WTSActive || !info->LogonTime.QuadPart) {
             continue;
         }
-        if ((previous != no_session && (previous != child || previous_logon != info.LogonTime.QuadPart))
-            || user_sid_for_session(child) != user_sid_) {
+        const auto logon = info->LogonTime;
+        const FILETIME logged_on { logon.LowPart, static_cast<DWORD>(logon.HighPart) };
+        const bool expected_logon =
+            previous_logon ? previous == child && previous_logon == logon.QuadPart : CompareFileTime(&logged_on, &started) >= 0;
+        if (!expected_logon || user_sid_for_session(child) != user_sid_) {
             throw std::runtime_error("Child desktop identity changed");
         }
         const auto name = marker_name(parent, child);
         const auto status =
-            RegSetKeyValueW(HKEY_CURRENT_USER, registry_key, name.c_str(), REG_QWORD, &info.LogonTime, sizeof(info.LogonTime));
+            RegSetKeyValueW(HKEY_CURRENT_USER, registry_key, name.c_str(), REG_QWORD, &info->LogonTime, sizeof(info->LogonTime));
         if (status != ERROR_SUCCESS) {
             throw std::system_error(status, std::system_category(), "Remember child desktop logon");
         }
         session_id_ = child;
-        logon_time_ = info.LogonTime.QuadPart;
+        logon_time_ = info->LogonTime.QuadPart;
         LogInfo << "Connected to RDP child desktop" << VAR(child);
         return;
     }
@@ -351,10 +375,17 @@ ChildDesktop::~ChildDesktop()
             if (connection_state() != 0) {
                 invoke(client_.Get(), L"Disconnect", DISPATCH_METHOD);
             }
+            // Disconnect is asynchronous even when startup failed before recording a session ID.
             const auto deadline = GetTickCount64() + 5000;
-            while (session_id_ && child_id() == session_id_ && GetTickCount64() < deadline) {
-                auto info = session_info(session_id_);
-                if (info.LogonTime.QuadPart != logon_time_ || info.State == WTSDisconnected || !pump(nullptr, 50)) {
+            while (GetTickCount64() < deadline && pump(nullptr, 50)) {
+                if (connection_state() != 0) {
+                    continue;
+                }
+                if (!session_id_ || child_id() != session_id_) {
+                    break;
+                }
+                const auto info = session_info(session_id_);
+                if (!info || info->LogonTime.QuadPart != logon_time_ || info->State == WTSDisconnected) {
                     break;
                 }
             }
