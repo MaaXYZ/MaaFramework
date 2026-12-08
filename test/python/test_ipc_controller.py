@@ -1,7 +1,9 @@
 import json
+import multiprocessing
 import os
 import subprocess
 import sys
+import tempfile
 import time
 import unittest
 
@@ -90,17 +92,50 @@ class IpcControllerTest(unittest.TestCase):
         self.assertFalse(self.controller.connected)
 
 
+def close_launcher_before_connect(provider):
+    import ctypes
+    from multiprocessing.connection import Listener
+
+    session = ctypes.c_ulong()
+    if not ctypes.windll.kernel32.ProcessIdToSessionId(os.getpid(), ctypes.byref(session)):
+        raise ctypes.WinError()
+    address = rf"\\.\pipe\MaaProviderTest-{os.getpid()}"
+    with Listener(address, family="AF_PIPE") as listener, subprocess.Popen(
+        [provider, "--ready-pipe", address, str(session.value)]
+    ) as process:
+        try:
+            with listener.accept() as connection:
+                descriptor = json.loads(connection.recv_bytes(4096))
+                if not descriptor.get("token") or not descriptor.get("endpoint"):
+                    raise ValueError("Provider published an incomplete descriptor")
+            return process.wait(timeout=5)
+        finally:
+            if process.poll() is None:
+                process.kill()
+
+
 @unittest.skipUnless(sys.platform == "win32", "requires the bundled Windows Provider")
 class BundledProviderTest(unittest.TestCase):
+    def test_launcher_can_close_without_a_controller(self):
+        provider = Library.framework_libpath.with_name("MaaControllerProvider.exe")
+        # Bound the entire exchange, including accept() if the Provider fails before publishing.
+        with multiprocessing.get_context("spawn").Pool(1) as launcher:
+            result = launcher.apply_async(close_launcher_before_connect, (provider,))
+            self.assertEqual(result.get(timeout=15), 0)
+
     def test_connect_and_exit_from_installed_package(self):
         provider = Library.framework_libpath.with_name("MaaControllerProvider.exe")
-        with subprocess.Popen([provider], stdout=subprocess.PIPE, text=True, encoding="utf-8") as process:
+        with tempfile.TemporaryFile() as diagnostics, subprocess.Popen(
+            [provider], stdout=subprocess.PIPE, stderr=diagnostics, text=True, encoding="utf-8"
+        ) as process:
             try:
                 controller = IpcController(process.stdout.readline())
                 self.assertTrue(controller.post_connection().wait().succeeded)
                 self.assertTrue(controller.post_screencap().wait().succeeded)
                 del controller
                 self.assertEqual(process.wait(timeout=10), 0)
+                diagnostics.seek(0)
+                self.assertNotIn(b"recv canceled", diagnostics.read())
             finally:
                 if process.poll() is None:
                     process.kill()

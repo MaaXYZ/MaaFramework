@@ -470,12 +470,14 @@ bool Transceiver::send_impl(const json::value& j)
     return true;
 }
 
-std::optional<json::value> Transceiver::recv()
+std::optional<json::value> Transceiver::recv(bool log_poll_failure)
 {
     std::unique_lock lock(socket_mutex_);
 
     if (!poll(zmq_pollitem_recv_)) {
-        LogError << "recv canceled";
+        if (log_poll_failure) {
+            LogError << "recv canceled";
+        }
         return std::nullopt;
     }
 

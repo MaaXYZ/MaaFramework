@@ -131,7 +131,7 @@ bool serve(
 {
     const auto first = transport.receive_request(stopped);
     if (!first) {
-        return false;
+        return stopped && stopped();
     }
     // A windowless Win32 backend can connect in host-only mode if capture initialization failed.
     cv::Mat probe;

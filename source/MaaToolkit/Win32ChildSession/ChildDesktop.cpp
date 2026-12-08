@@ -6,6 +6,7 @@
 #include <shellapi.h>
 #include <wtsapi32.h>
 
+#include <format>
 #include <vector>
 
 #include "MaaUtils/Logger.h"
@@ -208,11 +209,19 @@ bool pump(HANDLE stop, DWORD timeout)
     return !stop || WaitForSingleObject(stop, 0) == WAIT_TIMEOUT;
 }
 
-bool ChildDesktop::connected() const
+short ChildDesktop::connection_state() const
 {
     Variant state;
     invoke(client_.Get(), L"Connected", DISPATCH_PROPERTYGET, nullptr, &state);
-    return state.vt == VT_I2 && state.iVal == 1;
+    if (state.vt != VT_I2) {
+        throw std::runtime_error("RDP control returned an invalid connection state");
+    }
+    return state.iVal;
+}
+
+bool ChildDesktop::connected() const
+{
+    return connection_state() == 1;
 }
 
 void ChildDesktop::verify_session() const
@@ -289,9 +298,22 @@ void ChildDesktop::connect(const std::filesystem::path& provider, HANDLE stop)
     LogInfo << "Connecting to RDP child desktop";
     invoke(client_.Get(), L"Connect", DISPATCH_METHOD);
 
+    auto last_state = connection_state();
+    LogInfo << "RDP connection request submitted" << VAR(last_state);
     const auto deadline = GetTickCount64() + 60000;
     while (GetTickCount64() < deadline && pump(stop, 100)) {
-        if (!connected()) {
+        const auto state = connection_state();
+        if (state == 0 && last_state != 0) {
+            Variant reason;
+            invoke(client_.Get(), L"ExtendedDisconnectReason", DISPATCH_PROPERTYGET, nullptr, &reason);
+            check_hr(VariantChangeType(&reason, &reason, 0, VT_I4), "RDP extended disconnect reason");
+            throw std::runtime_error(std::format("RDP disconnected during sign-in (extended reason {})", reason.lVal));
+        }
+        if (state != last_state) {
+            LogInfo << "RDP connection state changed" << VAR(state);
+            last_state = state;
+        }
+        if (state != 1) {
             continue;
         }
         const auto child = child_id();
@@ -317,6 +339,7 @@ void ChildDesktop::connect(const std::filesystem::path& provider, HANDLE stop)
         LogInfo << "Connected to RDP child desktop" << VAR(child);
         return;
     }
+    LogWarn << "Stopped waiting for an active RDP child desktop" << VAR(last_state);
     throw std::runtime_error("RDP child desktop did not connect");
 }
 
@@ -325,7 +348,9 @@ ChildDesktop::~ChildDesktop()
     if (client_) {
         // Disconnect this specific client, never a numeric WTS ID which may have been reused.
         try {
-            invoke(client_.Get(), L"Disconnect", DISPATCH_METHOD);
+            if (connection_state() != 0) {
+                invoke(client_.Get(), L"Disconnect", DISPATCH_METHOD);
+            }
             const auto deadline = GetTickCount64() + 5000;
             while (session_id_ && child_id() == session_id_ && GetTickCount64() < deadline) {
                 auto info = session_info(session_id_);

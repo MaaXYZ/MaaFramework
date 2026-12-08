@@ -156,7 +156,8 @@ std::optional<ControlRequest> ControlTransport::receive_request(const std::funct
 {
     stop_ = stop;
     OnScopeLeave([&] { stop_ = {}; });
-    auto msg = recv();
+    // A closed controller or launcher ends the Provider's request loop normally.
+    auto msg = recv(/* log_poll_failure = */ false);
     if (!msg || !msg->is<ControlRequest>()) {
         return std::nullopt;
     }

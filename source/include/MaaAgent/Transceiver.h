@@ -61,7 +61,7 @@ protected:
 
     bool send(const json::value& j);
     bool send_no_wait(const json::value& j);
-    std::optional<json::value> recv();
+    std::optional<json::value> recv(bool log_poll_failure = true);
 
     bool alive();
     void set_timeout(const std::chrono::milliseconds& timeout);
