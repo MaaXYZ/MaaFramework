@@ -2,8 +2,10 @@
 
 #include "ChildDesktop.h"
 
+#include <ocidl.h>
 #include <sddl.h>
 #include <shellapi.h>
+#include <wrl/implements.h>
 #include <wtsapi32.h>
 
 #include <format>
@@ -11,11 +13,14 @@
 #include <vector>
 
 #include "MaaUtils/Logger.h"
+#include "MaaUtils/ScopeLeave.hpp"
 
 namespace maa::toolkit::child_session
 {
 namespace
 {
+namespace wrl = Microsoft::WRL;
+
 // IMsRdpExtendedSettings is a vtable-only interface from the mstscax type library.
 constexpr IID extended_settings_iid { 0x302d8188, 0x0052, 0x4807, { 0x80, 0x6a, 0x36, 0x2b, 0x62, 0x8f, 0x9a, 0xc5 } };
 
@@ -23,6 +28,34 @@ struct ExtendedSettings : IUnknown
 {
     virtual HRESULT STDMETHODCALLTYPE put_Property(BSTR name, VARIANT* value) = 0;
     virtual HRESULT STDMETHODCALLTYPE get_Property(BSTR name, VARIANT* value) = 0;
+};
+
+MIDL_INTERFACE("336d5562-efa8-482e-8cb3-c5c0fc7a7db6") RdpEvents : IDispatch {};
+
+class LogonEvents final : public wrl::RuntimeClass<wrl::RuntimeClassFlags<wrl::ClassicCom>, wrl::ChainInterfaces<RdpEvents, IDispatch>>
+{
+public:
+    HRESULT STDMETHODCALLTYPE GetTypeInfoCount(UINT* count) override
+    {
+        *count = 0;
+        return S_OK;
+    }
+
+    HRESULT STDMETHODCALLTYPE GetTypeInfo(UINT, LCID, ITypeInfo**) override { return DISP_E_BADINDEX; }
+
+    HRESULT STDMETHODCALLTYPE GetIDsOfNames(REFIID, LPOLESTR*, UINT, LCID, DISPID*) override { return DISP_E_UNKNOWNNAME; }
+
+    HRESULT STDMETHODCALLTYPE Invoke(DISPID id, REFIID, LCID, WORD, DISPPARAMS*, VARIANT*, EXCEPINFO*, UINT*) override
+    {
+        constexpr DISPID login_complete = 3; // IMsTscAxEvents::OnLoginComplete
+        if (id == login_complete) {
+            logged_on = true;
+            LogInfo << "RDP logon completed";
+        }
+        return S_OK;
+    }
+
+    bool logged_on = false;
 };
 
 constexpr wchar_t registry_key[] = L"Software\\MaaFramework\\Win32ChildSession";
@@ -308,6 +341,17 @@ void ChildDesktop::connect(const std::filesystem::path& provider, HANDLE stop)
     ComPtr<IUnknown> control;
     check_hr(get_control(window_, &control), "Get RDP ActiveX control");
     configure_client(control.Get(), client_);
+    ComPtr<IConnectionPointContainer> container;
+    ComPtr<IConnectionPoint> events;
+    check_hr(control.As(&container), "Get RDP event source");
+    check_hr(container->FindConnectionPoint(__uuidof(RdpEvents), &events), "Find RDP logon events");
+    auto logon_events = wrl::Make<LogonEvents>();
+    if (!logon_events) {
+        throw std::bad_alloc();
+    }
+    DWORD cookie = 0;
+    check_hr(events->Advise(logon_events.Get(), &cookie), "Subscribe to RDP logon");
+    OnScopeLeave([&] { events->Unadvise(cookie); });
     LogInfo << "Connecting to RDP child desktop";
     FILETIME started;
     GetSystemTimeAsFileTime(&started);
@@ -334,7 +378,8 @@ void ChildDesktop::connect(const std::filesystem::path& provider, HANDLE stop)
         if (state != 2 && GetTickCount64() >= ready_deadline) {
             break;
         }
-        if (state != 1) {
+        // WTS can report Active before Windows finishes signing in and can run an interactive task.
+        if (state != 1 || (!previous_logon && !logon_events->logged_on)) {
             continue;
         }
         const auto child = child_id();
@@ -363,7 +408,7 @@ void ChildDesktop::connect(const std::filesystem::path& provider, HANDLE stop)
         LogInfo << "Connected to RDP child desktop" << VAR(child);
         return;
     }
-    LogWarn << "Stopped waiting for an active RDP child desktop" << VAR(last_state);
+    LogWarn << "Stopped waiting for an active RDP child desktop" << VAR(last_state) << VAR(logon_events->logged_on);
     throw std::runtime_error("RDP child desktop did not connect");
 }
 
