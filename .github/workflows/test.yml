@@ -179,6 +179,8 @@ jobs:
 
             - name: Run Python testing
               shell: bash
+              env:
+                  MAA_TEST_WIN32_CHILD_SESSION: '1'
               run: |
                   python3 -m pip install ./source/binding/Python
                   python3 -m pip install -r ./test/requirements.txt
