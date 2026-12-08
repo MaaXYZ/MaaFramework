@@ -100,8 +100,12 @@ def close_launcher_before_connect(provider):
     if not ctypes.windll.kernel32.ProcessIdToSessionId(os.getpid(), ctypes.byref(session)):
         raise ctypes.WinError()
     address = rf"\\.\pipe\MaaProviderTest-{os.getpid()}"
+    # Match Task Scheduler's fresh console so redirected CI output cannot mask stale console handles.
+    startup = subprocess.STARTUPINFO()
+    startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    startup.wShowWindow = subprocess.SW_HIDE
     with Listener(address, family="AF_PIPE") as listener, subprocess.Popen(
-        [provider, "--ready-pipe", address, str(session.value)]
+        [provider, "--ready-pipe", address, str(session.value)], creationflags=subprocess.CREATE_NEW_CONSOLE, startupinfo=startup
     ) as process:
         try:
             with listener.accept() as connection:
@@ -144,6 +148,7 @@ class BundledProviderTest(unittest.TestCase):
     def test_click_on_child_desktop(self):
         import ctypes
         from ctypes import wintypes
+        from textwrap import dedent
 
         def parent_cursor():
             point = wintypes.POINT()
@@ -169,18 +174,44 @@ class BundledProviderTest(unittest.TestCase):
         clicked_bgr = list(reversed(clicked_rgb))
         keyed_rgb = b"\x77" + clicked_rgb[1:]
         keyed_bgr = list(reversed(keyed_rgb))
-        app = (
-            f"import os, tkinter as tk; w=tk.Tk(); w.title({title!r}); w.attributes('-fullscreen', True); "
-            "w.attributes('-topmost', True); w.configure(bg='#1cbeaf'); "
-            f"w.bind('<Button-1>', lambda e: w.configure(bg='#{clicked_rgb.hex()}'))\n"
-            f"w.bind('<space>', lambda e: w.configure(bg='#{keyed_rgb.hex()}'))\n"
-            "def check_lifetime():\n"
-            f"    if os.path.exists({lifetime.name!r}):\n"
-            "        w.after(500, check_lifetime)\n"
-            "    else:\n"
-            "        w.destroy()\n"
-            "check_lifetime()\nw.mainloop()"
-        )
+        typed_rgb = b"\x55" + clicked_rgb[1:]
+        typed_bgr = list(reversed(typed_rgb))
+        sample_text = "Maa42中文"
+        app = dedent(f"""\
+            import os
+            import tkinter as tk
+
+            w = tk.Tk()
+            w.title({title!r})
+            w.attributes('-fullscreen', True)
+            w.attributes('-topmost', True)
+            w.configure(bg='#1cbeaf')
+            text = tk.StringVar()
+            entry = tk.Entry(w, textvariable=text)
+            entry.pack()
+
+            def press_space(event):
+                text.set('')
+                entry.focus_set()
+                w.configure(bg='#{keyed_rgb.hex()}')
+                return 'break'
+
+            def text_changed(*_):
+                if text.get() == {sample_text!r}:
+                    w.configure(bg='#{typed_rgb.hex()}')
+
+            def check_lifetime():
+                if os.path.exists({lifetime.name!r}):
+                    w.after(500, check_lifetime)
+                else:
+                    w.destroy()
+
+            w.bind('<Button-1>', lambda e: w.configure(bg='#{clicked_rgb.hex()}'))
+            w.bind('<space>', press_space)
+            text.trace_add('write', text_changed)
+            check_lifetime()
+            w.mainloop()
+        """)
         with Toolkit.start_win32_child_session_provider() as session:
             controller = IpcController(session.connection)
             try:
@@ -197,6 +228,8 @@ class BundledProviderTest(unittest.TestCase):
                 self.assertNotEqual(parent_cursor(), (x, y), "Child click moved the main desktop cursor")
                 self.assertTrue(controller.post_click_key(0x20).wait().succeeded)  # VK_SPACE
                 wait_for_color(controller, keyed_bgr)
+                self.assertTrue(controller.post_input_text(sample_text).wait().succeeded)
+                wait_for_color(controller, typed_bgr)
             finally:
                 del controller
 
@@ -205,7 +238,7 @@ class BundledProviderTest(unittest.TestCase):
             controller = IpcController(session.connection)
             try:
                 self.assertTrue(controller.post_connection().wait().succeeded)
-                wait_for_color(controller, keyed_bgr)
+                wait_for_color(controller, typed_bgr)
             finally:
                 del controller
 

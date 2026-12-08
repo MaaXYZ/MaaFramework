@@ -73,6 +73,20 @@ bool publish(HANDLE pipe, const std::string& descriptor)
            && written == descriptor.size();
 }
 
+bool detach_console()
+{
+    DWORD mode = 0;
+    const bool console_out = GetConsoleMode(GetStdHandle(STD_OUTPUT_HANDLE), &mode);
+    const bool console_err = GetConsoleMode(GetStdHandle(STD_ERROR_HANDLE), &mode);
+    FILE* sink = nullptr;
+    // FreeConsole invalidates console handles still cached by the CRT. They can be reused by the readiness pipe.
+    if ((console_out && freopen_s(&sink, "NUL", "w", stdout) != 0) || (console_err && freopen_s(&sink, "NUL", "w", stderr) != 0)) {
+        return false;
+    }
+    FreeConsole();
+    return true;
+}
+
 int run(int argc, char** argv)
 {
     if (argc == 2 && std::string_view(argv[1]) == "--enable-child-sessions") {
@@ -84,8 +98,6 @@ int run(int argc, char** argv)
     }
     HANDLE pipe = INVALID_HANDLE_VALUE;
     if (argc == 4 && std::string_view(argv[1]) == "--ready-pipe") {
-        // Task Scheduler starts console applications interactively. Keep the child desktop visible to capture.
-        FreeConsole();
         pipe = open_ready_pipe(argv[2], argv[3], session_id);
         if (pipe == INVALID_HANDLE_VALUE) {
             std::fputs("Could not open the launcher's readiness pipe in the requested Windows session.\n", stderr);
@@ -100,6 +112,10 @@ int run(int argc, char** argv)
             CloseHandle(pipe);
         }
     });
+    // Task Scheduler starts console applications interactively. Keep the child desktop visible to capture.
+    if (pipe != INVALID_HANDLE_VALUE && !detach_console()) {
+        return EXIT_FAILURE;
+    }
 
     std::unique_ptr<MAA_CTRL_UNIT_NS::Win32ControlUnitAPI, decltype(&MaaWin32ControlUnitDestroy)> unit(
         MaaWin32ControlUnitCreate(nullptr, MaaWin32ScreencapMethod_ScreenDC, MaaWin32InputMethod_Seize, MaaWin32InputMethod_Seize),
