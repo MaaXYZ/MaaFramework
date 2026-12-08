@@ -1,0 +1,341 @@
+#ifdef _WIN32
+
+#include "ChildDesktop.h"
+
+#include <sddl.h>
+#include <shellapi.h>
+#include <wtsapi32.h>
+
+#include <vector>
+
+namespace maa::toolkit::child_session
+{
+namespace
+{
+// IMsRdpExtendedSettings is a vtable-only interface from the mstscax type library.
+constexpr IID extended_settings_iid { 0x302d8188, 0x0052, 0x4807, { 0x80, 0x6a, 0x36, 0x2b, 0x62, 0x8f, 0x9a, 0xc5 } };
+
+struct ExtendedSettings : IUnknown
+{
+    virtual HRESULT STDMETHODCALLTYPE put_Property(BSTR name, VARIANT* value) = 0;
+    virtual HRESULT STDMETHODCALLTYPE get_Property(BSTR name, VARIANT* value) = 0;
+};
+
+constexpr wchar_t registry_key[] = L"Software\\MaaFramework\\Win32ChildSession";
+constexpr DWORD no_session = 0xffffffff;
+
+void invoke(IDispatch* client, const wchar_t* name, WORD flags, Variant* value = nullptr, Variant* result = nullptr)
+{
+    DISPID member = 0;
+    LPOLESTR member_name = const_cast<wchar_t*>(name);
+    check_hr(client->GetIDsOfNames(IID_NULL, &member_name, 1, LOCALE_USER_DEFAULT, &member), "RDP member lookup");
+
+    DISPID property = DISPID_PROPERTYPUT;
+    DISPPARAMS params {};
+    if (value) {
+        params = { value, &property, 1, 1 };
+    }
+    check_hr(client->Invoke(member, IID_NULL, LOCALE_USER_DEFAULT, flags, &params, result, nullptr, nullptr), "RDP invocation");
+}
+
+void set_property(IDispatch* client, const wchar_t* name, Variant value)
+{
+    invoke(client, name, DISPATCH_PROPERTYPUT, &value);
+}
+
+// Resolve the Windows 8+ functions lazily so unsupported systems can still load MaaToolkit.
+template <typename T>
+T child_session_api(const char* name)
+{
+    auto proc = GetProcAddress(GetModuleHandleW(L"wtsapi32.dll"), name);
+    check_win32(proc != nullptr, name);
+    return reinterpret_cast<T>(proc);
+}
+
+DWORD child_id()
+{
+    DWORD child = no_session;
+    static const auto get_child = child_session_api<BOOL (*)(PULONG)>("WTSGetChildSessionId");
+    if (!get_child(&child) && GetLastError() != ERROR_NOT_FOUND) {
+        check_win32(FALSE, "WTSGetChildSessionId");
+    }
+    return child;
+}
+
+WTSINFOW session_info(DWORD id)
+{
+    LPWSTR buffer = nullptr;
+    DWORD length = 0;
+    check_win32(WTSQuerySessionInformationW(nullptr, id, WTSSessionInfo, &buffer, &length), "WTSSessionInfo");
+    std::unique_ptr<WCHAR, decltype(&WTSFreeMemory)> info(buffer, &WTSFreeMemory);
+    if (length < sizeof(WTSINFOW)) {
+        throw std::runtime_error("Incomplete Windows session information");
+    }
+    return *reinterpret_cast<WTSINFOW*>(buffer);
+}
+
+std::wstring sid_text(PSID sid)
+{
+    LPWSTR text = nullptr;
+    check_win32(ConvertSidToStringSidW(sid, &text), "ConvertSidToStringSid");
+    LocalMemory owned_text(text);
+    return text;
+}
+
+std::wstring current_account()
+{
+    HANDLE raw = nullptr;
+    check_win32(OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &raw), "Query current account");
+    Handle token(raw);
+    DWORD length = 0;
+    GetTokenInformation(token.get(), TokenUser, nullptr, 0, &length);
+    if (GetLastError() != ERROR_INSUFFICIENT_BUFFER) {
+        check_win32(FALSE, "Query current SID");
+    }
+    std::vector<BYTE> buffer(length);
+    check_win32(GetTokenInformation(token.get(), TokenUser, buffer.data(), length, &length), "Query current SID");
+    return sid_text(reinterpret_cast<TOKEN_USER*>(buffer.data())->User.Sid);
+}
+
+std::wstring user_sid_for_session(DWORD id)
+{
+    auto query_name = [id](WTS_INFO_CLASS field) {
+        LPWSTR buffer = nullptr;
+        DWORD length = 0;
+        check_win32(WTSQuerySessionInformationW(nullptr, id, field, &buffer, &length), "WTS session account");
+        std::unique_ptr<WCHAR, decltype(&WTSFreeMemory)> data(buffer, &WTSFreeMemory);
+        return std::wstring(data.get());
+    };
+    const auto account = query_name(WTSDomainName) + L"\\" + query_name(WTSUserName);
+    DWORD sid_length = 0;
+    DWORD domain_length = 0;
+    SID_NAME_USE type {};
+    LookupAccountNameW(nullptr, account.c_str(), nullptr, &sid_length, nullptr, &domain_length, &type);
+    if (GetLastError() != ERROR_INSUFFICIENT_BUFFER) {
+        check_win32(FALSE, "LookupAccountName");
+    }
+    std::vector<BYTE> sid(sid_length);
+    std::wstring domain(domain_length, L'\0');
+    check_win32(
+        LookupAccountNameW(nullptr, account.c_str(), sid.data(), &sid_length, domain.data(), &domain_length, &type),
+        "LookupAccountName");
+    return sid_text(sid.data());
+}
+
+void enable_sessions(const std::filesystem::path& provider)
+{
+    BOOL enabled = FALSE;
+    static const auto is_enabled = child_session_api<BOOL (*)(PBOOL)>("WTSIsChildSessionsEnabled");
+    static const auto enable = child_session_api<BOOL (*)(BOOL)>("WTSEnableChildSessions");
+    check_win32(is_enabled(&enabled), "WTSIsChildSessionsEnabled");
+    if (enabled || enable(TRUE)) {
+        return;
+    }
+    const auto error = GetLastError();
+    if (error != ERROR_ACCESS_DENIED && error != ERROR_PRIVILEGE_NOT_HELD && error != ERROR_ELEVATION_REQUIRED) {
+        throw std::system_error(error, std::system_category(), "WTSEnableChildSessions");
+    }
+    SHELLEXECUTEINFOW launch { sizeof(launch) };
+    launch.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
+    launch.lpVerb = L"runas";
+    const auto directory = provider.parent_path();
+    launch.lpDirectory = directory.c_str();
+    launch.lpFile = provider.c_str();
+    launch.lpParameters = L"--enable-child-sessions";
+    launch.nShow = SW_HIDE;
+    check_win32(ShellExecuteExW(&launch), "Authorize Windows child sessions");
+    Handle helper(launch.hProcess);
+    DWORD status = 1;
+    if (WaitForSingleObject(helper.get(), 30000) != WAIT_OBJECT_0 || !GetExitCodeProcess(helper.get(), &status) || status != 0) {
+        throw std::runtime_error("Windows could not enable child sessions");
+    }
+}
+
+LONGLONG saved_logon(const std::wstring& name)
+{
+    LONGLONG value = 0;
+    DWORD size = sizeof(value);
+    const auto status = RegGetValueW(HKEY_CURRENT_USER, registry_key, name.c_str(), RRF_RT_REG_QWORD, nullptr, &value, &size);
+    return status == ERROR_SUCCESS ? value : 0;
+}
+
+std::wstring marker_name(DWORD parent, DWORD child)
+{
+    return std::to_wstring(parent) + L"-" + std::to_wstring(child);
+}
+
+void configure_client(IUnknown* control, ComPtr<IDispatch>& client)
+{
+    ComPtr<ExtendedSettings> extended;
+    check_hr(control->QueryInterface(extended_settings_iid, reinterpret_cast<void**>(extended.GetAddressOf())), "IMsRdpExtendedSettings");
+    Variant enabled(true);
+    check_hr(extended->put_Property(Variant(L"ConnectToChildSession").bstrVal, &enabled), "ConnectToChildSession");
+    check_hr(control->QueryInterface(IID_PPV_ARGS(&client)), "RDP ActiveX IDispatch");
+    set_property(client.Get(), L"Server", Variant(L"localhost"));
+    set_property(client.Get(), L"DesktopWidth", Variant(1920L));
+    set_property(client.Get(), L"DesktopHeight", Variant(1080L));
+    set_property(client.Get(), L"ColorDepth", Variant(32L));
+
+    Variant advanced;
+    invoke(client.Get(), L"AdvancedSettings8", DISPATCH_PROPERTYGET, nullptr, &advanced);
+    if (advanced.vt != VT_DISPATCH || !advanced.pdispVal) {
+        throw std::runtime_error("RDP advanced settings unavailable");
+    }
+    set_property(advanced.pdispVal, L"EnableCredSspSupport", Variant(true));
+    set_property(advanced.pdispVal, L"EnableAutoReconnect", Variant(false));
+    set_property(advanced.pdispVal, L"RedirectClipboard", Variant(false));
+    set_property(advanced.pdispVal, L"RedirectDrives", Variant(false));
+}
+
+} // namespace
+
+bool pump(HANDLE stop, DWORD timeout)
+{
+    if (MsgWaitForMultipleObjectsEx(stop ? 1 : 0, stop ? &stop : nullptr, timeout, QS_ALLINPUT, MWMO_INPUTAVAILABLE) == WAIT_FAILED) {
+        check_win32(FALSE, "RDP message pump");
+    }
+    MSG msg {};
+    while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+        if (msg.message == WM_QUIT) {
+            return false;
+        }
+        TranslateMessage(&msg);
+        DispatchMessageW(&msg);
+    }
+    return !stop || WaitForSingleObject(stop, 0) == WAIT_TIMEOUT;
+}
+
+bool ChildDesktop::connected() const
+{
+    Variant state;
+    invoke(client_.Get(), L"Connected", DISPATCH_PROPERTYGET, nullptr, &state);
+    return state.vt == VT_I2 && state.iVal == 1;
+}
+
+void ChildDesktop::verify_session() const
+{
+    if (!connected() || child_id() != session_id_) {
+        throw std::runtime_error("The RDP child desktop has disconnected");
+    }
+    const auto info = session_info(session_id_);
+    if (info.State != WTSActive || info.LogonTime.QuadPart != logon_time_) {
+        throw std::runtime_error("The RDP child desktop changed during Provider launch");
+    }
+}
+
+void ChildDesktop::connect(const std::filesystem::path& provider, HANDLE stop)
+{
+    // Named-object lifetime, rather than mutex ownership, also covers two calls from the same thread.
+    reservation_.reset(CreateMutexW(nullptr, FALSE, L"Global\\MaaFramework.Win32ChildSession"));
+    const auto reservation_error = GetLastError();
+    check_win32(reservation_ != nullptr, "Reserve child session");
+    if (reservation_error == ERROR_ALREADY_EXISTS) {
+        throw std::runtime_error("Another Toolkit client owns the child session");
+    }
+
+    DWORD parent = no_session;
+    check_win32(ProcessIdToSessionId(GetCurrentProcessId(), &parent), "Parent session ID");
+    user_sid_ = current_account();
+    if (user_sid_for_session(parent) != user_sid_) {
+        throw std::runtime_error("The caller must be signed in as the desktop owner");
+    }
+    enable_sessions(provider);
+    DWORD previous = child_id();
+    LONGLONG previous_logon = 0;
+    if (previous != no_session) {
+        const auto info = session_info(previous);
+        previous_logon = info.LogonTime.QuadPart;
+        if (previous == parent || info.State != WTSDisconnected || !previous_logon
+            || saved_logon(marker_name(parent, previous)) != previous_logon || user_sid_for_session(previous) != user_sid_) {
+            throw std::runtime_error("An existing child desktop is active or belongs to another client");
+        }
+    }
+
+    atl_ = LoadLibraryExW(L"atl.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    check_win32(atl_ != nullptr, "Load Windows ActiveX host");
+    using Init = BOOL(WINAPI*)();
+    using GetControl = HRESULT(WINAPI*)(HWND, IUnknown**);
+    auto init = reinterpret_cast<Init>(GetProcAddress(atl_, "AtlAxWinInit"));
+    auto get_control = reinterpret_cast<GetControl>(GetProcAddress(atl_, "AtlAxGetControl"));
+    if (!init || !get_control || !init()) {
+        throw std::runtime_error("Windows ActiveX hosting unavailable");
+    }
+    // Keep the apartment and its hidden host alive until the API handle is destroyed.
+    window_ = CreateWindowExW(
+        WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
+        L"AtlAxWin",
+        L"{A0C63C30-F08D-4AB4-907C-34905D770C7D}",
+        WS_POPUP,
+        0,
+        0,
+        1920,
+        1080,
+        nullptr,
+        nullptr,
+        GetModuleHandleW(nullptr),
+        nullptr);
+    check_win32(window_ != nullptr, "Create RDP ActiveX window");
+    ComPtr<IUnknown> control;
+    check_hr(get_control(window_, &control), "Get RDP ActiveX control");
+    configure_client(control.Get(), client_);
+    invoke(client_.Get(), L"Connect", DISPATCH_METHOD);
+
+    const auto deadline = GetTickCount64() + 60000;
+    while (GetTickCount64() < deadline && pump(stop, 100)) {
+        if (!connected()) {
+            continue;
+        }
+        const auto child = child_id();
+        if (child == no_session || !child || child == parent) {
+            continue;
+        }
+        const auto info = session_info(child);
+        if (info.State != WTSActive || !info.LogonTime.QuadPart) {
+            continue;
+        }
+        if ((previous != no_session && (previous != child || previous_logon != info.LogonTime.QuadPart))
+            || user_sid_for_session(child) != user_sid_) {
+            throw std::runtime_error("Child desktop identity changed");
+        }
+        const auto name = marker_name(parent, child);
+        const auto status =
+            RegSetKeyValueW(HKEY_CURRENT_USER, registry_key, name.c_str(), REG_QWORD, &info.LogonTime, sizeof(info.LogonTime));
+        if (status != ERROR_SUCCESS) {
+            throw std::system_error(status, std::system_category(), "Remember child desktop logon");
+        }
+        session_id_ = child;
+        logon_time_ = info.LogonTime.QuadPart;
+        return;
+    }
+    throw std::runtime_error("RDP child desktop did not connect");
+}
+
+ChildDesktop::~ChildDesktop()
+{
+    if (client_) {
+        // Disconnect this specific client, never a numeric WTS ID which may have been reused.
+        try {
+            invoke(client_.Get(), L"Disconnect", DISPATCH_METHOD);
+            const auto deadline = GetTickCount64() + 5000;
+            while (session_id_ && child_id() == session_id_ && GetTickCount64() < deadline) {
+                auto info = session_info(session_id_);
+                if (info.LogonTime.QuadPart != logon_time_ || info.State == WTSDisconnected || !pump(nullptr, 50)) {
+                    break;
+                }
+            }
+        }
+        catch (const std::exception&) {
+            // The control or its WTS session may already have disconnected.
+        }
+        client_.Reset();
+    }
+    if (window_) {
+        DestroyWindow(window_);
+    }
+    if (atl_) {
+        FreeLibrary(atl_);
+    }
+}
+} // namespace maa::toolkit::child_session
+
+#endif

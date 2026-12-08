@@ -1,12 +1,16 @@
 # RFC · IPC 控制器与随包分发的 Controller Provider
 
-通用 UI 和 Tasker 在主会话运行。Windows 分身的调用顺序是**打开子会话并启动 Provider → 创建 IPC 控制器 → 按现有流程连接并绑定 Tasker**。本文供上层开发者评审，符号和 release 布局均为提案。[C 接口声明](../../rfcs/ipc-controller/api.h) · [English](../../en_us/rfcs/IpcController.md)
+通用 UI 和 Tasker 在主会话运行。Windows 分身的调用顺序是**打开子会话并启动 Provider → 创建 IPC 控制器 → 按现有流程连接并绑定 Tasker**。[控制器接口](../../../include/MaaFramework/Instance/MaaController.h) · [子会话接口](../../../include/MaaToolkit/Win32ChildSession/MaaToolkitWin32ChildSession.h) · [English](../../en_us/rfcs/IpcController.md)
 
 ## 通用 UI 怎么调用
 
 以下片段在 UI 的工作线程中执行，`tasker` 是 UI 已持有的 Tasker。
 
 ```c
+#include <stddef.h>
+#include <MaaFramework/MaaAPI.h>
+#include <MaaToolkit/MaaToolkitAPI.h>
+
 MaaStringBuffer* connection = MaaStringBufferCreate();
 MaaToolkitWin32ChildSession* session = MaaToolkitWin32ChildSessionStartProvider(connection);
 MaaController* ctrl = session ? MaaIpcControllerCreate(MaaStringBufferGet(connection)) : NULL;
@@ -34,13 +38,13 @@ Windows release 必须包含 `bin/MaaControllerProvider.exe`、同架构的 Win3
 
 March7thAssistant 已用本机 RDP 子会话分离两个桌面的输入，并按会话 ID 启动程序。Toolkit 在一次启动调用中处理这两步，以及 Windows 首次启用子会话所需的系统授权。用户取消或 Windows 不支持时按启动失败处理。[March7thAssistant 的会话内启动](https://github.com/moesnow/March7thAssistant/blob/4f54dd23624a45b7a735d27a7e5842f9765761a8/utils/desktop_twin.py#L263-L280) · [Windows Child Sessions](https://learn.microsoft.com/en-us/windows/win32/termserv/child-sessions)
 
-实现验收使用解压后的 Windows release。通用 UI 应能走通上面的调用顺序，取得子桌面应用的截图并向其发送点击，同时用户仍可在主桌面正常使用鼠标。
+在解压后的 Windows release 上，可设置 `MAA_TEST_WIN32_CHILD_SESSION=1` 并运行 [IPC 测试](../../../test/python/test_ipc_controller.py)。它在子桌面启动测试窗口，通过截图定位窗口并验证点击后的颜色变化。人工验收时可同时检查主桌面鼠标仍能正常使用。
 
 ## 连接其他 Provider
 
 Provider 始终监听，控制器始终连接。Provider 绑定本机回环端口后交付一份 UTF-8 JSON 连接串，例如 `{"endpoint":"tcp://127.0.0.1:49321","token":"<token>"}`。端口由系统分配，随机令牌仅在本次启动有效。在 Windows 分身中，Toolkit 把整串返回给 UI。独立运行 EXE 时，标准输出的第一行给启动方同样的连接串，诊断输出走标准错误。启动方应将连接串作为凭据处理。随包 EXE 为一次控制连接服务，连接结束后退出。
 
-未来手机上的 Provider 也可交付同一格式。以已授权的 Android USB 设备为例，PC 用 `adb -s SERIAL forward tcp:0 tcp:<手机监听端口>` 建立转发，将连接串的端口改为 ADB 返回的 PC 端口，保留令牌，直接调用 `MaaIpcControllerCreate`。结束后移除本次转发。PI V2 只需增加 `{"name":"Desktop","type":"Ipc"}` 这一类控制器条目，启动本机分身或选择现有设备由通用 UI 负责。
+未来手机上的 Provider 也可交付同一格式。以已授权的 Android USB 设备为例，PC 用 `adb -s SERIAL forward tcp:0 tcp:<手机监听端口>` 建立转发，将连接串的端口改为 ADB 返回的 PC 端口，保留令牌，直接调用 `MaaIpcControllerCreate`。结束后移除本次转发。PI V2 后续可增加 `{"name":"Desktop","type":"Ipc"}` 这一类控制器条目，启动本机分身或选择现有设备由通用 UI 负责。
 
 ## Provider 协议 v1
 

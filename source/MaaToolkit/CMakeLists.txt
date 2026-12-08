@@ -68,6 +68,7 @@ install(
     ARCHIVE DESTINATION lib)
 
 if(WIN32)
+    target_link_libraries(MaaToolkit PRIVATE wtsapi32 taskschd ole32 oleaut32 shell32 advapi32 user32)
     install(
         FILES $<TARGET_PDB_FILE:MaaToolkit>
         DESTINATION symbol

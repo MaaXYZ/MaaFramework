@@ -1,6 +1,7 @@
 #include "MaaFramework/MaaAPI.h"
 
 #include "Controller/ControllerAgent.h"
+#include "Controller/IpcControlUnit.h"
 #include "Global/OptionMgr.h"
 #include "Global/PluginMgr.h"
 #include "LibraryHolder/ControlUnit.h"
@@ -142,6 +143,12 @@ MaaController* MaaAndroidNativeControllerCreate(const char* config_json)
 
     return new MAA_CTRL_NS::ControllerAgent(std::move(control_unit));
 #endif
+}
+
+MaaController* MaaIpcControllerCreate(const char* connection)
+{
+    auto unit = MAA_CTRL_NS::create_ipc_control_unit(connection);
+    return unit ? new MAA_CTRL_NS::ControllerAgent(std::move(unit)) : nullptr;
 }
 
 MaaController* MaaCustomControllerCreate(MaaCustomControllerCallbacks* controller, void* controller_arg)

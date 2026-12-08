@@ -1,9 +1,11 @@
 import ctypes
 import json
+import weakref
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Optional, Union
 
+from .buffer import StringBuffer
 from .define import *
 from .library import Library
 
@@ -113,6 +115,35 @@ class PortalHelper:
 
     def set_restore_token(self, token: str):
         Library.toolkit().MaaToolkitPortalHelperSetRestoreToken(self._handle, token.encode("utf-8"))
+
+
+class Win32ChildSession:
+    """Keep this session open until its controller and bound tasker have been released."""
+
+    def __init__(self):
+        api = Library.toolkit()
+        start = api.MaaToolkitWin32ChildSessionStartProvider
+        start.restype = MaaToolkitWin32ChildSessionHandle
+        start.argtypes = [MaaStringBufferHandle]
+        destroy = api.MaaToolkitWin32ChildSessionDestroy
+        destroy.restype = None
+        destroy.argtypes = [MaaToolkitWin32ChildSessionHandle]
+
+        buffer = StringBuffer()
+        handle = start(buffer._handle)
+        if not handle:
+            raise RuntimeError("Failed to start the Windows child-session Provider")
+        self._finalizer = weakref.finalize(self, destroy, handle)
+        self.connection = buffer.get()
+
+    def close(self) -> None:
+        self._finalizer()
+
+    def __enter__(self) -> "Win32ChildSession":
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
 
 
 class Toolkit:
@@ -250,6 +281,11 @@ class Toolkit:
             return devices
         finally:
             api.MaaToolkitIOSDeviceListDestroy(handle)
+
+    @staticmethod
+    def start_win32_child_session_provider() -> Win32ChildSession:
+        """Open the Windows child desktop and start its Provider. Call on a UI worker thread."""
+        return Win32ChildSession()
 
     @staticmethod
     def find_desktop_windows() -> list[DesktopWindow]:

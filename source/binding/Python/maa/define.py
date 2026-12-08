@@ -46,6 +46,7 @@ __all__ = [
     "MaaToolkitAdbDeviceHandle",
     "MaaToolkitDesktopWindowListHandle",
     "MaaToolkitDesktopWindowHandle",
+    "MaaToolkitWin32ChildSessionHandle",
     "MaaToolkitGamescopeInstanceListHandle",
     "MaaToolkitGamescopeInstanceHandle",
     "MaaToolkitPortalHelperHandle",
@@ -792,6 +793,7 @@ MaaToolkitAdbDeviceListHandle = ctypes.c_void_p
 MaaToolkitAdbDeviceHandle = ctypes.c_void_p
 MaaToolkitDesktopWindowListHandle = ctypes.c_void_p
 MaaToolkitDesktopWindowHandle = ctypes.c_void_p
+MaaToolkitWin32ChildSessionHandle = ctypes.c_void_p
 
 MaaToolkitGamescopeInstanceListHandle = ctypes.c_void_p
 MaaToolkitGamescopeInstanceHandle = ctypes.c_void_p

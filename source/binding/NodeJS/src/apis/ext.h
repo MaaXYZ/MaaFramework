@@ -88,6 +88,7 @@ struct ExtContext : public maajs::NativeClassBase
     maajs::FunctionRefType controllerCtor;
     maajs::FunctionRefType adbControllerCtor;
     maajs::FunctionRefType iosControllerCtor;
+    maajs::FunctionRefType ipcControllerCtor;
     maajs::FunctionRefType win32ControllerCtor;
     maajs::FunctionRefType macosControllerCtor;
     maajs::FunctionRefType playcoverControllerCtor;
@@ -103,6 +104,7 @@ struct ExtContext : public maajs::NativeClassBase
     maajs::FunctionRefType taskerCtor;
     maajs::FunctionRefType contextCtor;
     std::optional<maajs::FunctionRefType> clientCtor;
+    std::optional<maajs::FunctionRefType> win32ChildSessionCtor;
     std::optional<maajs::FunctionRefType> portalHelperCtor;
 
     HandleMap<MaaResource> resources;
@@ -119,6 +121,7 @@ struct ExtContext : public maajs::NativeClassBase
         marker(controllerCtor.Value());
         marker(adbControllerCtor.Value());
         marker(iosControllerCtor.Value());
+        marker(ipcControllerCtor.Value());
         marker(win32ControllerCtor.Value());
         marker(macosControllerCtor.Value());
         marker(playcoverControllerCtor.Value());
@@ -135,6 +138,9 @@ struct ExtContext : public maajs::NativeClassBase
         marker(contextCtor.Value());
         if (clientCtor) {
             marker(clientCtor->Value());
+        }
+        if (win32ChildSessionCtor) {
+            marker(win32ChildSessionCtor->Value());
         }
         if (portalHelperCtor) {
             marker(portalHelperCtor->Value());

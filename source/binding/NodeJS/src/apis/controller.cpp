@@ -13,6 +13,9 @@
 #include "ext.h"
 #include "ios.h"
 #include "portal.h"
+#ifdef MAA_JS_WITH_TOOLKIT
+#include "win32_child_session.h"
+#endif
 
 namespace
 {
@@ -558,6 +561,36 @@ maajs::ValueType load_ios_controller(maajs::EnvType env)
     return ctor;
 }
 
+IpcControllerImpl* IpcControllerImpl::ctor(const maajs::CallbackInfo& info)
+{
+    auto [connection] = maajs::UnWrapArgs<std::tuple<std::string>, void>(info);
+    if (connection.find('\0') != std::string::npos) {
+        throw maajs::MaaError { "connection contains a NUL character" };
+    }
+    auto* ctrl = MaaIpcControllerCreate(connection.c_str());
+    return ctrl ? new IpcControllerImpl(ctrl, true) : nullptr;
+}
+
+maajs::ValueType load_ipc_controller(maajs::EnvType env)
+{
+    maajs::FunctionType ctor;
+    maajs::NativeClass<IpcControllerImpl>::init<ControllerImpl>(env, ctor, &ExtContext::get(env)->controllerCtor);
+    ExtContext::get(env)->ipcControllerCtor = maajs::PersistentFunction(ctor);
+    return ctor;
+}
+
+maajs::PromiseType Win32ControllerImpl::start_child_session_provider(maajs::EnvType env)
+{
+#ifdef MAA_JS_WITH_TOOLKIT
+    auto worker = new maajs::AsyncWork<std::optional<Win32ChildSession>>(env, Win32ChildSession::start);
+    worker->Queue();
+    return worker->Promise();
+#else
+    std::ignore = env;
+    throw_toolkit_unavailable("Win32Controller.start_child_session_provider");
+#endif
+}
+
 maajs::PromiseType Win32ControllerImpl::find(maajs::EnvType env)
 {
 #ifdef MAA_JS_WITH_TOOLKIT
@@ -605,6 +638,7 @@ Win32ControllerImpl* Win32ControllerImpl::ctor(const maajs::CallbackInfo& info)
 void Win32ControllerImpl::init_proto(maajs::ObjectType, maajs::FunctionType ctor)
 {
     MAA_BIND_FUNC(ctor, "find", find);
+    MAA_BIND_FUNC(ctor, "start_child_session_provider", start_child_session_provider);
 }
 
 maajs::ValueType load_win32_controller(maajs::EnvType env)
@@ -612,6 +646,11 @@ maajs::ValueType load_win32_controller(maajs::EnvType env)
     maajs::FunctionType ctor;
     maajs::NativeClass<Win32ControllerImpl>::init<ControllerImpl>(env, ctor, &ExtContext::get(env)->controllerCtor);
     ExtContext::get(env)->win32ControllerCtor = maajs::PersistentFunction(ctor);
+#ifdef MAA_JS_WITH_TOOLKIT
+    maajs::FunctionType session_ctor;
+    maajs::NativeClass<Win32ChildSessionImpl>::init(env, session_ctor);
+    ExtContext::get(env)->win32ChildSessionCtor = maajs::PersistentFunction(session_ctor);
+#endif
     return ctor;
 }
 

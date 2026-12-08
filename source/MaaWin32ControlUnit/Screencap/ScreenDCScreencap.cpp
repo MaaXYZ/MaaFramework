@@ -8,44 +8,23 @@ MAA_CTRL_UNIT_NS_BEGIN
 
 std::optional<cv::Mat> ScreenDCScreencap::screencap()
 {
-    if (!hwnd_) {
-        LogError << "hwnd_ is nullptr";
-        return std::nullopt;
+    POINT origin {};
+    RECT rect { 0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN) };
+    if (hwnd_) {
+        if (!ensure_foreground_with_cooldown(hwnd_)) {
+            LogWarn << "Failed to ensure foreground window before screencap";
+        }
+        if (!ensure_window_on_screen(hwnd_)) {
+            LogWarn << "Failed to ensure window on screen";
+        }
+        if (!GetClientRect(hwnd_, &rect) || !ClientToScreen(hwnd_, &origin)) {
+            LogError << "Failed to locate client area" << GetLastError();
+            return std::nullopt;
+        }
     }
 
-    if (!ensure_foreground_with_cooldown(hwnd_)) {
-        LogWarn << "Failed to ensure foreground window before screencap";
-    }
-
-    // Ensure the window is fully visible on the monitor before screencap
-    if (!ensure_window_on_screen(hwnd_)) {
-        LogWarn << "Failed to ensure window on screen";
-    }
-
-    // 获取窗口在屏幕上的位置
-    RECT window_rect = { 0 };
-    if (!GetWindowRect(hwnd_, &window_rect)) {
-        LogError << "GetWindowRect failed, error code: " << GetLastError();
-        return std::nullopt;
-    }
-
-    // 获取客户区大小
-    RECT client_rect = { 0 };
-    if (!GetClientRect(hwnd_, &client_rect)) {
-        LogError << "GetClientRect failed, error code: " << GetLastError();
-        return std::nullopt;
-    }
-
-    // 计算客户区在屏幕上的位置
-    POINT client_top_left = { client_rect.left, client_rect.top };
-    if (!ClientToScreen(hwnd_, &client_top_left)) {
-        LogError << "ClientToScreen failed, error code: " << GetLastError();
-        return std::nullopt;
-    }
-
-    int width = client_rect.right - client_rect.left;
-    int height = client_rect.bottom - client_rect.top;
-
+    int width = rect.right - rect.left;
+    int height = rect.bottom - rect.top;
     if (width <= 0 || height <= 0) {
         LogError << "Invalid window size" << VAR(width) << VAR(height);
         return std::nullopt;
@@ -84,31 +63,32 @@ std::optional<cv::Mat> ScreenDCScreencap::screencap()
         return std::nullopt;
     }
 
-    bitmap = CreateCompatibleBitmap(screen_dc, width, height);
-    if (!bitmap) {
-        LogError << "CreateCompatibleBitmap failed, error code: " << GetLastError();
+    // RDP may use a different native color depth. Request top-down BGRA pixels explicitly.
+    BITMAPINFO info {};
+    info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    info.bmiHeader.biWidth = width;
+    info.bmiHeader.biHeight = -height;
+    info.bmiHeader.biPlanes = 1;
+    info.bmiHeader.biBitCount = 32;
+    info.bmiHeader.biCompression = BI_RGB;
+    void* pixels = nullptr;
+    bitmap = CreateDIBSection(screen_dc, &info, DIB_RGB_COLORS, &pixels, nullptr, 0);
+    if (!bitmap || !pixels) {
+        LogError << "CreateDIBSection failed" << GetLastError();
         return std::nullopt;
     }
 
     old_obj = SelectObject(mem_dc, bitmap);
     if (!old_obj) {
-        LogError << "SelectObject failed, error code: " << GetLastError();
+        LogError << "SelectObject failed" << GetLastError();
         return std::nullopt;
     }
 
-    // 从屏幕DC复制客户区内容
-    if (!BitBlt(mem_dc, 0, 0, width, height, screen_dc, client_top_left.x, client_top_left.y, SRCCOPY)) {
-        LogError << "BitBlt failed, error code: " << GetLastError();
+    if (!BitBlt(mem_dc, 0, 0, width, height, screen_dc, origin.x, origin.y, SRCCOPY) || !GdiFlush()) {
+        LogError << "Screen copy failed" << GetLastError();
         return std::nullopt;
     }
-
-    cv::Mat mat(height, width, CV_8UC4);
-    if (!GetBitmapBits(bitmap, width * height * 4, mat.data)) {
-        LogError << "GetBitmapBits failed, error code: " << GetLastError();
-        return std::nullopt;
-    }
-
-    return bgra_to_bgr(mat);
+    return bgra_to_bgr(cv::Mat(height, width, CV_8UC4, pixels));
 }
 
 MAA_CTRL_UNIT_NS_END

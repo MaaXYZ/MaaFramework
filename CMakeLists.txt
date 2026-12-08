@@ -23,6 +23,7 @@ option(WITH_NODEJS_BINDING "build with nodejs binding" OFF)
 option(WITH_QUICKJS_BINDING "build with quickjs binding" OFF)
 
 option(WITH_MAA_AGENT "build with MaaAgent" ON)
+option(WITH_IPC_CONTROLLER "build with IPC controller" ${WITH_MAA_AGENT})
 option(WITH_NCNN "build with ncnn inference backend (Android only)" ${ANDROID})
 
 option(BUILD_SAMPLE "build a demo" OFF)
@@ -90,7 +91,7 @@ if (WITH_LINUX_CONTROLLER AND (NOT LINUX OR ANDROID))
     set(WITH_LINUX_CONTROLLER OFF)
 endif ()
 
-if(WITH_MAA_AGENT)
+if(WITH_MAA_AGENT OR WITH_IPC_CONTROLLER)
     find_package(cppzmq REQUIRED)
 endif()
 

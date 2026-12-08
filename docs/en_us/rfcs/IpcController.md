@@ -1,12 +1,16 @@
 # RFC · IPC Controller and bundled Controller Provider
 
-The general-purpose UI and Tasker run in the main session. The Windows flow is **open the child session and start the Provider → create the IPC controller → connect and bind it to the Tasker as usual**. The API and release layout are proposed for integration review. [C declarations](../../rfcs/ipc-controller/api.h) · [简体中文](../../zh_cn/rfcs/IpcController.md)
+The general-purpose UI and Tasker run in the main session. The Windows flow is **open the child session and start the Provider → create the IPC controller → connect and bind it to the Tasker as usual**. [Controller API](../../../include/MaaFramework/Instance/MaaController.h) · [Child session API](../../../include/MaaToolkit/Win32ChildSession/MaaToolkitWin32ChildSession.h) · [简体中文](../../zh_cn/rfcs/IpcController.md)
 
 ## Calling from a UI
 
 Run this fragment on a UI worker thread. The UI already owns `tasker`.
 
 ```c
+#include <stddef.h>
+#include <MaaFramework/MaaAPI.h>
+#include <MaaToolkit/MaaToolkitAPI.h>
+
 MaaStringBuffer* connection = MaaStringBufferCreate();
 MaaToolkitWin32ChildSession* session = MaaToolkitWin32ChildSessionStartProvider(connection);
 MaaController* ctrl = session ? MaaIpcControllerCreate(MaaStringBufferGet(connection)) : NULL;
@@ -34,13 +38,13 @@ The Windows release must include `bin/MaaControllerProvider.exe`, the Win32 Cont
 
 March7thAssistant uses a loopback RDP child session to separate desktop input and launches programs by session ID. Toolkit handles both steps in the startup call, including any Windows authorization needed to enable child sessions for the first time. Cancellation by the user or missing Windows support results in startup failure. [March7thAssistant session launcher](https://github.com/moesnow/March7thAssistant/blob/4f54dd23624a45b7a735d27a7e5842f9765761a8/utils/desktop_twin.py#L263-L280) · [Windows Child Sessions](https://learn.microsoft.com/en-us/windows/win32/termserv/child-sessions)
 
-Implementation acceptance uses an extracted Windows release. A general-purpose UI should be able to follow the sequence above, capture an application on the child desktop and click it while the user continues to use the mouse on the main desktop.
+With an extracted Windows release, set `MAA_TEST_WIN32_CHILD_SESSION=1` and run the [IPC tests](../../../test/python/test_ipc_controller.py). The test opens a window on the child desktop, locates it in a screenshot and verifies that a click changes its color. During manual acceptance, also check that the mouse remains usable on the main desktop.
 
 ## Connecting to other Providers
 
 The Provider always listens and the controller always connects. Once bound to a loopback port, the Provider supplies a UTF-8 JSON connection string such as `{"endpoint":"tcp://127.0.0.1:49321","token":"<token>"}`. The OS allocates the port. The random token is valid for this launch only. For a Windows child desktop, Toolkit passes the whole string to the UI. When run standalone, the executable writes the same connection string to the first line of standard output and diagnostics to standard error. The launcher should treat the string as a credential. The bundled executable serves one control connection and exits when that connection ends.
 
-A future phone Provider can supply the same format. For an authorized Android USB device, the PC can run `adb -s SERIAL forward tcp:0 tcp:<phone listening port>`, substitute the PC port returned by ADB into the string, keep the token and call `MaaIpcControllerCreate` directly. Remove that forward when finished. PI V2 only needs a controller entry such as `{"name":"Desktop","type":"Ipc"}`. The UI handles starting a local child desktop or selecting an existing device.
+A future phone Provider can supply the same format. For an authorized Android USB device, the PC can run `adb -s SERIAL forward tcp:0 tcp:<phone listening port>`, substitute the PC port returned by ADB into the string, keep the token and call `MaaIpcControllerCreate` directly. Remove that forward when finished. A future PI V2 controller entry could take the form `{"name":"Desktop","type":"Ipc"}`. The UI handles starting a local child desktop or selecting an existing device.
 
 ## Provider protocol v1
 
