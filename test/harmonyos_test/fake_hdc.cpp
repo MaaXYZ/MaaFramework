@@ -15,6 +15,7 @@
 #include <vector>
 
 #include <meojson/json.hpp>
+#include <opencv2/imgproc.hpp>
 
 #include "MaaUtils/Encoding.h"
 #include "MaaUtils/ImageIo.h"
@@ -35,7 +36,7 @@ namespace
 constexpr std::string_view kDeviceTempDir = "/data/local/tmp/";
 constexpr std::string_view kBundle = "com.example.app";
 
-constexpr std::array<std::string_view, 32> kScenarios = {
+constexpr std::array<std::string_view, 33> kScenarios = {
     "connect",
     "auto_single",
     "auto_empty",
@@ -68,7 +69,20 @@ constexpr std::array<std::string_view, 32> kScenarios = {
     "geometry_late_physical_size",
     "geometry_stale_layout_transition",
     "geometry_orientation_flip",
+    "pipeline",
 };
+
+// The "pipeline" scenario renders a deterministic 1128x2444 physical frame with
+// a white block at [508, 1166, 112, 112] (black dot centered inside). After the
+// framework scales it to a 720x1560 target, the block sits at [324, 744, 72, 72]
+// and its center (360, 780) maps back to the physical center (564, 1222).
+constexpr int kPipelineWidth = 1128;
+constexpr int kPipelineHeight = 2444;
+constexpr int kPipelineBlockX = 508;
+constexpr int kPipelineBlockY = 1166;
+constexpr int kPipelineBlockSize = 112;
+constexpr int kPipelineDotOffset = 44;
+constexpr int kPipelineDotSize = 25;
 
 long long current_process_id()
 {
@@ -143,6 +157,30 @@ bool write_image(const std::filesystem::path& path, const cv::Size& size)
 {
     const cv::Mat image(size.height, size.width, CV_8UC3, cv::Scalar(17, 42, 93));
     return MAA_NS::imwrite(path, image);
+}
+
+bool write_pipeline_image(const std::filesystem::path& path)
+{
+    cv::Mat image(kPipelineHeight, kPipelineWidth, CV_8UC3, cv::Scalar(0, 0, 0));
+    cv::rectangle(
+        image,
+        cv::Rect(kPipelineBlockX, kPipelineBlockY, kPipelineBlockSize, kPipelineBlockSize),
+        cv::Scalar(255, 255, 255),
+        cv::FILLED);
+    cv::rectangle(
+        image,
+        cv::Rect(kPipelineBlockX + kPipelineDotOffset, kPipelineBlockY + kPipelineDotOffset, kPipelineDotSize, kPipelineDotSize),
+        cv::Scalar(0, 0, 0),
+        cv::FILLED);
+    return MAA_NS::imwrite(path, image);
+}
+
+bool write_capture_image(const std::filesystem::path& path, const cv::Size& size, std::string_view scenario)
+{
+    if (scenario == "pipeline") {
+        return write_pipeline_image(path);
+    }
+    return write_image(path, size);
 }
 
 // Geometry scenarios drive the fake device through control files in the
@@ -254,7 +292,9 @@ int run_shell(const std::filesystem::path& root, std::string_view scenario, cons
             if (!write_bytes(root / "monitor.pid", std::to_string(current_process_id()))) {
                 return 65;
             }
-            std::this_thread::sleep_for(30s);
+            // The pipeline scenario runs many sequential tasks; keep the monitor
+            // alive for the whole CTest budget even on slow Windows Debug CI.
+            std::this_thread::sleep_for(scenario == "pipeline" ? 120s : 30s);
         }
         return 0;
     }
@@ -287,7 +327,8 @@ int run_shell(const std::filesystem::path& root, std::string_view scenario, cons
             return 0;
         }
         const auto path = map_device_path(root, *remote);
-        const cv::Size size = read_size_control(root, "dump-layout-size").value_or(cv::Size(20, 40));
+        const cv::Size default_size = scenario == "pipeline" ? cv::Size(kPipelineWidth, kPipelineHeight) : cv::Size(20, 40);
+        const cv::Size size = read_size_control(root, "dump-layout-size").value_or(default_size);
         const std::string bounds = std::format(R"({{"attributes":{{"bounds":"[0,0][{},{}]"}},"children":[]}})", size.width, size.height);
         if (!path || !write_bytes(*path, bounds)) {
             return 65;
@@ -301,8 +342,9 @@ int run_shell(const std::filesystem::path& root, std::string_view scenario, cons
             return 0;
         }
         const auto path = map_device_path(root, *remote);
-        const cv::Size size = read_size_control(root, "snapshot-size").value_or(cv::Size(10, 20));
-        if (!path || path->extension() != ".jpeg" || !write_image(*path, size)) {
+        const cv::Size default_size = scenario == "pipeline" ? cv::Size(kPipelineWidth, kPipelineHeight) : cv::Size(10, 20);
+        const cv::Size size = read_size_control(root, "snapshot-size").value_or(default_size);
+        if (!path || path->extension() != ".jpeg" || !write_capture_image(*path, size, scenario)) {
             return 65;
         }
         std::cout << "success: snapshot display 0 width: 10, height: 20\n";
@@ -313,8 +355,9 @@ int run_shell(const std::filesystem::path& root, std::string_view scenario, cons
         if (!path || path->extension() != ".png") {
             return 65;
         }
-        const cv::Size size = read_size_control(root, "snapshot-size").value_or(cv::Size(10, 20));
-        const bool written = scenario == "decode_failure" ? write_bytes(*path, "not an image") : write_image(*path, size);
+        const cv::Size default_size = scenario == "pipeline" ? cv::Size(kPipelineWidth, kPipelineHeight) : cv::Size(10, 20);
+        const cv::Size size = read_size_control(root, "snapshot-size").value_or(default_size);
+        const bool written = scenario == "decode_failure" ? write_bytes(*path, "not an image") : write_capture_image(*path, size, scenario);
         if (!written) {
             return 65;
         }
@@ -364,7 +407,7 @@ int run_shell(const std::filesystem::path& root, std::string_view scenario, cons
             std::cout << "error: failed to stop ability.\nError Code: 1\n";
             return 0;
         }
-        if (scenario == "activity" && command == "aa force-stop 'com.example.app'") {
+        if ((scenario == "activity" || scenario == "pipeline") && command == "aa force-stop 'com.example.app'") {
             std::cout << "force stop process successfully.\n";
             return 0;
         }

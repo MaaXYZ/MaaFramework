@@ -25,6 +25,20 @@ target_link_libraries(MaaHarmonyOSFakeTesting PRIVATE MaaHarmonyOSControlUnit Ma
 target_include_directories(MaaHarmonyOSFakeTesting PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 add_dependencies(MaaHarmonyOSFakeTesting MaaHarmonyOSFakeHdc)
 
+add_executable(MaaHarmonyOSPipelineTesting main_pipeline.cpp)
+target_compile_features(MaaHarmonyOSPipelineTesting PRIVATE cxx_std_20)
+target_link_libraries(MaaHarmonyOSPipelineTesting PRIVATE MaaHarmonyOSControlUnit MaaFramework MaaUtils ${OpenCV_LIBS})
+target_include_directories(MaaHarmonyOSPipelineTesting PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+add_dependencies(MaaHarmonyOSPipelineTesting MaaHarmonyOSFakeHdc)
+add_test(NAME MaaHarmonyOSPipelineTesting COMMAND MaaHarmonyOSPipelineTesting $<TARGET_FILE:MaaHarmonyOSFakeHdc> pipeline)
+# The test runs 20+ sequential MaaTasker tasks and spawns fake_hdc.exe each
+# time, so Windows Debug CI needs a wider budget than the 8 s single scenarios.
+set_tests_properties(
+    MaaHarmonyOSPipelineTesting
+    PROPERTIES TIMEOUT 60
+               ENVIRONMENT
+               "MAA_FAKE_HDC_SCENARIO=pipeline;MAA_FAKE_HDC_ROOT=${CMAKE_CURRENT_BINARY_DIR}/fake-hdc/pipeline")
+
 set(fake_hdc_cases
     connect
     auto_single
@@ -75,5 +89,10 @@ set_tests_properties(
     PROPERTIES ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:MaaHarmonyOSFakeHdc>")
 
 set_target_properties(
-    MaaHarmonyOSUnitTesting MaaHarmonyOSFactoryTesting MaaHarmonyOSPureTesting MaaHarmonyOSFakeHdc MaaHarmonyOSFakeTesting
+    MaaHarmonyOSUnitTesting
+    MaaHarmonyOSFactoryTesting
+    MaaHarmonyOSPureTesting
+    MaaHarmonyOSFakeHdc
+    MaaHarmonyOSFakeTesting
+    MaaHarmonyOSPipelineTesting
     PROPERTIES FOLDER Testing)
