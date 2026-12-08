@@ -354,7 +354,8 @@ extern "C"
      * @return The control id of the inactive action.
      *
      * @note For Win32 controllers, this restores window position (removes topmost) and unblocks user input.
-     * @note For HarmonyOS controllers, this stops the monitor and attempts temporary-file cleanup.
+     * @note For HarmonyOS controllers, this attempts temporary-file cleanup while keeping the device connection and monitor alive
+     * (the monitor is stopped on destruction or explicit reconnect).
      * @note For other controllers, this is a no-op that always succeeds.
      */
     MAA_FRAMEWORK_API MaaCtrlId MaaControllerPostInactive(MaaController* ctrl);
