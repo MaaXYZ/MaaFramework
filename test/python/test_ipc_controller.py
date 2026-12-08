@@ -144,13 +144,34 @@ class BundledProviderTest(unittest.TestCase):
     def test_click_on_child_desktop(self):
         import ctypes
 
-        # The test window changes color on click and closes itself after the test.
+        def wait_for_color(controller, bgr):
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                image = controller.post_screencap().get(wait=True)
+                height, width = image.shape[:2]
+                x, y = width // 2, height // 2
+                if image[y, x].tolist() == bgr:
+                    return x, y
+                time.sleep(0.1)
+            self.fail(f"Child window did not show BGR {bgr}")
+
         title = f"MaaChildDesktop-{os.getpid()}"
+        # Keep the window alive through an interactive sign-in, and close it even if the test fails.
+        lifetime = tempfile.NamedTemporaryFile()
+        self.addCleanup(lifetime.close)
+        clicked_rgb = b"\xbb" + os.urandom(2)
+        clicked_color = f"#{clicked_rgb.hex()}"
+        clicked_bgr = list(reversed(clicked_rgb))
         app = (
-            f"import tkinter as tk; w=tk.Tk(); w.title({title!r}); w.attributes('-fullscreen', True); "
+            f"import os, tkinter as tk; w=tk.Tk(); w.title({title!r}); w.attributes('-fullscreen', True); "
             "w.attributes('-topmost', True); w.configure(bg='#1cbeaf'); "
-            "w.bind('<Button-1>', lambda e: w.configure(bg='#bb3377')); "
-            "w.after(30000, w.destroy); w.mainloop()"
+            f"w.bind('<Button-1>', lambda e: w.configure(bg='{clicked_color}'))\n"
+            "def check_lifetime():\n"
+            f"    if os.path.exists({lifetime.name!r}):\n"
+            "        w.after(500, check_lifetime)\n"
+            "    else:\n"
+            "        w.destroy()\n"
+            "check_lifetime()\nw.mainloop()"
         )
         with Toolkit.start_win32_child_session_provider() as session:
             controller = IpcController(session.connection)
@@ -159,21 +180,19 @@ class BundledProviderTest(unittest.TestCase):
                 self.assertTrue(controller.set_screenshot_use_raw_size(True))
                 self.assertTrue(controller.post_start_app(subprocess.list2cmdline([sys.executable, "-c", app])).wait().succeeded)
 
-                def wait_for_color(bgr):
-                    deadline = time.monotonic() + 10
-                    while time.monotonic() < deadline:
-                        image = controller.post_screencap().get(wait=True)
-                        height, width = image.shape[:2]
-                        x, y = width // 2, height // 2
-                        if image[y, x].tolist() == bgr:
-                            return x, y
-                        time.sleep(0.1)
-                    self.fail(f"Child window did not show BGR {bgr}")
-
-                x, y = wait_for_color([0xaf, 0xbe, 0x1c])
+                x, y = wait_for_color(controller, [0xaf, 0xbe, 0x1c])
                 self.assertFalse(ctypes.windll.user32.FindWindowW(None, title), "Test window appeared on the main desktop")
                 self.assertTrue(controller.post_click(x, y).wait().succeeded)
-                wait_for_color([0x77, 0x33, 0xbb])
+                wait_for_color(controller, clicked_bgr)
+            finally:
+                del controller
+
+        # A new Provider should see the same application's post-click state.
+        with Toolkit.start_win32_child_session_provider() as session:
+            controller = IpcController(session.connection)
+            try:
+                self.assertTrue(controller.post_connection().wait().succeeded)
+                wait_for_color(controller, clicked_bgr)
             finally:
                 del controller
 

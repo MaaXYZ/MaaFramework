@@ -60,6 +60,8 @@ public:
 
 constexpr wchar_t registry_key[] = L"Software\\MaaFramework\\Win32ChildSession";
 constexpr DWORD no_session = 0xffffffff;
+constexpr long desktop_width = 1920;
+constexpr long desktop_height = 1080;
 
 void invoke(IDispatch* client, const wchar_t* name, WORD flags, Variant* value = nullptr, Variant* result = nullptr)
 {
@@ -148,15 +150,23 @@ std::wstring user_sid_for_session(DWORD id)
         DWORD length = 0;
         check_win32(WTSQuerySessionInformationW(nullptr, id, field, &buffer, &length), "WTS session account");
         std::unique_ptr<WCHAR, decltype(&WTSFreeMemory)> data(buffer, &WTSFreeMemory);
-        return std::wstring(data.get());
+        return data ? std::wstring(data.get()) : std::wstring {};
     };
-    const auto account = query_name(WTSDomainName) + L"\\" + query_name(WTSUserName);
+    const auto user = query_name(WTSUserName);
+    if (user.empty()) {
+        return {};
+    }
+    const auto account = query_name(WTSDomainName) + L"\\" + user;
     DWORD sid_length = 0;
     DWORD domain_length = 0;
     SID_NAME_USE type {};
     LookupAccountNameW(nullptr, account.c_str(), nullptr, &sid_length, nullptr, &domain_length, &type);
-    if (GetLastError() != ERROR_INSUFFICIENT_BUFFER) {
-        check_win32(FALSE, "LookupAccountName");
+    const auto error = GetLastError();
+    if (error == ERROR_NONE_MAPPED) {
+        return {};
+    }
+    if (error != ERROR_INSUFFICIENT_BUFFER) {
+        throw std::system_error(error, std::system_category(), "LookupAccountName");
     }
     std::vector<BYTE> sid(sid_length);
     std::wstring domain(domain_length, L'\0');
@@ -173,26 +183,32 @@ void enable_sessions(const std::filesystem::path& provider)
     static const auto is_enabled = child_session_api<BOOL (*)(PBOOL)>("WTSIsChildSessionsEnabled");
     static const auto enable = child_session_api<BOOL (*)(BOOL)>("WTSEnableChildSessions");
     check_win32(is_enabled(&enabled), "WTSIsChildSessionsEnabled");
-    if (enabled || enable(TRUE)) {
+    if (enabled) {
         return;
     }
-    const auto error = GetLastError();
-    if (error != ERROR_ACCESS_DENIED && error != ERROR_PRIVILEGE_NOT_HELD && error != ERROR_ELEVATION_REQUIRED) {
-        throw std::system_error(error, std::system_category(), "WTSEnableChildSessions");
+    if (!enable(TRUE)) {
+        const auto error = GetLastError();
+        if (error != ERROR_ACCESS_DENIED && error != ERROR_PRIVILEGE_NOT_HELD && error != ERROR_ELEVATION_REQUIRED) {
+            throw std::system_error(error, std::system_category(), "WTSEnableChildSessions");
+        }
+        SHELLEXECUTEINFOW launch { sizeof(launch) };
+        launch.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
+        launch.lpVerb = L"runas";
+        const auto directory = provider.parent_path();
+        launch.lpDirectory = directory.c_str();
+        launch.lpFile = provider.c_str();
+        launch.lpParameters = L"--enable-child-sessions";
+        launch.nShow = SW_HIDE;
+        check_win32(ShellExecuteExW(&launch), "Authorize Windows child sessions");
+        Handle helper(launch.hProcess);
+        DWORD status = 1;
+        if (WaitForSingleObject(helper.get(), 30000) != WAIT_OBJECT_0 || !GetExitCodeProcess(helper.get(), &status) || status != 0) {
+            throw std::runtime_error("Windows could not enable child sessions");
+        }
     }
-    SHELLEXECUTEINFOW launch { sizeof(launch) };
-    launch.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
-    launch.lpVerb = L"runas";
-    const auto directory = provider.parent_path();
-    launch.lpDirectory = directory.c_str();
-    launch.lpFile = provider.c_str();
-    launch.lpParameters = L"--enable-child-sessions";
-    launch.nShow = SW_HIDE;
-    check_win32(ShellExecuteExW(&launch), "Authorize Windows child sessions");
-    Handle helper(launch.hProcess);
-    DWORD status = 1;
-    if (WaitForSingleObject(helper.get(), 30000) != WAIT_OBJECT_0 || !GetExitCodeProcess(helper.get(), &status) || status != 0) {
-        throw std::runtime_error("Windows could not enable child sessions");
+    check_win32(is_enabled(&enabled), "WTSIsChildSessionsEnabled");
+    if (!enabled) {
+        throw std::runtime_error("Windows child sessions are still disabled after enabling them");
     }
 }
 
@@ -214,11 +230,17 @@ void configure_client(IUnknown* control, ComPtr<IDispatch>& client)
     ComPtr<ExtendedSettings> extended;
     check_hr(control->QueryInterface(extended_settings_iid, reinterpret_cast<void**>(extended.GetAddressOf())), "IMsRdpExtendedSettings");
     Variant enabled(true);
-    check_hr(extended->put_Property(Variant(L"ConnectToChildSession").bstrVal, &enabled), "ConnectToChildSession");
+    Variant property(L"ConnectToChildSession");
+    check_hr(extended->put_Property(property.bstrVal, &enabled), "Set ConnectToChildSession");
+    Variant mode;
+    check_hr(extended->get_Property(property.bstrVal, &mode), "Read ConnectToChildSession");
+    if (mode.vt != VT_BOOL || mode.boolVal == VARIANT_FALSE) {
+        throw std::runtime_error("RDP control did not enable child-session mode");
+    }
     check_hr(control->QueryInterface(IID_PPV_ARGS(&client)), "RDP ActiveX IDispatch");
     set_property(client.Get(), L"Server", Variant(L"localhost"));
-    set_property(client.Get(), L"DesktopWidth", Variant(1920L));
-    set_property(client.Get(), L"DesktopHeight", Variant(1080L));
+    set_property(client.Get(), L"DesktopWidth", Variant(desktop_width));
+    set_property(client.Get(), L"DesktopHeight", Variant(desktop_height));
     set_property(client.Get(), L"ColorDepth", Variant(32L));
 
     Variant advanced;
@@ -331,8 +353,8 @@ void ChildDesktop::connect(const std::filesystem::path& provider, HANDLE stop)
         WS_POPUP,
         0,
         0,
-        1920,
-        1080,
+        desktop_width,
+        desktop_height,
         nullptr,
         nullptr,
         GetModuleHandleW(nullptr),
@@ -394,8 +416,16 @@ void ChildDesktop::connect(const std::filesystem::path& provider, HANDLE stop)
         const FILETIME logged_on { logon.LowPart, static_cast<DWORD>(logon.HighPart) };
         const bool expected_logon =
             previous_logon ? previous == child && previous_logon == logon.QuadPart : CompareFileTime(&logged_on, &started) >= 0;
-        if (!expected_logon || user_sid_for_session(child) != user_sid_) {
+        if (!expected_logon) {
             throw std::runtime_error("Child desktop identity changed");
+        }
+        const auto sid = user_sid_for_session(child);
+        if (sid.empty()) {
+            // WTS can report an active session before its logon account is available.
+            continue;
+        }
+        if (sid != user_sid_) {
+            throw std::runtime_error("Child desktop belongs to a different account");
         }
         const auto name = marker_name(parent, child);
         const auto status =
