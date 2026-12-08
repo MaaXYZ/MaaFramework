@@ -8,6 +8,8 @@
 
 #include <vector>
 
+#include "MaaUtils/Logger.h"
+
 namespace maa::toolkit::child_session
 {
 namespace
@@ -124,6 +126,7 @@ std::wstring user_sid_for_session(DWORD id)
 
 void enable_sessions(const std::filesystem::path& provider)
 {
+    LogFunc;
     BOOL enabled = FALSE;
     static const auto is_enabled = child_session_api<BOOL (*)(PBOOL)>("WTSIsChildSessionsEnabled");
     static const auto enable = child_session_api<BOOL (*)(BOOL)>("WTSEnableChildSessions");
@@ -195,7 +198,7 @@ bool pump(HANDLE stop, DWORD timeout)
         check_win32(FALSE, "RDP message pump");
     }
     MSG msg {};
-    while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+    if (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
         if (msg.message == WM_QUIT) {
             return false;
         }
@@ -235,6 +238,10 @@ void ChildDesktop::connect(const std::filesystem::path& provider, HANDLE stop)
 
     DWORD parent = no_session;
     check_win32(ProcessIdToSessionId(GetCurrentProcessId(), &parent), "Parent session ID");
+    LogInfo << "Opening RDP child desktop" << VAR(parent);
+    if (parent == 0) {
+        throw std::runtime_error("RDP child desktops require an interactive Windows session");
+    }
     user_sid_ = current_account();
     if (user_sid_for_session(parent) != user_sid_) {
         throw std::runtime_error("The caller must be signed in as the desktop owner");
@@ -251,6 +258,7 @@ void ChildDesktop::connect(const std::filesystem::path& provider, HANDLE stop)
         }
     }
 
+    LogInfo << "Creating RDP ActiveX control";
     atl_ = LoadLibraryExW(L"atl.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
     check_win32(atl_ != nullptr, "Load Windows ActiveX host");
     using Init = BOOL(WINAPI*)();
@@ -278,6 +286,7 @@ void ChildDesktop::connect(const std::filesystem::path& provider, HANDLE stop)
     ComPtr<IUnknown> control;
     check_hr(get_control(window_, &control), "Get RDP ActiveX control");
     configure_client(control.Get(), client_);
+    LogInfo << "Connecting to RDP child desktop";
     invoke(client_.Get(), L"Connect", DISPATCH_METHOD);
 
     const auto deadline = GetTickCount64() + 60000;
@@ -305,6 +314,7 @@ void ChildDesktop::connect(const std::filesystem::path& provider, HANDLE stop)
         }
         session_id_ = child;
         logon_time_ = info.LogonTime.QuadPart;
+        LogInfo << "Connected to RDP child desktop" << VAR(child);
         return;
     }
     throw std::runtime_error("RDP child desktop did not connect");

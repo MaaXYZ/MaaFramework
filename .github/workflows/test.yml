@@ -179,12 +179,19 @@ jobs:
 
             - name: Run Python testing
               shell: bash
-              env:
-                  MAA_TEST_WIN32_CHILD_SESSION: '1'
               run: |
                   python3 -m pip install ./source/binding/Python
                   python3 -m pip install -r ./test/requirements.txt
                   python3 ./test/run_tests.py ./source/binding/Python ./install
+
+            - name: Test Windows child desktop
+              timeout-minutes: 4
+              shell: bash
+              env:
+                  MAA_TEST_WIN32_CHILD_SESSION: '1'
+                  MAAFW_BINARY_PATH: ${{ github.workspace }}/install/bin
+                  PYTHONPATH: ${{ github.workspace }}/source/binding/Python
+              run: python3 -u test/python/test_ipc_controller.py BundledProviderTest.test_click_on_child_desktop
 
             - name: Run iOS management testing
               shell: bash

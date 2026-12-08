@@ -60,6 +60,7 @@ struct MaaToolkitWin32ChildSession
 
 MaaToolkitWin32ChildSession* MaaToolkitWin32ChildSessionStartProvider(MaaStringBuffer* connection)
 {
+    LogFunc;
     if (!connection || !MaaStringBufferClear(connection)) {
         return nullptr;
     }

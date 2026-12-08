@@ -9,3 +9,7 @@ target_link_libraries(MaaControllerProvider PRIVATE MaaWin32ControlUnit MaaUtils
 
 install(TARGETS MaaControllerProvider RUNTIME DESTINATION bin)
 install(FILES $<TARGET_PDB_FILE:MaaControllerProvider> DESTINATION symbol OPTIONAL)
+
+if(MSVC)
+    include(InstallRequiredSystemLibraries)
+endif()

@@ -142,6 +142,7 @@ std::filesystem::path provider_path()
 
 void ProviderLaunch::schedule(const std::filesystem::path& provider, const ChildDesktop& desktop, const std::wstring& arguments)
 {
+    LogFunc;
     ComPtr<ITaskService> service;
     check_hr(CoCreateInstance(CLSID_TaskScheduler, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&service)), "Create Task Scheduler");
     Variant empty;
@@ -196,6 +197,7 @@ std::string ProviderLaunch::start(const std::filesystem::path& provider, const C
     const auto name = L"\\\\.\\pipe\\" + task_name_;
     pipe_ = create_pipe(name, desktop.user_sid());
     schedule(provider, desktop, L"--ready-pipe " + name + L" " + std::to_wstring(desktop.session_id()));
+    LogInfo << "Waiting for child-session Provider";
 
     PipeOperation connect(pipe_.get());
     const BOOL completed = ConnectNamedPipe(pipe_.get(), connect.get());
