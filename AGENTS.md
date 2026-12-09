@@ -114,7 +114,7 @@ MaaFramework/
 | `InputText` | 输入文本 | `input_text` |
 | `StartApp` / `StopApp` | 启动/停止应用 | `package` |
 | `Command` | 执行外部命令 | `exec`, `args` |
-| `Shell` | 执行 ADB Shell | `cmd` |
+| `Shell` | 执行 Shell 命令（ADB / HarmonyOS / 实现了 `shell` 的自定义控制器） | `cmd` |
 | `Custom` | 自定义动作 | `custom_action` |
 
 ### 节点属性
