@@ -13,11 +13,8 @@
 #include <cerrno>
 #include <chrono>
 #include <cmath>
-#include <cstdlib>
 #include <filesystem>
-#include <fstream>
 #include <iostream>
-#include <iterator>
 #include <memory>
 #include <optional>
 #include <string>
@@ -33,7 +30,7 @@
 #include <MaaFramework/MaaAPI.h>
 #include <meojson/json.hpp>
 
-#include "MaaUtils/Encoding.h"
+#include "FakeHdcFixture.h"
 #include "MaaUtils/Platform.h"
 #include "TestUtils.h"
 
@@ -47,7 +44,10 @@
 #endif
 
 using namespace std::chrono_literals;
-using Call = std::vector<std::string>;
+using harmonyos_test::Call;
+using harmonyos_test::count_commands;
+using harmonyos_test::count_shell;
+using harmonyos_test::Fixture;
 
 namespace
 {
@@ -77,24 +77,6 @@ MaaBool MAA_CALL custom_action_callback(MaaContext*, MaaTaskId, const char*, con
 {
     g_custom_invoked = true;
     return true;
-}
-
-std::string environment(const char* name)
-{
-#ifdef _WIN32
-    const auto wide_name = MAA_NS::to_u16(name);
-    wchar_t* buffer = nullptr;
-    size_t size = 0;
-    if (::_wdupenv_s(&buffer, &size, wide_name.c_str()) != 0 || buffer == nullptr) {
-        return {};
-    }
-    std::string value = MAA_NS::from_u16(buffer);
-    std::free(buffer);
-    return value;
-#else
-    const char* value = std::getenv(name);
-    return value ? std::string(value) : std::string {};
-#endif
 }
 
 long long current_process_id()
@@ -167,138 +149,6 @@ std::string string_from(const MaaStringBuffer* buffer)
     return std::string(data, size);
 }
 
-class Fixture
-{
-public:
-    Fixture(std::filesystem::path fake, std::string scenario)
-        : fake_(std::move(fake))
-        , scenario_(std::move(scenario))
-        , root_(MAA_NS::path(environment("MAA_FAKE_HDC_ROOT")))
-    {
-        safe_root_ = !root_.empty() && root_.is_absolute() && root_.filename() == MAA_NS::path(scenario_)
-                     && root_.parent_path().filename() == MAA_NS::path("fake-hdc");
-        HARMONYOS_CHECK(safe_root_);
-        if (!safe_root_) {
-            return;
-        }
-
-        std::error_code error;
-        std::filesystem::remove_all(root_, error);
-        HARMONYOS_CHECK(!error);
-        if (error) {
-            return;
-        }
-        std::filesystem::create_directories(root_ / "device", error);
-        std::filesystem::create_directories(root_ / "logs", error);
-        valid_ = !error;
-    }
-
-    ~Fixture()
-    {
-        if (!safe_root_) {
-            return;
-        }
-        std::error_code error;
-        std::filesystem::remove_all(root_, error);
-        if (error) {
-            std::cerr << "failed to remove fake hdc sandbox: " << error.message() << '\n';
-        }
-    }
-
-    Fixture(const Fixture&) = delete;
-    Fixture& operator=(const Fixture&) = delete;
-
-    bool valid() const { return valid_; }
-
-    const std::filesystem::path& fake() const { return fake_; }
-
-    const std::filesystem::path& root() const { return root_; }
-
-    std::filesystem::path device() const { return root_ / "device"; }
-
-    std::filesystem::path logs() const { return root_ / "logs"; }
-
-    std::filesystem::path log_path() const { return root_ / "argv.jsonl"; }
-
-    std::vector<Call> calls() const
-    {
-        std::ifstream log(log_path(), std::ios::binary);
-        if (!log) {
-            return {};
-        }
-        const std::string content { std::istreambuf_iterator<char>(log), std::istreambuf_iterator<char>() };
-        const size_t last_newline = content.rfind('\n');
-        if (last_newline == std::string::npos) {
-            return {};
-        }
-
-        std::vector<Call> result;
-        size_t begin = 0;
-        while (begin <= last_newline) {
-            const size_t end = content.find('\n', begin);
-            if (end == std::string::npos || end > last_newline) {
-                break;
-            }
-            const std::string_view line(content.data() + begin, end - begin);
-            begin = end + 1;
-            if (line.empty()) {
-                continue;
-            }
-
-            const auto record = json::parse(line);
-            if (!record || !record->is_object()) {
-                HARMONYOS_CHECK(false);
-                continue;
-            }
-            const auto* args = record->find_value("argv");
-            if (!args || !args->is_array() || !args->all<std::string>()) {
-                HARMONYOS_CHECK(false);
-                continue;
-            }
-            result.emplace_back(args->as<Call>());
-        }
-        return result;
-    }
-
-private:
-    std::filesystem::path fake_;
-    std::string scenario_;
-    std::filesystem::path root_;
-    bool safe_root_ = false;
-    bool valid_ = false;
-};
-
-bool shell_command(const Call& call, std::string_view command)
-{
-    return call.size() == 4 && call[0] == "-t" && call[2] == "shell" && call[3] == command;
-}
-
-size_t count_shell(const std::vector<Call>& calls, std::string_view command)
-{
-    return static_cast<size_t>(std::ranges::count_if(calls, [&](const Call& call) { return shell_command(call, command); }));
-}
-
-size_t count_commands(const std::vector<Call>& calls, std::string_view prefix)
-{
-    size_t count = 0;
-    for (const auto& call : calls) {
-        if (call.size() == 4 && call[0] == "-t" && call[2] == "shell" && call[3].starts_with(prefix)) {
-            ++count;
-        }
-    }
-    return count;
-}
-
-size_t count_dump_layout(const std::vector<Call>& calls)
-{
-    return count_commands(calls, "uitest dumpLayout -p ");
-}
-
-size_t count_monitor(const std::vector<Call>& calls)
-{
-    return count_shell(calls, "cat");
-}
-
 size_t count_input_commands(const std::vector<Call>& calls)
 {
     return count_commands(calls, "uitest uiInput ");
@@ -307,47 +157,6 @@ size_t count_input_commands(const std::vector<Call>& calls)
 size_t count_capture_commands(const std::vector<Call>& calls)
 {
     return count_commands(calls, "snapshot_display -f ") + count_commands(calls, "uitest screenCap -p ");
-}
-
-// Windows CI occasionally needs more than 2 s to start the fake hdc child and
-// flush its argv log under load; the test-level CTest timeout still caps this.
-bool wait_for_monitor_count(const Fixture& fixture, size_t expected, std::chrono::milliseconds timeout = 5s)
-{
-    const auto deadline = std::chrono::steady_clock::now() + timeout;
-    while (std::chrono::steady_clock::now() < deadline) {
-        if (count_monitor(fixture.calls()) >= expected) {
-            return true;
-        }
-        std::this_thread::sleep_for(10ms);
-    }
-    return count_monitor(fixture.calls()) >= expected;
-}
-
-std::optional<long long> read_monitor_pid(const Fixture& fixture)
-{
-    std::ifstream input(fixture.root() / "monitor.pid", std::ios::binary);
-    if (!input) {
-        return std::nullopt;
-    }
-    long long pid = 0;
-    input >> pid;
-    if (!input || pid <= 0) {
-        return std::nullopt;
-    }
-    return pid;
-}
-
-std::optional<long long> wait_for_monitor_pid(const Fixture& fixture, std::chrono::milliseconds timeout = 5s)
-{
-    const auto deadline = std::chrono::steady_clock::now() + timeout;
-    while (std::chrono::steady_clock::now() < deadline) {
-        const auto pid = read_monitor_pid(fixture);
-        if (pid) {
-            return pid;
-        }
-        std::this_thread::sleep_for(10ms);
-    }
-    return read_monitor_pid(fixture);
 }
 
 bool process_alive(long long pid)
@@ -535,13 +344,6 @@ bool action_detail_string(const NodeRecord& node, std::string_view key, std::str
     }
     output = value->as_string();
     return true;
-}
-
-bool device_is_empty(const Fixture& fixture)
-{
-    std::error_code error;
-    const auto iter = std::filesystem::directory_iterator(fixture.device(), error);
-    return !error && iter == std::filesystem::directory_iterator();
 }
 
 std::optional<std::vector<std::string>> host_temp_leftovers()
@@ -771,6 +573,18 @@ std::string pipeline_override_json(const std::filesystem::path& fake)
 
 struct Context
 {
+    explicit Context(Fixture& fixture)
+        : fixture(fixture)
+    {
+    }
+
+    Context(const Context&) = delete;
+    Context& operator=(const Context&) = delete;
+    ~Context() { destroy(); }
+
+    bool setup();
+    void destroy();
+
     Fixture& fixture;
     MaaController* controller = nullptr;
     MaaResource* resource = nullptr;
@@ -780,64 +594,69 @@ struct Context
     std::optional<long long> monitor_pid;
 };
 
-bool setup_context(Context& ctx)
+bool Context::setup()
 {
-    Fixture& fixture = ctx.fixture;
-
     MaaLoggingLevel stdout_level = MaaLoggingLevel_Error;
     HARMONYOS_CHECK(MaaGlobalSetOption(MaaGlobalOption_StdoutLevel, &stdout_level, sizeof(stdout_level)));
 
-    const std::string log_dir = MAA_NS::path_to_utf8_string(fixture.logs());
+    const auto logs = fixture.root() / "logs";
+    std::error_code error;
+    std::filesystem::create_directories(logs, error);
+    HARMONYOS_CHECK(!error);
+    if (error) {
+        return false;
+    }
+    const std::string log_dir = MAA_NS::path_to_utf8_string(logs);
     HARMONYOS_CHECK(
         MaaGlobalSetOption(MaaGlobalOption_LogDir, const_cast<char*>(log_dir.c_str()), static_cast<MaaOptionValueSize>(log_dir.size())));
 
     const std::string hdc_path = MAA_NS::path_to_utf8_string(fixture.fake());
-    ctx.controller = MaaHarmonyOSControllerCreate(
+    controller = MaaHarmonyOSControllerCreate(
         hdc_path.c_str(),
         std::string(kSerial).c_str(),
         MaaHarmonyOSScreencapMethod_Default,
         MaaHarmonyOSInputMethod_Default,
         "{}",
         "");
-    HARMONYOS_CHECK(ctx.controller != nullptr);
-    if (!ctx.controller) {
+    HARMONYOS_CHECK(controller != nullptr);
+    if (!controller) {
         return false;
     }
 
-    const MaaCtrlId connection = MaaControllerPostConnection(ctx.controller);
+    const MaaCtrlId connection = MaaControllerPostConnection(controller);
     HARMONYOS_CHECK(connection != MaaInvalidId);
-    HARMONYOS_CHECK(MaaControllerWait(ctx.controller, connection) == MaaStatus_Succeeded);
-    HARMONYOS_CHECK(MaaControllerConnected(ctx.controller));
-    HARMONYOS_CHECK(wait_for_monitor_count(fixture, 1));
-    ctx.monitor_pid = wait_for_monitor_pid(fixture);
+    HARMONYOS_CHECK(MaaControllerWait(controller, connection) == MaaStatus_Succeeded);
+    HARMONYOS_CHECK(MaaControllerConnected(controller));
+    HARMONYOS_CHECK(fixture.wait_for_monitor_count(1));
+    monitor_pid = fixture.wait_for_monitor_pid(5s);
 
-    ctx.dump_layout_after_connect = count_dump_layout(fixture.calls());
-    ctx.monitor_after_connect = count_monitor(fixture.calls());
+    dump_layout_after_connect = fixture.dump_layout_count();
+    monitor_after_connect = fixture.monitor_count();
     // connect() resolves the physical size with exactly one dumpLayout and one
     // device-side monitor process; later tasks must not repeat either.
-    HARMONYOS_CHECK(ctx.dump_layout_after_connect == 1);
-    HARMONYOS_CHECK(ctx.monitor_after_connect == 1);
+    HARMONYOS_CHECK(dump_layout_after_connect == 1);
+    HARMONYOS_CHECK(monitor_after_connect == 1);
 
-    ctx.resource = MaaResourceCreate();
-    HARMONYOS_CHECK(ctx.resource != nullptr);
-    if (!ctx.resource) {
+    resource = MaaResourceCreate();
+    HARMONYOS_CHECK(resource != nullptr);
+    if (!resource) {
         return false;
     }
     HARMONYOS_CHECK(
-        MaaResourceRegisterCustomAction(ctx.resource, std::string(kCustomActionName).c_str(), &custom_action_callback, nullptr));
-    HARMONYOS_CHECK(register_target_template(ctx.resource));
+        MaaResourceRegisterCustomAction(resource, std::string(kCustomActionName).c_str(), &custom_action_callback, nullptr));
+    HARMONYOS_CHECK(register_target_template(resource));
 
     const std::string pipelines = pipeline_override_json(fixture.fake());
-    HARMONYOS_CHECK(MaaResourceOverridePipeline(ctx.resource, pipelines.c_str()));
+    HARMONYOS_CHECK(MaaResourceOverridePipeline(resource, pipelines.c_str()));
 
-    ctx.tasker = MaaTaskerCreate();
-    HARMONYOS_CHECK(ctx.tasker != nullptr);
-    if (!ctx.tasker) {
+    tasker = MaaTaskerCreate();
+    HARMONYOS_CHECK(tasker != nullptr);
+    if (!tasker) {
         return false;
     }
-    HARMONYOS_CHECK(MaaTaskerBindResource(ctx.tasker, ctx.resource));
-    HARMONYOS_CHECK(MaaTaskerBindController(ctx.tasker, ctx.controller));
-    HARMONYOS_CHECK(MaaTaskerInited(ctx.tasker));
+    HARMONYOS_CHECK(MaaTaskerBindResource(tasker, resource));
+    HARMONYOS_CHECK(MaaTaskerBindController(tasker, controller));
+    HARMONYOS_CHECK(MaaTaskerInited(tasker));
     return harmonyos_test_failures == 0;
 }
 
@@ -886,8 +705,8 @@ bool check_sequential_tasks(Context& ctx)
     HARMONYOS_CHECK(MaaControllerGetResolution(ctx.controller, &raw_width, &raw_height));
     HARMONYOS_CHECK(raw_width == kRawWidth && raw_height == kRawHeight);
 
-    HARMONYOS_CHECK(count_dump_layout(fixture.calls()) == ctx.dump_layout_after_connect);
-    HARMONYOS_CHECK(count_monitor(fixture.calls()) == ctx.monitor_after_connect);
+    HARMONYOS_CHECK(fixture.dump_layout_count() == ctx.dump_layout_after_connect);
+    HARMONYOS_CHECK(fixture.monitor_count() == ctx.monitor_after_connect);
     // The connect-time monitor must still be alive, not just recorded once.
     HARMONYOS_CHECK(ctx.monitor_pid.has_value());
     if (ctx.monitor_pid) {
@@ -1097,16 +916,11 @@ bool check_session_integrity(Context& ctx)
     HARMONYOS_CHECK(MaaControllerConnected(ctx.controller));
     HARMONYOS_CHECK(MaaTaskerInited(ctx.tasker));
     // The whole run must reuse the connect-time dumpLayout and monitor process.
-    HARMONYOS_CHECK(count_dump_layout(fixture.calls()) == ctx.dump_layout_after_connect);
-    HARMONYOS_CHECK(count_monitor(fixture.calls()) == ctx.monitor_after_connect);
+    HARMONYOS_CHECK(fixture.dump_layout_count() == ctx.dump_layout_after_connect);
+    HARMONYOS_CHECK(fixture.monitor_count() == ctx.monitor_after_connect);
 
     HARMONYOS_CHECK(ctx.monitor_pid.has_value());
-    MaaTaskerDestroy(ctx.tasker);
-    ctx.tasker = nullptr;
-    MaaResourceDestroy(ctx.resource);
-    ctx.resource = nullptr;
-    MaaControllerDestroy(ctx.controller);
-    ctx.controller = nullptr;
+    ctx.destroy();
 
     if (ctx.monitor_pid) {
         const bool exited = wait_for_process_exit(*ctx.monitor_pid);
@@ -1120,7 +934,7 @@ bool check_session_integrity(Context& ctx)
         HARMONYOS_CHECK(exited);
     }
 
-    HARMONYOS_CHECK(device_is_empty(fixture));
+    HARMONYOS_CHECK(fixture.device_is_empty());
     const auto leftovers = host_temp_leftovers();
     // A failed enumeration must fail the check instead of looking clean.
     HARMONYOS_CHECK(leftovers.has_value());
@@ -1133,19 +947,19 @@ bool check_session_integrity(Context& ctx)
     return harmonyos_test_failures == 0;
 }
 
-void destroy_context(Context& ctx)
+void Context::destroy()
 {
-    if (ctx.tasker) {
-        MaaTaskerDestroy(ctx.tasker);
-        ctx.tasker = nullptr;
+    if (tasker) {
+        MaaTaskerDestroy(tasker);
+        tasker = nullptr;
     }
-    if (ctx.resource) {
-        MaaResourceDestroy(ctx.resource);
-        ctx.resource = nullptr;
+    if (resource) {
+        MaaResourceDestroy(resource);
+        resource = nullptr;
     }
-    if (ctx.controller) {
-        MaaControllerDestroy(ctx.controller);
-        ctx.controller = nullptr;
+    if (controller) {
+        MaaControllerDestroy(controller);
+        controller = nullptr;
     }
 }
 
@@ -1165,10 +979,8 @@ int main(int argc, char** argv)
         return 1;
     }
 
-    Context ctx { .fixture = fixture };
-    const bool setup_ok = setup_context(ctx);
-    if (!setup_ok) {
-        destroy_context(ctx);
+    Context ctx(fixture);
+    if (!ctx.setup()) {
         return 1;
     }
 
@@ -1176,7 +988,6 @@ int main(int argc, char** argv)
     const bool supported_ok = sequential_ok && check_supported_actions(ctx);
     const bool negative_ok = supported_ok && check_negative_actions(ctx);
     const bool integrity_ok = negative_ok && check_session_integrity(ctx);
-    destroy_context(ctx);
 
     if (harmonyos_test_failures == 0 && integrity_ok) {
         std::cout << scenario << " passed\n";
