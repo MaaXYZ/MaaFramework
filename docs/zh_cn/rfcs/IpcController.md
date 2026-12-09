@@ -34,7 +34,7 @@ UI 在任务结束并销毁或改绑 Tasker 后，先 `MaaControllerDestroy(ctrl
 
 ## Windows release
 
-Windows release 和对应的 NuGet 运行时包包含 `bin/MaaControllerProvider.exe`、同架构的 `MaaIpcControlUnit.dll`、`MaaWin32ControlUnit.dll` 和运行依赖。Toolkit 从自身所在目录定位 EXE，资源作者和通用 UI 都可以直接使用解压后的包。Provider 在子会话内加载现有 Win32 后端，以该会话的桌面为截图和输入目标。应用可以事先在子桌面打开，也可在连接成功后通过现有 `MaaControllerPostStartApp` 启动。[Win32 ControlUnit](../../../include/MaaControlUnit/Win32ControlUnitAPI.h)
+Windows 发布包包含 `bin/MaaControllerProvider.exe`、同架构的 `MaaIpcControlUnit.dll`、`MaaWin32ControlUnit.dll` 和运行依赖。Toolkit 从自身所在目录定位 EXE，资源作者和通用 UI 都可以直接使用解压后的包。Provider 在子会话内加载现有 Win32 后端，以该会话的桌面为截图和输入目标。应用可以事先在子桌面打开，也可在连接成功后通过现有 `MaaControllerPostStartApp` 启动。[Win32 ControlUnit](../../../include/MaaControlUnit/Win32ControlUnitAPI.h)
 
 March7thAssistant 已用本机 RDP 子会话分离两个桌面的输入，并按会话 ID 启动程序。Toolkit 在一次启动调用中处理这两步，以及 Windows 首次启用子会话所需的系统授权。用户取消或 Windows 不支持时按启动失败处理。[March7thAssistant 的会话内启动](https://github.com/moesnow/March7thAssistant/blob/4f54dd23624a45b7a735d27a7e5842f9765761a8/utils/desktop_twin.py#L263-L280) · [Windows Child Sessions](https://learn.microsoft.com/en-us/windows/win32/termserv/child-sessions)
 
