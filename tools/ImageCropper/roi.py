@@ -120,6 +120,15 @@ class Roi(object):
         '''Roi 区域 ( x1, y1, x2, y2 )，由左上角顶点 (x1, y1) 和右下角顶点 (x2, y2) 描述'''
         return ((int(self.x), int(self.y)), (int(self.x + self.width - 1), int(self.y + self.height - 1)))
 
+    def pointFromParent(self, point: tuple[int, int]) -> tuple[int, int]:
+        x, y = self.point
+        return int(point[0] * self.zoom - x), int(point[1] * self.zoom - y)
+
+    def getPaddedRectangle(self, padding: int) -> list[int]:
+        x, y, width, height = self.rectangle
+        parent = self if self.isRoot else self.parent
+        return Roi(width + 2 * padding, height + 2 * padding, x - padding, y - padding, parent).rectangle
+
     def getZoomRoi(self, zoom: float) -> Roi:
         '''
         获取相对于 parent，基于当前Roi，从 zoom 放大的一个新 Roi
