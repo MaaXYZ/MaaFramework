@@ -1,5 +1,9 @@
 file(GLOB_RECURSE maa_toolkit_src *.h *.hpp *.cpp)
 
+if(NOT TARGET MaaControllerProvider)
+    list(FILTER maa_toolkit_src EXCLUDE REGEX "/Win32ChildSession/")
+endif()
+
 if(LINUX)
     # gamescope_pipewire 协议（仅 Linux, 生成代码依赖 wayland-util.h）
     file(GLOB_RECURSE maa_toolkit_protocol_c Gamescope/Protocol/*.c)
@@ -67,8 +71,13 @@ install(
     LIBRARY DESTINATION bin
     ARCHIVE DESTINATION lib)
 
-if(WIN32)
+if(TARGET MaaControllerProvider)
+    target_compile_definitions(MaaToolkit PRIVATE MAA_WITH_WIN32_CHILD_SESSION)
     target_link_libraries(MaaToolkit PRIVATE wtsapi32 taskschd ole32 oleaut32 shell32 advapi32 user32)
+    add_dependencies(MaaToolkit MaaControllerProvider)
+endif()
+
+if(WIN32)
     install(
         FILES $<TARGET_PDB_FILE:MaaToolkit>
         DESTINATION symbol

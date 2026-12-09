@@ -2,15 +2,6 @@
 
 #include <algorithm>
 #include <cerrno>
-#include <limits>
-#include <thread>
-
-#ifdef _WIN32
-#include "MaaUtils/SafeWindows.hpp"
-#else
-#include <fcntl.h>
-#include <unistd.h>
-#endif
 
 MAA_AGENT_NS_BEGIN
 
@@ -21,93 +12,21 @@ namespace
 constexpr auto kConnectTimeout = 5s;
 constexpr auto kOperationTimeout = 30s;
 constexpr auto kPollInterval = 100ms;
-
-// Keep the published port bound while replacing a PAIR socket and its rejected peer.
-int duplicate_listener(int fd)
-{
-#ifdef _WIN32
-    WSAPROTOCOL_INFOW info {};
-    if (WSADuplicateSocketW(static_cast<SOCKET>(fd), GetCurrentProcessId(), &info) != 0) {
-        return -1;
-    }
-    const auto copy =
-        WSASocketW(FROM_PROTOCOL_INFO, FROM_PROTOCOL_INFO, FROM_PROTOCOL_INFO, &info, 0, WSA_FLAG_OVERLAPPED | WSA_FLAG_NO_HANDLE_INHERIT);
-    if (copy == INVALID_SOCKET) {
-        return -1;
-    }
-    if (copy > static_cast<SOCKET>(std::numeric_limits<int>::max())) {
-        closesocket(copy);
-        return -1;
-    }
-    return static_cast<int>(copy);
-#else
-    return fcntl(fd, F_DUPFD_CLOEXEC, 0);
-#endif
-}
-}
+} // namespace
 
 void ControlTransport::configure_pair_socket()
+{
+    configure_socket_monitor(ZMQ_EVENT_CONNECTED | ZMQ_EVENT_DISCONNECTED);
+}
+
+void ControlTransport::configure_socket_monitor(int events)
 {
     // Never queue commands for a later connection. Dropping an uncertain reply must not replay an input.
     zmq_sock_.set(zmq::sockopt::immediate, 1);
     zmq_sock_.set(zmq::sockopt::reconnect_ivl, -1);
     zmq_sock_.set(zmq::sockopt::linger, 0);
     // Each transport has its own ZeroMQ context, so this inproc address is private to the socket.
-    if (inherited_fd_ >= 0) {
-        zmq_sock_.set(zmq::sockopt::use_fd, inherited_fd_);
-    }
-    init(
-        zmq_sock_,
-        "inproc://maa-control-monitor",
-        ZMQ_EVENT_LISTENING | ZMQ_EVENT_ACCEPTED | ZMQ_EVENT_CONNECTED | ZMQ_EVENT_DISCONNECTED);
-}
-
-std::string ControlTransport::listen(std::function<bool()> stop)
-{
-    listening_ = true;
-    awaiting_handshake_ = true;
-    stop_ = std::move(stop);
-    try {
-        return init_tcp_socket(0, true) ? ipc_addr_ : std::string {};
-    }
-    catch (const zmq::error_t& e) {
-        LogError << "Failed to bind IPC controller endpoint" << e.what();
-        return {};
-    }
-}
-
-std::unique_ptr<ControlTransport> ControlTransport::retry_listener()
-{
-    if (!read_monitor_events() || listening_fd_ < 0 || (stop_ && stop_())) {
-        return nullptr;
-    }
-    // Rate-limit rejected handshakes and allow a queued failure reply to reach its peer.
-    std::this_thread::sleep_for(kPollInterval);
-    auto next = std::make_unique<ControlTransport>();
-    const int fd = duplicate_listener(listening_fd_);
-    if (fd < 0) {
-        return nullptr;
-    }
-    next->inherited_fd_ = fd;
-    const auto endpoint = next->listen(stop_);
-    if (endpoint.empty()) {
-#ifdef _WIN32
-        closesocket(static_cast<SOCKET>(fd));
-#else
-        ::close(fd);
-#endif
-        return nullptr;
-    }
-    if (endpoint != ipc_addr_) {
-        return nullptr;
-    }
-    return next;
-}
-
-void ControlTransport::accept_peer()
-{
-    awaiting_handshake_ = false;
-    deadline_ = std::chrono::steady_clock::time_point::max();
+    init(zmq_sock_, "inproc://maa-control-monitor", events);
 }
 
 std::unique_ptr<ControlTransport> ControlTransport::open(uint16_t loopback_port)
@@ -125,22 +44,6 @@ std::unique_ptr<ControlTransport> ControlTransport::open(uint16_t loopback_port)
     catch (const zmq::error_t& e) {
         LogError << "Failed to open IPC controller endpoint" << e.what();
         return nullptr;
-    }
-}
-
-void ControlTransport::on_event_listening(const zmq_event_t& event, const char*)
-{
-    listening_fd_ = event.value;
-}
-
-void ControlTransport::on_event_accepted(const zmq_event_t& event, const char*)
-{
-    if (peer_fd_) {
-        return;
-    }
-    peer_fd_ = event.value;
-    if (awaiting_handshake_) {
-        deadline_ = std::chrono::steady_clock::now() + kConnectTimeout;
     }
 }
 
@@ -254,25 +157,6 @@ std::optional<ControlResponse> ControlTransport::request(const std::string& op, 
         return std::nullopt;
     }
     return resp;
-}
-
-std::optional<ControlRequest> ControlTransport::receive_request()
-{
-    // A closed controller or launcher ends the Provider's request loop normally.
-    auto msg = recv(/* log_poll_failure = */ false);
-    if (!msg || !msg->is<ControlRequest>()) {
-        return std::nullopt;
-    }
-    auto req = msg->as<ControlRequest>();
-    if (req._ControlRequest != 1 || !req.args.is_object()) {
-        return std::nullopt;
-    }
-    return req;
-}
-
-bool ControlTransport::reply(const ControlRequest& req, bool ok, json::value result)
-{
-    return send(ControlResponse { .ok = ok, .payload = std::move(result), ._resp_id = req._req_id });
 }
 
 MAA_AGENT_NS_END

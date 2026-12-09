@@ -38,6 +38,10 @@ if(WITH_ADB_CONTROLLER)
     add_subdirectory(MaaAdbControlUnit)
 endif()
 
+if(WITH_IPC_CONTROLLER)
+    add_subdirectory(MaaIpcControlUnit)
+endif()
+
 if(WITH_IOS_CONTROLLER)
     add_subdirectory(MaaIOSControlUnit)
 endif()

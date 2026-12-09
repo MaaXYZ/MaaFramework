@@ -47,7 +47,7 @@ public:
         }
     }
 
-    bool dispatch(MAA_AGENT_NS::ControlTransport& transport, const MAA_AGENT_NS::ControlRequest& request, json::value& result)
+    bool dispatch(ProviderListener& transport, const MAA_AGENT_NS::ControlRequest& request, json::value& result)
     {
         const auto& op = request.op;
         const auto& args = request.args;
@@ -96,7 +96,7 @@ public:
     }
 
 private:
-    bool screencap(MAA_AGENT_NS::ControlTransport& transport, json::value& result)
+    bool screencap(ProviderListener& transport, json::value& result)
     {
         cv::Mat image;
         if (!unit_.screencap(image) || image.empty() || image.type() != CV_8UC3) {
@@ -191,7 +191,7 @@ bool can_capture_desktop(MAA_CTRL_UNIT_NS::Win32ControlUnitAPI& unit)
 }
 
 bool serve(
-    std::unique_ptr<MAA_AGENT_NS::ControlTransport> transport,
+    std::unique_ptr<ProviderListener> transport,
     MAA_CTRL_UNIT_NS::Win32ControlUnitAPI& unit,
     const std::string& token,
     const std::string& desktop_uuid,
@@ -211,10 +211,7 @@ bool serve(
         if (first && first->op == "connect" && first->args.find<int>("version") == 1 && first->args.find<std::string>("token") == token) {
             break;
         }
-        if (first) {
-            transport->reply(*first, false);
-        }
-        transport = transport->retry_listener();
+        transport = ProviderListener::reject_peer(std::move(transport), first);
     }
     if (!transport) {
         return stopped && stopped();

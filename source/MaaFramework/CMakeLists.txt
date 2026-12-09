@@ -15,8 +15,6 @@ target_link_libraries(MaaFramework PRIVATE MaaUtils LibraryHolder ${OpenCV_LIBS}
     ONNXRuntime::ONNXRuntime HeaderOnlyLibraries)
 
 if(WITH_IPC_CONTROLLER)
-    target_sources(MaaFramework PRIVATE ../AgentCommon/Transceiver.cpp ../ControlCommon/ControlTransport.cpp)
-    target_link_libraries(MaaFramework PRIVATE cppzmq-static)
     target_compile_definitions(MaaFramework PRIVATE MAA_WITH_IPC_CONTROLLER)
 endif()
 

@@ -175,6 +175,19 @@ class BundledProviderTest(unittest.TestCase):
             diagnostics.seek(0)
             self.assertNotIn(b"recv canceled", diagnostics.read())
 
+    def test_rejected_handshake_preserves_connection_string(self):
+        with self.standalone_provider() as connection:
+            descriptor = json.loads(connection)
+            descriptor["token"] += "-stale"
+            rejected = IpcController(json.dumps(descriptor))
+            self.assertTrue(rejected.post_connection().wait().failed)
+            controller = IpcController(connection)
+            try:
+                self.assertTrue(controller.post_connection().wait().succeeded)
+                self.assertTrue(controller.post_screencap().wait().succeeded)
+            finally:
+                del controller
+
     def test_connect_and_exit_from_installed_package(self):
         with self.standalone_provider() as connection:
             controller = IpcController(connection)

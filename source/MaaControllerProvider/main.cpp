@@ -151,8 +151,8 @@ int run(int argc, char** argv)
             return !PeekNamedPipe(pipe, nullptr, 0, nullptr, &available, nullptr) || available != 0;
         };
     }
-    auto transport = std::make_unique<MAA_AGENT_NS::ControlTransport>();
-    const auto endpoint = transport->listen(stopped);
+    auto transport = std::make_unique<maa_provider::ProviderListener>(stopped);
+    const auto endpoint = transport->listen();
     if (endpoint.empty()) {
         return EXIT_FAILURE;
     }

@@ -1,16 +1,10 @@
-#include "IpcControlUnit.h"
-
-#include "MaaUtils/Logger.h"
-
-#ifdef MAA_WITH_IPC_CONTROLLER
+#include "MaaControlUnit/IpcControlUnitAPI.h"
 
 #include <charconv>
 #include <mutex>
 #include <string_view>
 
 #include "MaaAgent/ControlTransport.h"
-
-MAA_CTRL_NS_BEGIN
 
 namespace
 {
@@ -181,7 +175,7 @@ private:
 };
 } // namespace
 
-std::shared_ptr<MAA_CTRL_UNIT_NS::ControlUnitAPI> create_ipc_control_unit(const char* connection)
+MaaControlUnitHandle MaaIpcControlUnitCreate(const char* connection)
 {
     auto config = connection ? json::parse(connection) : std::nullopt;
     if (!config || !config->is_object()) {
@@ -201,21 +195,15 @@ std::shared_ptr<MAA_CTRL_UNIT_NS::ControlUnitAPI> create_ipc_control_unit(const 
         return nullptr;
     }
 
-    return std::make_shared<IpcControlUnit>(port, std::move(*token));
+    return new IpcControlUnit(port, std::move(*token));
 }
 
-MAA_CTRL_NS_END
-
-#else
-
-MAA_CTRL_NS_BEGIN
-
-std::shared_ptr<MAA_CTRL_UNIT_NS::ControlUnitAPI> create_ipc_control_unit(const char*)
+const char* MaaIpcControlUnitGetVersion()
 {
-    LogError << "IPC controller support is disabled in this build";
-    return nullptr;
+    return MAA_VERSION;
 }
 
-MAA_CTRL_NS_END
-
-#endif // MAA_WITH_IPC_CONTROLLER
+void MaaIpcControlUnitDestroy(MaaControlUnitHandle handle)
+{
+    delete handle;
+}

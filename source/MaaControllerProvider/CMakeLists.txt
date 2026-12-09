@@ -1,6 +1,7 @@
 add_executable(MaaControllerProvider
     main.cpp
     Provider.cpp
+    ProviderListener.cpp
     ../AgentCommon/Transceiver.cpp
     ../ControlCommon/ControlTransport.cpp)
 

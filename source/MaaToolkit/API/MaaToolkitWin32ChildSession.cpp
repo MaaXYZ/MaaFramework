@@ -4,7 +4,7 @@
 
 #include "MaaUtils/Logger.h"
 
-#ifdef _WIN32
+#ifdef MAA_WITH_WIN32_CHILD_SESSION
 
 #include <future>
 #include <thread>
@@ -66,7 +66,7 @@ MaaToolkitWin32ChildSession* MaaToolkitWin32ChildSessionStartProvider(MaaStringB
     if (!connection || !MaaStringBufferClear(connection)) {
         return nullptr;
     }
-#ifdef _WIN32
+#ifdef MAA_WITH_WIN32_CHILD_SESSION
     auto session = std::unique_ptr<MaaToolkitWin32ChildSession>(new (std::nothrow) MaaToolkitWin32ChildSession);
     if (!session || !cs::check_win32(session->stop != nullptr, "Create child-session stop event")) {
         return nullptr;
@@ -85,14 +85,14 @@ MaaToolkitWin32ChildSession* MaaToolkitWin32ChildSessionStartProvider(MaaStringB
     }
     return nullptr;
 #else
-    LogError << "Windows RDP child sessions require Windows";
+    LogError << "Windows RDP child sessions are unavailable in this build";
     return nullptr;
 #endif
 }
 
 void MaaToolkitWin32ChildSessionDestroy(MaaToolkitWin32ChildSession* session)
 {
-#ifdef _WIN32
+#ifdef MAA_WITH_WIN32_CHILD_SESSION
     delete session;
 #else
     (void)session;
