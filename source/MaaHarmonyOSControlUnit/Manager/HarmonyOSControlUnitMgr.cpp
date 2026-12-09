@@ -33,6 +33,13 @@ bool HarmonyOSControlUnitMgr::connect()
         return false;
     }
 
+    // A session that died mid-command may still hold device-side temporary
+    // files whose rm could not run while disconnected. Retry them right after
+    // the link is back rather than waiting for inactive() or destruction; the
+    // queues are empty on a clean start, so this costs no hdc calls.
+    screencap_.cleanup_temp_files();
+    device_info_.cleanup_temp_files();
+
     activity_.reset();
     if (!device_info_.refresh_physical_size()) {
         LogWarn << "connected without physical display size; screencap will retry lazily";

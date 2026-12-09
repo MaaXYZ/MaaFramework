@@ -158,17 +158,38 @@ void HdcConnection::disconnect() noexcept
     }
 }
 
-std::string HdcConnection::effective_serial() const
+std::string HdcConnection::active_serial_or_empty() const
 {
     std::lock_guard lock(mutex_);
+    if (effective_serial_.empty() || !monitor_) {
+        LogError << "HarmonyOS device is not connected";
+        return {};
+    }
+
+    bool running = false;
+    try {
+        running = monitor_->running();
+    }
+    catch (const std::exception& e) {
+        LogError << "failed to query HarmonyOS monitor" << e.what();
+    }
+    catch (...) {
+        LogError << "failed to query HarmonyOS monitor with unknown error";
+    }
+    // The monitor (hdc shell cat) exiting means the transport is gone even
+    // though the cached serial is still there. Without this check shell() and
+    // request_uuid() would spawn a fresh hdc and report success on a dead link.
+    if (!running) {
+        LogWarn << "HarmonyOS monitor exited unexpectedly; rejecting command while disconnected";
+        return {};
+    }
     return effective_serial_;
 }
 
 bool HdcConnection::run(const std::vector<std::string>& argv, std::chrono::milliseconds timeout, std::string& output) const
 {
-    const std::string serial = effective_serial();
+    const std::string serial = active_serial_or_empty();
     if (serial.empty()) {
-        LogError << "HarmonyOS device is not connected";
         return false;
     }
 
@@ -184,14 +205,21 @@ bool HdcConnection::run_shell(const std::string& command, std::chrono::milliseco
 
 bool HdcConnection::request_uuid(std::string& uuid) const
 {
-    const std::string serial = effective_serial();
+    const std::string serial = active_serial_or_empty();
     if (serial.empty()) {
         return false;
     }
 
     std::string output;
     const bool model_ok = run_shell("param get const.product.model", 20s, output) && !hdc_output::has_failure_marker(output);
-    const std::string model = model_ok ? hdc_output::trim(output) : std::string { };
+    // The monitor can exit between the liveness check and the shell round trip.
+    // Degrading to the bare serial in that case would report a successful
+    // identity query while the device is gone, so fail instead.
+    if (!model_ok && !connected()) {
+        LogWarn << "HarmonyOS monitor exited while reading the device model";
+        return false;
+    }
+    const std::string model = model_ok ? hdc_output::trim(output) : std::string {};
     uuid = model.empty() ? serial : model + "@" + serial;
     return true;
 }
