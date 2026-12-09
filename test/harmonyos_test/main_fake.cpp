@@ -634,6 +634,10 @@ void test_disconnect_monitor_exit_fail_fast(Fixture& fixture)
     HARMONYOS_CHECK(capture_size(unit) == cv::Size(20, 40));
     HARMONYOS_CHECK(!device_is_empty(fixture));
 
+    // Populate the ability cache before the link dies: a reconnect clears it, so
+    // the first start afterwards must resolve the ability again.
+    HARMONYOS_CHECK(unit->start_app("com.example.app"));
+
     // Make the fake `hdc shell cat` monitor exit, as if the link died
     // mid-session: the controller lives on, only the monitor process goes away.
     write_control_flag(fixture, "monitor-exit");
@@ -706,6 +710,15 @@ void test_disconnect_monitor_exit_fail_fast(Fixture& fixture)
     HARMONYOS_CHECK(wait_for_monitor_count(fixture, 3));
     HARMONYOS_CHECK(capture_size(unit) == cv::Size(20, 40));
     HARMONYOS_CHECK(unit->request_uuid(uuid) && uuid == "Fake Model@fake-device");
+
+    const std::string dump_command = "bm dump -n 'com.example.app'";
+    const size_t dumps_before = count_shell(fixture.calls(), dump_command);
+    HARMONYOS_CHECK(unit->start_app("com.example.app"));
+    HARMONYOS_CHECK(count_shell(fixture.calls(), dump_command) == dumps_before + 1);
+    HARMONYOS_CHECK(unit->start_app("com.example.app"));
+    HARMONYOS_CHECK(count_shell(fixture.calls(), dump_command) == dumps_before + 1);
+    HARMONYOS_CHECK(unit->stop_app("com.example.app"));
+
     check_device_empty(fixture);
     HARMONYOS_CHECK(host_temp_file_count() == 0);
 }
@@ -980,6 +993,28 @@ void test_geometry_same_aspect_stale_transition(Fixture& fixture)
 
     HARMONYOS_CHECK(capture_size(unit) == cv::Size(752, 1629));
     HARMONYOS_CHECK(dump_layout_count(fixture) == 3);
+
+    // A failed dumpLayout during the recheck is not a verdict: the next
+    // successful old-bounds result must be rechecked again instead of being
+    // confirmed one frame too early (which would freeze the stale bounds).
+    write_size_control(fixture, "snapshot-size", cv::Size(564, 1222));
+    HARMONYOS_CHECK(capture_size(unit) == cv::Size(752, 1629));
+    HARMONYOS_CHECK(dump_layout_count(fixture) == 4);
+
+    write_control_flag(fixture, "dump-layout-fail");
+    HARMONYOS_CHECK(capture_size(unit) == cv::Size(752, 1629));
+    HARMONYOS_CHECK(dump_layout_count(fixture) == 5);
+
+    remove_control(fixture, "dump-layout-fail");
+    HARMONYOS_CHECK(capture_size(unit) == cv::Size(752, 1629));
+    HARMONYOS_CHECK(dump_layout_count(fixture) == 6);
+
+    write_size_control(fixture, "dump-layout-size", cv::Size(564, 1222));
+    HARMONYOS_CHECK(capture_size(unit) == cv::Size(564, 1222));
+    HARMONYOS_CHECK(dump_layout_count(fixture) == 7);
+
+    HARMONYOS_CHECK(capture_size(unit) == cv::Size(564, 1222));
+    HARMONYOS_CHECK(dump_layout_count(fixture) == 7);
 }
 
 void test_geometry_runtime_smart_resolution_toggle(Fixture& fixture)

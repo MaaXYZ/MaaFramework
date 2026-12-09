@@ -435,7 +435,8 @@ int run_shell(const std::filesystem::path& root, std::string_view scenario, cons
             std::cout << "error: failed to stop ability.\nError Code: 1\n";
             return 0;
         }
-        if ((scenario == "activity" || scenario == "pipeline") && command == "aa force-stop 'com.example.app'") {
+        if ((scenario == "activity" || scenario == "pipeline" || scenario == "disconnect_monitor_exit_fail_fast")
+            && command == "aa force-stop 'com.example.app'") {
             std::cout << "force stop process successfully.\n";
             return 0;
         }
