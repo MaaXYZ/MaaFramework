@@ -309,7 +309,9 @@ size_t count_capture_commands(const std::vector<Call>& calls)
     return count_commands(calls, "snapshot_display -f ") + count_commands(calls, "uitest screenCap -p ");
 }
 
-bool wait_for_monitor_count(const Fixture& fixture, size_t expected, std::chrono::milliseconds timeout = 2s)
+// Windows CI occasionally needs more than 2 s to start the fake hdc child and
+// flush its argv log under load; the test-level CTest timeout still caps this.
+bool wait_for_monitor_count(const Fixture& fixture, size_t expected, std::chrono::milliseconds timeout = 5s)
 {
     const auto deadline = std::chrono::steady_clock::now() + timeout;
     while (std::chrono::steady_clock::now() < deadline) {
@@ -335,7 +337,7 @@ std::optional<long long> read_monitor_pid(const Fixture& fixture)
     return pid;
 }
 
-std::optional<long long> wait_for_monitor_pid(const Fixture& fixture, std::chrono::milliseconds timeout = 2s)
+std::optional<long long> wait_for_monitor_pid(const Fixture& fixture, std::chrono::milliseconds timeout = 5s)
 {
     const auto deadline = std::chrono::steady_clock::now() + timeout;
     while (std::chrono::steady_clock::now() < deadline) {
