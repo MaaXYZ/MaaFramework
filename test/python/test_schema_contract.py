@@ -148,6 +148,22 @@ class InterfaceSchemaTest(unittest.TestCase):
         document["controller"] = [dict(entry, type="Adb", custom={"library": "device.dll"})]
         self.interface.validate(document)
 
+    def test_custom_controller_platforms(self):
+        base = interface_base()
+        entry = {"name": "Device", "type": "Custom", "custom": {"library": "libdevice.so"}}
+        self.interface.validate(dict(base, controller=[entry]))
+
+        for platforms in (["android"], ["windows", "macos", "linux", "android"]):
+            with self.subTest(platforms=platforms):
+                self.interface.validate(dict(base, controller=[dict(entry, platforms=platforms)]))
+
+        for platforms in ([], ["linux", "linux"], ["Android"], ["freebsd"], "linux", [1]):
+            with self.subTest(platforms=platforms):
+                self.assertFalse(self.interface.is_valid(dict(base, controller=[dict(entry, platforms=platforms)])))
+
+        adb = {"name": "ADB", "type": "Adb", "platforms": ["android"]}
+        self.assertFalse(self.interface.is_valid(dict(base, controller=[adb])))
+
     def test_each_required_interface_field(self):
         for field in ("interface_version", "name", "controller", "resource"):
             value = interface_base()
