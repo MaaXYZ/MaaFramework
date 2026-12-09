@@ -38,10 +38,16 @@
     <loc>https://maafw.com/GamepadControlUnitAPI_8h_source.html</loc>
   </url>
   <url>
+    <loc>https://maafw.com/HarmonyOSControlUnitAPI_8h_source.html</loc>
+  </url>
+  <url>
     <loc>https://maafw.com/IOSControlUnitAPI_8h_source.html</loc>
   </url>
   <url>
     <loc>https://maafw.com/IOSDeviceAPI_8h_source.html</loc>
+  </url>
+  <url>
+    <loc>https://maafw.com/IpcControlUnitAPI_8h_source.html</loc>
   </url>
   <url>
     <loc>https://maafw.com/KWinControlUnitAPI_8h_source.html</loc>
@@ -140,6 +146,9 @@
     <loc>https://maafw.com/MaaToolkitPortal_8h_source.html</loc>
   </url>
   <url>
+    <loc>https://maafw.com/MaaToolkitWin32ChildSession_8h_source.html</loc>
+  </url>
+  <url>
     <loc>https://maafw.com/MaaAgentClientAPI_8h.html</loc>
   </url>
   <url>
@@ -173,10 +182,16 @@
     <loc>https://maafw.com/GamepadControlUnitAPI_8h.html</loc>
   </url>
   <url>
+    <loc>https://maafw.com/HarmonyOSControlUnitAPI_8h.html</loc>
+  </url>
+  <url>
     <loc>https://maafw.com/IOSControlUnitAPI_8h.html</loc>
   </url>
   <url>
     <loc>https://maafw.com/IOSDeviceAPI_8h.html</loc>
+  </url>
+  <url>
+    <loc>https://maafw.com/IpcControlUnitAPI_8h.html</loc>
   </url>
   <url>
     <loc>https://maafw.com/KWinControlUnitAPI_8h.html</loc>
@@ -275,6 +290,9 @@
     <loc>https://maafw.com/MaaToolkitPortal_8h.html</loc>
   </url>
   <url>
+    <loc>https://maafw.com/MaaToolkitWin32ChildSession_8h.html</loc>
+  </url>
+  <url>
     <loc>https://maafw.com/deprecated.html</loc>
   </url>
   <url>
@@ -333,6 +351,12 @@
   </url>
   <url>
     <loc>https://maafw.com/classGamepadControlUnitAPI-members.html</loc>
+  </url>
+  <url>
+    <loc>https://maafw.com/classHarmonyOSControlUnitAPI.html</loc>
+  </url>
+  <url>
+    <loc>https://maafw.com/classHarmonyOSControlUnitAPI-members.html</loc>
   </url>
   <url>
     <loc>https://maafw.com/classIOSControlUnitAPI.html</loc>
@@ -531,6 +555,9 @@
   </url>
   <url>
     <loc>https://maafw.com/dir_d3f066ca4d2612436eb7c36c3816b59b.html</loc>
+  </url>
+  <url>
+    <loc>https://maafw.com/dir_8394c56645e9441453282c92c160d043.html</loc>
   </url>
   <url>
     <loc>https://maafw.com/index.html</loc>

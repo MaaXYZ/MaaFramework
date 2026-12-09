@@ -2,10 +2,12 @@ var MaaController_8h =
 [
     [ "MaaCustomControllerCallbacks", "MaaController_8h.html#a22203468df2e11d45892a524d48404a4", null ],
     [ "MaaAdbControllerCreate", "MaaController_8h.html#a7b3f6215fdc0ae3e8beeb51a3dd75e16", null ],
+    [ "MaaHarmonyOSControllerCreate", "MaaController_8h.html#a9b57e597977095f290c6ebb68e5e44b6", null ],
     [ "MaaIOSControllerCreate", "MaaController_8h.html#a984490007757d257ce08156b19270765", null ],
     [ "MaaWin32ControllerCreate", "MaaController_8h.html#a0a0532a08e57b6b8b23282b51f6431a0", null ],
     [ "MaaMacOSControllerCreate", "MaaController_8h.html#af8ff627f00593364f9654343461af20c", null ],
     [ "MaaAndroidNativeControllerCreate", "MaaController_8h.html#a5c2f51f37d79fd393442956884a7ba3c", null ],
+    [ "MaaIpcControllerCreate", "MaaController_8h.html#acd30a77670ed8ec36c0ca4987861a928", null ],
     [ "MaaCustomControllerCreate", "MaaController_8h.html#a2ff145414faed5fdeedc36e97729677e", null ],
     [ "MaaCustomControllerCreateV2", "MaaController_8h.html#acf4fa103a7923f1b02c1c2581acc6c8a", null ],
     [ "MaaCustomControllerCreateFromLibrary", "MaaController_8h.html#a2b17fb7480679a003ccde903cca304c2", null ],

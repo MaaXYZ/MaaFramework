@@ -8,6 +8,7 @@ var annotated_dup =
     [ "CustomControlUnitAPI", "classCustomControlUnitAPI.html", "classCustomControlUnitAPI" ],
     [ "FullControlUnitAPI", "classFullControlUnitAPI.html", "classFullControlUnitAPI" ],
     [ "GamepadControlUnitAPI", "classGamepadControlUnitAPI.html", "classGamepadControlUnitAPI" ],
+    [ "HarmonyOSControlUnitAPI", "classHarmonyOSControlUnitAPI.html", "classHarmonyOSControlUnitAPI" ],
     [ "IOSControlUnitAPI", "classIOSControlUnitAPI.html", "classIOSControlUnitAPI" ],
     [ "IOSDeviceAPI", "classIOSDeviceAPI.html", "classIOSDeviceAPI" ],
     [ "KWinControlUnitAPI", "classKWinControlUnitAPI.html", "classKWinControlUnitAPI" ],

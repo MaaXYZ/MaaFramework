@@ -1,0 +1,186 @@
+<?xml version='1.0' encoding='UTF-8' standalone='no'?>
+<doxygen xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="compound.xsd" version="1.12.0" xml:lang="en-US">
+  <compounddef id="HarmonyOSControlUnitAPI_8h" kind="file" language="C++">
+    <compoundname>HarmonyOSControlUnitAPI.h</compoundname>
+    <includes refid="ControlUnitAPI_8h" local="yes">MaaControlUnit/ControlUnitAPI.h</includes>
+    <includes refid="MaaDef_8h" local="yes">MaaFramework/MaaDef.h</includes>
+    <includedby refid="MaaControlUnitAPI_8h" local="yes">include/MaaControlUnit/MaaControlUnitAPI.h</includedby>
+    <incdepgraph>
+      <node id="10">
+        <label>MaaControlUnit/BindTargetParam.h</label>
+        <link refid="BindTargetParam_8h"/>
+        <childnode refid="11" relation="include">
+        </childnode>
+        <childnode refid="5" relation="include">
+        </childnode>
+        <childnode refid="8" relation="include">
+        </childnode>
+        <childnode refid="12" relation="include">
+        </childnode>
+      </node>
+      <node id="2">
+        <label>MaaControlUnit/ControlUnitAPI.h</label>
+        <link refid="ControlUnitAPI_8h"/>
+        <childnode refid="3" relation="include">
+        </childnode>
+        <childnode refid="4" relation="include">
+        </childnode>
+        <childnode refid="5" relation="include">
+        </childnode>
+        <childnode refid="6" relation="include">
+        </childnode>
+        <childnode refid="7" relation="include">
+        </childnode>
+        <childnode refid="8" relation="include">
+        </childnode>
+        <childnode refid="9" relation="include">
+        </childnode>
+        <childnode refid="10" relation="include">
+        </childnode>
+        <childnode refid="12" relation="include">
+        </childnode>
+        <childnode refid="14" relation="include">
+        </childnode>
+      </node>
+      <node id="1">
+        <label>include/MaaControlUnit/HarmonyOSControlUnitAPI.h</label>
+        <link refid="HarmonyOSControlUnitAPI_8h"/>
+        <childnode refid="2" relation="include">
+        </childnode>
+        <childnode refid="14" relation="include">
+        </childnode>
+      </node>
+      <node id="12">
+        <label>MaaControlUnit/MaaControlUnitDef.h</label>
+        <link refid="MaaControlUnitDef_8h"/>
+        <childnode refid="13" relation="include">
+        </childnode>
+      </node>
+      <node id="14">
+        <label>MaaFramework/MaaDef.h</label>
+        <link refid="MaaDef_8h"/>
+        <childnode refid="15" relation="include">
+        </childnode>
+        <childnode refid="13" relation="include">
+        </childnode>
+      </node>
+      <node id="13">
+        <label>MaaFramework/MaaPort.h</label>
+        <link refid="MaaPort_8h"/>
+      </node>
+      <node id="3">
+        <label>atomic</label>
+      </node>
+      <node id="4">
+        <label>chrono</label>
+      </node>
+      <node id="11">
+        <label>cstdint</label>
+      </node>
+      <node id="8">
+        <label>meojson/json.hpp</label>
+      </node>
+      <node id="9">
+        <label>opencv2/core/mat.hpp</label>
+      </node>
+      <node id="15">
+        <label>stdint.h</label>
+      </node>
+      <node id="5">
+        <label>string</label>
+      </node>
+      <node id="6">
+        <label>utility</label>
+      </node>
+      <node id="7">
+        <label>vector</label>
+      </node>
+    </incdepgraph>
+    <invincdepgraph>
+      <node id="1">
+        <label>include/MaaControlUnit/HarmonyOSControlUnitAPI.h</label>
+        <link refid="HarmonyOSControlUnitAPI_8h"/>
+        <childnode refid="2" relation="include">
+        </childnode>
+      </node>
+      <node id="2">
+        <label>include/MaaControlUnit/MaaControlUnitAPI.h</label>
+        <link refid="MaaControlUnitAPI_8h"/>
+      </node>
+    </invincdepgraph>
+    <sectiondef kind="func">
+      <memberdef kind="function" id="HarmonyOSControlUnitAPI_8h_1a96e9735df476a8757d65aa968316e7a4" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
+        <type><ref refid="MaaPort_8h_1a826aa33333d0528e8a238f2717265249" kindref="member">MAA_CONTROL_UNIT_API</ref> const char *</type>
+        <definition>MAA_CONTROL_UNIT_API const char * MaaHarmonyOSControlUnitGetVersion</definition>
+        <argsstring>()</argsstring>
+        <name>MaaHarmonyOSControlUnitGetVersion</name>
+        <briefdescription>
+        </briefdescription>
+        <detaileddescription>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/MaaControlUnit/HarmonyOSControlUnitAPI.h" line="11" column="37" declfile="include/MaaControlUnit/HarmonyOSControlUnitAPI.h" declline="11" declcolumn="37"/>
+      </memberdef>
+      <memberdef kind="function" id="HarmonyOSControlUnitAPI_8h_1a2390590d867760ea5af98cf4c96e333b" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
+        <type><ref refid="MaaPort_8h_1a826aa33333d0528e8a238f2717265249" kindref="member">MAA_CONTROL_UNIT_API</ref> <ref refid="ControlUnitAPI_8h_1a2a55009f165e98f6d524d3925247095e" kindref="member">MaaHarmonyOSControlUnitHandle</ref></type>
+        <definition>MAA_CONTROL_UNIT_API MaaHarmonyOSControlUnitHandle MaaHarmonyOSControlUnitCreate</definition>
+        <argsstring>(const char *hdc_path, const char *hdc_serial, MaaHarmonyOSScreencapMethod screencap_methods, MaaHarmonyOSInputMethod input_methods, const char *config, const char *agent_path)</argsstring>
+        <name>MaaHarmonyOSControlUnitCreate</name>
+        <param>
+          <type>const char *</type>
+          <declname>hdc_path</declname>
+        </param>
+        <param>
+          <type>const char *</type>
+          <declname>hdc_serial</declname>
+        </param>
+        <param>
+          <type><ref refid="MaaDef_8h_1a4edbd17f90b8b596d5886b78a6ff9d3d" kindref="member">MaaHarmonyOSScreencapMethod</ref></type>
+          <declname>screencap_methods</declname>
+        </param>
+        <param>
+          <type><ref refid="MaaDef_8h_1a48683d8854b6221b15d65a43eb1543a0" kindref="member">MaaHarmonyOSInputMethod</ref></type>
+          <declname>input_methods</declname>
+        </param>
+        <param>
+          <type>const char *</type>
+          <declname>config</declname>
+        </param>
+        <param>
+          <type>const char *</type>
+          <declname>agent_path</declname>
+        </param>
+        <briefdescription>
+        </briefdescription>
+        <detaileddescription>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/MaaControlUnit/HarmonyOSControlUnitAPI.h" line="13" column="56" declfile="include/MaaControlUnit/HarmonyOSControlUnitAPI.h" declline="13" declcolumn="56"/>
+      </memberdef>
+      <memberdef kind="function" id="HarmonyOSControlUnitAPI_8h_1aace7e85b8249202624f01c1f7c2a7bba" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
+        <type><ref refid="MaaPort_8h_1a826aa33333d0528e8a238f2717265249" kindref="member">MAA_CONTROL_UNIT_API</ref> void</type>
+        <definition>MAA_CONTROL_UNIT_API void MaaHarmonyOSControlUnitDestroy</definition>
+        <argsstring>(MaaHarmonyOSControlUnitHandle handle)</argsstring>
+        <name>MaaHarmonyOSControlUnitDestroy</name>
+        <param>
+          <type><ref refid="ControlUnitAPI_8h_1a2a55009f165e98f6d524d3925247095e" kindref="member">MaaHarmonyOSControlUnitHandle</ref></type>
+          <declname>handle</declname>
+        </param>
+        <briefdescription>
+        </briefdescription>
+        <detaileddescription>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/MaaControlUnit/HarmonyOSControlUnitAPI.h" line="21" column="31" declfile="include/MaaControlUnit/HarmonyOSControlUnitAPI.h" declline="21" declcolumn="31"/>
+      </memberdef>
+    </sectiondef>
+    <briefdescription>
+    </briefdescription>
+    <detaileddescription>
+    </detaileddescription>
+    <location file="include/MaaControlUnit/HarmonyOSControlUnitAPI.h"/>
+  </compounddef>
+</doxygen>

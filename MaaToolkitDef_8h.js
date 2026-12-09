@@ -6,6 +6,7 @@ var MaaToolkitDef_8h =
     [ "MaaToolkitAdbDeviceList", "MaaToolkitDef_8h.html#a61bc7b4be1b04be75314fe7d088b0bc6", null ],
     [ "MaaToolkitDesktopWindow", "MaaToolkitDef_8h.html#a5d8743988770806277c247ba9e84040a", null ],
     [ "MaaToolkitDesktopWindowList", "MaaToolkitDef_8h.html#aaf164274a2c0089edb67f33e26719ff0", null ],
+    [ "MaaToolkitWin32ChildSession", "MaaToolkitDef_8h.html#a9a2d0fec48c6194be466dc5b573b10eb", null ],
     [ "MaaToolkitPortalHelper", "MaaToolkitDef_8h.html#a3844e7dc93bd5cb708f6ebe26f1b765a", null ],
     [ "MaaToolkitGamescopeInstance", "MaaToolkitDef_8h.html#ac71e783ebe24075d46badf4636d7a7f7", null ],
     [ "MaaToolkitGamescopeInstanceList", "MaaToolkitDef_8h.html#a10ef1849a46a42c93c9f8a9e6be9e55a", null ],

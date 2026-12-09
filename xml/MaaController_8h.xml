@@ -95,6 +95,44 @@
         </inbodydescription>
         <location file="include/MaaFramework/Instance/MaaController.h" line="24" column="37" declfile="include/MaaFramework/Instance/MaaController.h" declline="24" declcolumn="37"/>
       </memberdef>
+      <memberdef kind="function" id="MaaController_8h_1a9b57e597977095f290c6ebb68e5e44b6" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
+        <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1aa6c9c6967753196880a2a7f778fbb706" kindref="member">MaaController</ref> *</type>
+        <definition>MAA_FRAMEWORK_API MaaController * MaaHarmonyOSControllerCreate</definition>
+        <argsstring>(const char *hdc_path, const char *hdc_serial, MaaHarmonyOSScreencapMethod screencap_methods, MaaHarmonyOSInputMethod input_methods, const char *config, const char *agent_path)</argsstring>
+        <name>MaaHarmonyOSControllerCreate</name>
+        <param>
+          <type>const char *</type>
+          <declname>hdc_path</declname>
+        </param>
+        <param>
+          <type>const char *</type>
+          <declname>hdc_serial</declname>
+        </param>
+        <param>
+          <type><ref refid="MaaDef_8h_1a4edbd17f90b8b596d5886b78a6ff9d3d" kindref="member">MaaHarmonyOSScreencapMethod</ref></type>
+          <declname>screencap_methods</declname>
+        </param>
+        <param>
+          <type><ref refid="MaaDef_8h_1a48683d8854b6221b15d65a43eb1543a0" kindref="member">MaaHarmonyOSInputMethod</ref></type>
+          <declname>input_methods</declname>
+        </param>
+        <param>
+          <type>const char *</type>
+          <declname>config</declname>
+        </param>
+        <param>
+          <type>const char *</type>
+          <declname>agent_path</declname>
+        </param>
+        <briefdescription>
+        </briefdescription>
+        <detaileddescription>
+<para>Create a HarmonyOS controller using an HDC executable supplied by the integrator. An empty hdc_serial requires exactly one device in <computeroutput>hdc list targets</computeroutput>. config must be a JSON object and is currently reserved rather than consumed. agent_path is reserved for a future device-side agent and may be empty. Independent touch down/move/up and key down/up fail explicitly. </para>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="39" column="37" declfile="include/MaaFramework/Instance/MaaController.h" declline="39" declcolumn="37"/>
+      </memberdef>
       <memberdef kind="function" id="MaaController_8h_1a984490007757d257ce08156b19270765" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1aa6c9c6967753196880a2a7f778fbb706" kindref="member">MaaController</ref> *</type>
         <definition>MAA_FRAMEWORK_API MaaController * MaaIOSControllerCreate</definition>
@@ -123,7 +161,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="44" column="37" declfile="include/MaaFramework/Instance/MaaController.h" declline="44" declcolumn="37"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="59" column="37" declfile="include/MaaFramework/Instance/MaaController.h" declline="59" declcolumn="37"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1a0a0532a08e57b6b8b23282b51f6431a0" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1aa6c9c6967753196880a2a7f778fbb706" kindref="member">MaaController</ref> *</type>
@@ -153,7 +191,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="51" column="37" declfile="include/MaaFramework/Instance/MaaController.h" declline="51" declcolumn="37"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="66" column="37" declfile="include/MaaFramework/Instance/MaaController.h" declline="66" declcolumn="37"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1af8ff627f00593364f9654343461af20c" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1aa6c9c6967753196880a2a7f778fbb706" kindref="member">MaaController</ref> *</type>
@@ -217,7 +255,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="72" column="9" declfile="include/MaaFramework/Instance/MaaController.h" declline="72" declcolumn="9"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="87" column="9" declfile="include/MaaFramework/Instance/MaaController.h" declline="87" declcolumn="9"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1a5c2f51f37d79fd393442956884a7ba3c" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1aa6c9c6967753196880a2a7f778fbb706" kindref="member">MaaController</ref> *</type>
@@ -259,7 +297,39 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="90" column="37" declfile="include/MaaFramework/Instance/MaaController.h" declline="90" declcolumn="37"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="105" column="37" declfile="include/MaaFramework/Instance/MaaController.h" declline="105" declcolumn="37"/>
+      </memberdef>
+      <memberdef kind="function" id="MaaController_8h_1acd30a77670ed8ec36c0ca4987861a928" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
+        <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1aa6c9c6967753196880a2a7f778fbb706" kindref="member">MaaController</ref> *</type>
+        <definition>MAA_FRAMEWORK_API MaaController * MaaIpcControllerCreate</definition>
+        <argsstring>(const char *connection)</argsstring>
+        <name>MaaIpcControllerCreate</name>
+        <param>
+          <type>const char *</type>
+          <declname>connection</declname>
+        </param>
+        <briefdescription>
+<para>Create a controller for a listening IPC Controller Provider. </para>
+        </briefdescription>
+        <detaileddescription>
+<para><parameterlist kind="param"><parameteritem>
+<parameternamelist>
+<parametername>connection</parametername>
+</parameternamelist>
+<parameterdescription>
+<para>UTF-8 JSON containing a loopback TCP endpoint and a nonempty token. </para>
+</parameterdescription>
+</parameteritem>
+</parameterlist>
+<simplesect kind="return"><para>A controller that owns a copy of the connection details, or NULL for an invalid connection string. </para>
+</simplesect>
+<simplesect kind="note"><para>MaaControllerPostConnection performs the handshake. Treat the connection string as a credential. </para>
+</simplesect>
+</para>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="113" column="37" declfile="include/MaaFramework/Instance/MaaController.h" declline="113" declcolumn="37"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1a2ff145414faed5fdeedc36e97729677e" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1aa6c9c6967753196880a2a7f778fbb706" kindref="member">MaaController</ref> *</type>
@@ -281,7 +351,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="93" column="37" declfile="include/MaaFramework/Instance/MaaController.h" declline="93" declcolumn="37"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="116" column="37" declfile="include/MaaFramework/Instance/MaaController.h" declline="116" declcolumn="37"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1acf4fa103a7923f1b02c1c2581acc6c8a" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1aa6c9c6967753196880a2a7f778fbb706" kindref="member">MaaController</ref> *</type>
@@ -311,7 +381,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="101" column="37" declfile="include/MaaFramework/Instance/MaaController.h" declline="101" declcolumn="37"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="124" column="37" declfile="include/MaaFramework/Instance/MaaController.h" declline="124" declcolumn="37"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1a2b17fb7480679a003ccde903cca304c2" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1aa6c9c6967753196880a2a7f778fbb706" kindref="member">MaaController</ref> *</type>
@@ -333,7 +403,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="112" column="37" declfile="include/MaaFramework/Instance/MaaController.h" declline="112" declcolumn="37"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="135" column="37" declfile="include/MaaFramework/Instance/MaaController.h" declline="135" declcolumn="37"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1aadb57e80415b69b895a4ea1fd26dfa75" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1aa6c9c6967753196880a2a7f778fbb706" kindref="member">MaaController</ref> *</type>
@@ -363,7 +433,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="122" column="37" declfile="include/MaaFramework/Instance/MaaController.h" declline="122" declcolumn="37"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="145" column="37" declfile="include/MaaFramework/Instance/MaaController.h" declline="145" declcolumn="37"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1ac617f958211e394d69a38e1177d4f996" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1aa6c9c6967753196880a2a7f778fbb706" kindref="member">MaaController</ref> *</type>
@@ -393,7 +463,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="131" column="37" declfile="include/MaaFramework/Instance/MaaController.h" declline="131" declcolumn="37"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="154" column="37" declfile="include/MaaFramework/Instance/MaaController.h" declline="154" declcolumn="37"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1a801ccbca7db84ce9a6f6333183b6cc3c" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1aa6c9c6967753196880a2a7f778fbb706" kindref="member">MaaController</ref> *</type>
@@ -435,7 +505,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="144" column="37" declfile="include/MaaFramework/Instance/MaaController.h" declline="144" declcolumn="37"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="167" column="37" declfile="include/MaaFramework/Instance/MaaController.h" declline="167" declcolumn="37"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1af9b278b0a220ea72ff4ce564a055ff52" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1aa6c9c6967753196880a2a7f778fbb706" kindref="member">MaaController</ref> *</type>
@@ -481,7 +551,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="156" column="37" declfile="include/MaaFramework/Instance/MaaController.h" declline="156" declcolumn="37"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="179" column="37" declfile="include/MaaFramework/Instance/MaaController.h" declline="179" declcolumn="37"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1a8a7cec67c98e73c2cd12b95708cafd16" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1aa6c9c6967753196880a2a7f778fbb706" kindref="member">MaaController</ref> *</type>
@@ -505,7 +575,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="163" column="37" declfile="include/MaaFramework/Instance/MaaController.h" declline="163" declcolumn="37"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="186" column="37" declfile="include/MaaFramework/Instance/MaaController.h" declline="186" declcolumn="37"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1a8251284b9739632a57db4145894df73c" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1aa6c9c6967753196880a2a7f778fbb706" kindref="member">MaaController</ref> *</type>
@@ -537,7 +607,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="171" column="9" declfile="include/MaaFramework/Instance/MaaController.h" declline="171" declcolumn="9"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="194" column="9" declfile="include/MaaFramework/Instance/MaaController.h" declline="194" declcolumn="9"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1a359bfad6947116a62e2ccae051208fb8" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1aa6c9c6967753196880a2a7f778fbb706" kindref="member">MaaController</ref> *</type>
@@ -584,7 +654,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="207" column="37" declfile="include/MaaFramework/Instance/MaaController.h" declline="207" declcolumn="37"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="230" column="37" declfile="include/MaaFramework/Instance/MaaController.h" declline="230" declcolumn="37"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1ab979f25e17e04ae8cc2d2a6aa1b2540a" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1aa6c9c6967753196880a2a7f778fbb706" kindref="member">MaaController</ref> *</type>
@@ -658,7 +728,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="231" column="9" declfile="include/MaaFramework/Instance/MaaController.h" declline="231" declcolumn="9"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="254" column="9" declfile="include/MaaFramework/Instance/MaaController.h" declline="254" declcolumn="9"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1a497982481bf79e89bc457d8a6e5e7bed" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> void</type>
@@ -675,7 +745,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="233" column="28" declfile="include/MaaFramework/Instance/MaaController.h" declline="233" declcolumn="28"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="256" column="28" declfile="include/MaaFramework/Instance/MaaController.h" declline="256" declcolumn="28"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1aa01ed95af83d12f7bc3d49fdba415419" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1aac4cf6870bfe8fef31ead507dcfb4251" kindref="member">MaaSinkId</ref></type>
@@ -700,7 +770,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="235" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="235" declcolumn="33"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="258" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="258" declcolumn="33"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1a1ae3f067cb374a85ae7580a08945e7b6" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> void</type>
@@ -721,7 +791,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="237" column="28" declfile="include/MaaFramework/Instance/MaaController.h" declline="237" declcolumn="28"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="260" column="28" declfile="include/MaaFramework/Instance/MaaController.h" declline="260" declcolumn="28"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1a4b4a854e5d591d14a303d9ab622332fb" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> void</type>
@@ -738,7 +808,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="239" column="28" declfile="include/MaaFramework/Instance/MaaController.h" declline="239" declcolumn="28"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="262" column="28" declfile="include/MaaFramework/Instance/MaaController.h" declline="262" declcolumn="28"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1ac0247a25f33dfbc7bd3a0183a669aad3" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1a2f7289f2a8e07f48c6261b52a120cdf6" kindref="member">MaaBool</ref></type>
@@ -779,7 +849,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="244" column="31" declfile="include/MaaFramework/Instance/MaaController.h" declline="244" declcolumn="31"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="267" column="31" declfile="include/MaaFramework/Instance/MaaController.h" declline="267" declcolumn="31"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1a08f41be1ab0845f494ad7357adac0336" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1aea6a27f8f45b661fda5c19b6062b656e" kindref="member">MaaCtrlId</ref></type>
@@ -796,7 +866,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="250" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="250" declcolumn="33"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="273" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="273" declcolumn="33"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1aaf0eb096930a8a9592b11baf918a5910" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1aea6a27f8f45b661fda5c19b6062b656e" kindref="member">MaaCtrlId</ref></type>
@@ -827,7 +897,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="262" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="262" declcolumn="33"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="285" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="285" declcolumn="33"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1a3f72c71e3668ff13371f7439e6764d95" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1aea6a27f8f45b661fda5c19b6062b656e" kindref="member">MaaCtrlId</ref></type>
@@ -860,7 +930,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="266" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="266" declcolumn="33"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="289" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="289" declcolumn="33"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1ab45ddcc66eede5ebd38fd5952427006d" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1aea6a27f8f45b661fda5c19b6062b656e" kindref="member">MaaCtrlId</ref></type>
@@ -897,7 +967,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="269" column="9" declfile="include/MaaFramework/Instance/MaaController.h" declline="269" declcolumn="9"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="292" column="9" declfile="include/MaaFramework/Instance/MaaController.h" declline="292" declcolumn="9"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1ad1c58989515de52fecba405b779ec1e2" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1aea6a27f8f45b661fda5c19b6062b656e" kindref="member">MaaCtrlId</ref></type>
@@ -942,7 +1012,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="273" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="273" declcolumn="33"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="296" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="296" declcolumn="33"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1a8d39d06718c5961f0f9a51849e3ed349" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1aea6a27f8f45b661fda5c19b6062b656e" kindref="member">MaaCtrlId</ref></type>
@@ -963,7 +1033,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="283" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="283" declcolumn="33"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="306" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="306" declcolumn="33"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1ac7d6cae7d63684a3d6e78201fcca4b40" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1aea6a27f8f45b661fda5c19b6062b656e" kindref="member">MaaCtrlId</ref></type>
@@ -984,7 +1054,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="285" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="285" declcolumn="33"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="308" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="308" declcolumn="33"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1aab01b6a21228d8e18a0733f481278148" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1aea6a27f8f45b661fda5c19b6062b656e" kindref="member">MaaCtrlId</ref></type>
@@ -1005,7 +1075,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="287" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="287" declcolumn="33"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="310" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="310" declcolumn="33"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1a1938a4f9df4fcb4c56aadd1ab5da7f3b" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1aea6a27f8f45b661fda5c19b6062b656e" kindref="member">MaaCtrlId</ref></type>
@@ -1026,7 +1096,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="289" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="289" declcolumn="33"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="312" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="312" declcolumn="33"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1ad4b315ff1a1c5da834aa76b6651a9cb7" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1aea6a27f8f45b661fda5c19b6062b656e" kindref="member">MaaCtrlId</ref></type>
@@ -1059,7 +1129,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="293" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="293" declcolumn="33"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="316" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="316" declcolumn="33"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1aa6044d3df3b659994b845317d4e67ec7" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1aea6a27f8f45b661fda5c19b6062b656e" kindref="member">MaaCtrlId</ref></type>
@@ -1092,7 +1162,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="295" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="295" declcolumn="33"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="318" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="318" declcolumn="33"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1a1131966cc2abcf3bf11d317413d4a529" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1aea6a27f8f45b661fda5c19b6062b656e" kindref="member">MaaCtrlId</ref></type>
@@ -1113,7 +1183,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="299" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="299" declcolumn="33"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="322" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="322" declcolumn="33"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1a353affe8d15d6a2e192775250d6c75b0" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1aea6a27f8f45b661fda5c19b6062b656e" kindref="member">MaaCtrlId</ref></type>
@@ -1138,7 +1208,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="301" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="301" declcolumn="33"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="324" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="324" declcolumn="33"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1ab879179f0c655d61c684d20132cc7c98" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1aea6a27f8f45b661fda5c19b6062b656e" kindref="member">MaaCtrlId</ref></type>
@@ -1159,7 +1229,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="303" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="303" declcolumn="33"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="326" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="326" declcolumn="33"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1afb7c57e77010237effcfe2f638e0bd79" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1aea6a27f8f45b661fda5c19b6062b656e" kindref="member">MaaCtrlId</ref></type>
@@ -1180,7 +1250,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="305" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="305" declcolumn="33"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="328" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="328" declcolumn="33"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1ad65392ee4028a2d8ba74d2fab960fb50" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1aea6a27f8f45b661fda5c19b6062b656e" kindref="member">MaaCtrlId</ref></type>
@@ -1214,7 +1284,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="317" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="317" declcolumn="33"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="340" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="340" declcolumn="33"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1ab5b9b134755f4381cb4e5e99f21732b1" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1aea6a27f8f45b661fda5c19b6062b656e" kindref="member">MaaCtrlId</ref></type>
@@ -1274,7 +1344,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="333" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="333" declcolumn="33"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="356" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="356" declcolumn="33"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1a307a93663ec1034d905be07e56703cdf" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1aea6a27f8f45b661fda5c19b6062b656e" kindref="member">MaaCtrlId</ref></type>
@@ -1302,13 +1372,15 @@
 </simplesect>
 <simplesect kind="note"><para>For Win32 controllers, this restores window position (removes topmost) and unblocks user input. </para>
 </simplesect>
+<simplesect kind="note"><para>For HarmonyOS controllers, this attempts temporary-file cleanup while keeping the device connection and monitor alive (the monitor is stopped on destruction or explicit reconnect). </para>
+</simplesect>
 <simplesect kind="note"><para>For other controllers, this is a no-op that always succeeds. </para>
 </simplesect>
 </para>
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="344" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="344" declcolumn="33"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="369" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="369" declcolumn="33"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1a3f16bddc42e950694efd7da2fa51cb9f" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1aea6a27f8f45b661fda5c19b6062b656e" kindref="member">MaaCtrlId</ref></type>
@@ -1358,7 +1430,7 @@
 </parameterlist>
 <simplesect kind="return"><para>The control id of the shell action.</para>
 </simplesect>
-<simplesect kind="note"><para>Supported by ADB controllers and custom controllers that implement the shell callback. </para>
+<simplesect kind="note"><para>Supported by ADB, HarmonyOS and custom controllers that implement the shell callback. HarmonyOS success reports transport completion, not the device-side exit status. </para>
 </simplesect>
 <simplesect kind="see"><para><ref refid="MaaController_8h_1a92255bcc65b61750e01fa07bcd8d17e0" kindref="member">MaaControllerGetShellOutput</ref> </para>
 </simplesect>
@@ -1366,7 +1438,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="357" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="357" declcolumn="33"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="383" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="383" declcolumn="33"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1a92255bcc65b61750e01fa07bcd8d17e0" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1a2f7289f2a8e07f48c6261b52a120cdf6" kindref="member">MaaBool</ref></type>
@@ -1410,7 +1482,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="368" column="31" declfile="include/MaaFramework/Instance/MaaController.h" declline="368" declcolumn="31"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="394" column="31" declfile="include/MaaFramework/Instance/MaaController.h" declline="394" declcolumn="31"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1afb8528c818e4fd03c7493b7b013474ed" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1ada00e4de6b9b4dcae75ed50f4bcaeef5" kindref="member">MaaStatus</ref></type>
@@ -1431,7 +1503,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="370" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="370" declcolumn="33"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="396" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="396" declcolumn="33"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1a67674de1a9a97550510068d7c9a5abd1" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1ada00e4de6b9b4dcae75ed50f4bcaeef5" kindref="member">MaaStatus</ref></type>
@@ -1452,7 +1524,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="372" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="372" declcolumn="33"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="398" column="33" declfile="include/MaaFramework/Instance/MaaController.h" declline="398" declcolumn="33"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1a0066bfa64a73b16f82a5060bdef72982" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1a2f7289f2a8e07f48c6261b52a120cdf6" kindref="member">MaaBool</ref></type>
@@ -1469,7 +1541,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="374" column="31" declfile="include/MaaFramework/Instance/MaaController.h" declline="374" declcolumn="31"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="400" column="31" declfile="include/MaaFramework/Instance/MaaController.h" declline="400" declcolumn="31"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1a730b6f3a5048f143a83c22bb05aec583" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1a2f7289f2a8e07f48c6261b52a120cdf6" kindref="member">MaaBool</ref></type>
@@ -1515,7 +1587,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="388" column="31" declfile="include/MaaFramework/Instance/MaaController.h" declline="388" declcolumn="31"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="414" column="31" declfile="include/MaaFramework/Instance/MaaController.h" declline="414" declcolumn="31"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1a0d7b5199f257b233e79a062c0811b555" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1a2f7289f2a8e07f48c6261b52a120cdf6" kindref="member">MaaBool</ref></type>
@@ -1536,7 +1608,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="390" column="31" declfile="include/MaaFramework/Instance/MaaController.h" declline="390" declcolumn="31"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="416" column="31" declfile="include/MaaFramework/Instance/MaaController.h" declline="416" declcolumn="31"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1a5373a7227d07d8d46c9a011111d2083b" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1a2f7289f2a8e07f48c6261b52a120cdf6" kindref="member">MaaBool</ref></type>
@@ -1594,7 +1666,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="405" column="31" declfile="include/MaaFramework/Instance/MaaController.h" declline="405" declcolumn="31"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="431" column="31" declfile="include/MaaFramework/Instance/MaaController.h" declline="431" declcolumn="31"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1a3d3746b5ad82db515edb9c32378823d7" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1a2f7289f2a8e07f48c6261b52a120cdf6" kindref="member">MaaBool</ref></type>
@@ -1638,7 +1710,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="417" column="31" declfile="include/MaaFramework/Instance/MaaController.h" declline="417" declcolumn="31"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="443" column="31" declfile="include/MaaFramework/Instance/MaaController.h" declline="443" declcolumn="31"/>
       </memberdef>
       <memberdef kind="function" id="MaaController_8h_1a5d20a13ed1473795423cc2f51423bea0" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
         <type><ref refid="MaaPort_8h_1aea94eb63afa29e65c59844ec3f57d691" kindref="member">MAA_DEPRECATED</ref> <ref refid="MaaPort_8h_1a67006334d91d228121dbba7a8bf8fe05" kindref="member">MAA_FRAMEWORK_API</ref> <ref refid="MaaDef_8h_1aea6a27f8f45b661fda5c19b6062b656e" kindref="member">MaaCtrlId</ref></type>
@@ -1659,7 +1731,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaFramework/Instance/MaaController.h" line="419" column="48" declfile="include/MaaFramework/Instance/MaaController.h" declline="419" declcolumn="48"/>
+        <location file="include/MaaFramework/Instance/MaaController.h" line="445" column="48" declfile="include/MaaFramework/Instance/MaaController.h" declline="445" declcolumn="48"/>
       </memberdef>
     </sectiondef>
     <briefdescription>

@@ -7,5 +7,6 @@ var searchData=
   ['ioscontrolunitapi_4',['IOSControlUnitAPI',['../classIOSControlUnitAPI.html',1,'']]],
   ['ioscontrolunitapi_2eh_5',['IOSControlUnitAPI.h',['../IOSControlUnitAPI_8h.html',1,'']]],
   ['iosdeviceapi_6',['IOSDeviceAPI',['../classIOSDeviceAPI.html',1,'']]],
-  ['iosdeviceapi_2eh_7',['IOSDeviceAPI.h',['../IOSDeviceAPI_8h.html',1,'']]]
+  ['iosdeviceapi_2eh_7',['IOSDeviceAPI.h',['../IOSDeviceAPI_8h.html',1,'']]],
+  ['ipccontrolunitapi_2eh_8',['IpcControlUnitAPI.h',['../IpcControlUnitAPI_8h.html',1,'']]]
 ];

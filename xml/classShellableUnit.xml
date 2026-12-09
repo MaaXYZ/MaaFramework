@@ -5,6 +5,7 @@
     <derivedcompoundref refid="classAdbControlUnitAPI" prot="public" virt="non-virtual">AdbControlUnitAPI</derivedcompoundref>
     <derivedcompoundref refid="classCustomControlUnitAPI" prot="public" virt="non-virtual">CustomControlUnitAPI</derivedcompoundref>
     <derivedcompoundref refid="classFullControlUnitAPI" prot="public" virt="non-virtual">FullControlUnitAPI</derivedcompoundref>
+    <derivedcompoundref refid="classHarmonyOSControlUnitAPI" prot="public" virt="non-virtual">HarmonyOSControlUnitAPI</derivedcompoundref>
     <includes refid="ControlUnitAPI_8h" local="no">ControlUnitAPI.h</includes>
     <sectiondef kind="public-func">
       <memberdef kind="function" id="classShellableUnit_1af5f923dadfb74535c9550e3ceb2defcb" prot="public" static="no" const="no" explicit="no" inline="no" virt="virtual">
@@ -69,6 +70,12 @@
       <node id="4">
         <label>FullControlUnitAPI</label>
         <link refid="classFullControlUnitAPI"/>
+        <childnode refid="1" relation="public-inheritance">
+        </childnode>
+      </node>
+      <node id="5">
+        <label>HarmonyOSControlUnitAPI</label>
+        <link refid="classHarmonyOSControlUnitAPI"/>
         <childnode refid="1" relation="public-inheritance">
         </childnode>
       </node>

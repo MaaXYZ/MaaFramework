@@ -10,6 +10,7 @@
     <includes refid="CustomControlUnitAPI_8h" local="yes">CustomControlUnitAPI.h</includes>
     <includes refid="DbgControlUnitAPI_8h" local="yes">DbgControlUnitAPI.h</includes>
     <includes refid="GamepadControlUnitAPI_8h" local="yes">GamepadControlUnitAPI.h</includes>
+    <includes refid="HarmonyOSControlUnitAPI_8h" local="yes">HarmonyOSControlUnitAPI.h</includes>
     <includes refid="IOSControlUnitAPI_8h" local="yes">IOSControlUnitAPI.h</includes>
     <includes refid="KWinControlUnitAPI_8h" local="yes">KWinControlUnitAPI.h</includes>
     <includes refid="LinuxControlUnitAPI_8h" local="yes">LinuxControlUnitAPI.h</includes>
@@ -109,24 +110,32 @@
         </childnode>
       </node>
       <node id="25">
-        <label>IOSControlUnitAPI.h</label>
-        <link refid="IOSControlUnitAPI_8h"/>
+        <label>HarmonyOSControlUnitAPI.h</label>
+        <link refid="HarmonyOSControlUnitAPI_8h"/>
         <childnode refid="4" relation="include">
-        </childnode>
-        <childnode refid="26" relation="include">
         </childnode>
         <childnode refid="14" relation="include">
         </childnode>
       </node>
       <node id="26">
+        <label>IOSControlUnitAPI.h</label>
+        <link refid="IOSControlUnitAPI_8h"/>
+        <childnode refid="4" relation="include">
+        </childnode>
+        <childnode refid="27" relation="include">
+        </childnode>
+        <childnode refid="14" relation="include">
+        </childnode>
+      </node>
+      <node id="27">
         <label>MaaControlUnit/IOSDeviceAPI.h</label>
         <link refid="IOSDeviceAPI_8h"/>
         <childnode refid="2" relation="include">
         </childnode>
-        <childnode refid="27" relation="include">
+        <childnode refid="28" relation="include">
         </childnode>
       </node>
-      <node id="29">
+      <node id="30">
         <label>KWinControlUnitAPI.h</label>
         <link refid="KWinControlUnitAPI_8h"/>
         <childnode refid="4" relation="include">
@@ -134,7 +143,7 @@
         <childnode refid="14" relation="include">
         </childnode>
       </node>
-      <node id="30">
+      <node id="31">
         <label>LinuxControlUnitAPI.h</label>
         <link refid="LinuxControlUnitAPI_8h"/>
         <childnode refid="4" relation="include">
@@ -163,7 +172,7 @@
         </childnode>
         <childnode refid="25" relation="include">
         </childnode>
-        <childnode refid="29" relation="include">
+        <childnode refid="26" relation="include">
         </childnode>
         <childnode refid="30" relation="include">
         </childnode>
@@ -179,6 +188,8 @@
         </childnode>
         <childnode refid="36" relation="include">
         </childnode>
+        <childnode refid="37" relation="include">
+        </childnode>
       </node>
       <node id="2">
         <label>MaaControlUnitDef.h</label>
@@ -186,7 +197,7 @@
         <childnode refid="3" relation="include">
         </childnode>
       </node>
-      <node id="31">
+      <node id="32">
         <label>MacOSControlUnitAPI.h</label>
         <link refid="MacOSControlUnitAPI_8h"/>
         <childnode refid="18" relation="include">
@@ -198,7 +209,7 @@
         <childnode refid="14" relation="include">
         </childnode>
       </node>
-      <node id="32">
+      <node id="33">
         <label>PlayCoverControlUnitAPI.h</label>
         <link refid="PlayCoverControlUnitAPI_8h"/>
         <childnode refid="4" relation="include">
@@ -206,7 +217,7 @@
         <childnode refid="14" relation="include">
         </childnode>
       </node>
-      <node id="33">
+      <node id="34">
         <label>RecordControlUnitAPI.h</label>
         <link refid="RecordControlUnitAPI_8h"/>
         <childnode refid="4" relation="include">
@@ -226,13 +237,13 @@
         <childnode refid="2" relation="include">
         </childnode>
       </node>
-      <node id="34">
+      <node id="35">
         <label>ReplayControlUnitAPI.h</label>
         <link refid="ReplayControlUnitAPI_8h"/>
         <childnode refid="4" relation="include">
         </childnode>
       </node>
-      <node id="35">
+      <node id="36">
         <label>Win32ControlUnitAPI.h</label>
         <link refid="Win32ControlUnitAPI_8h"/>
         <childnode refid="18" relation="include">
@@ -244,7 +255,7 @@
         <childnode refid="14" relation="include">
         </childnode>
       </node>
-      <node id="36">
+      <node id="37">
         <label>WlRootsControlUnitAPI.h</label>
         <link refid="WlRootsControlUnitAPI_8h"/>
         <childnode refid="4" relation="include">
@@ -272,13 +283,13 @@
         <label>MaaFramework/MaaPort.h</label>
         <link refid="MaaPort_8h"/>
       </node>
-      <node id="27">
+      <node id="28">
         <label>MaaToolkit/IOSDevice/MaaToolkitIOSDevice.h</label>
         <link refid="MaaToolkitIOSDevice_8h"/>
-        <childnode refid="28" relation="include">
+        <childnode refid="29" relation="include">
         </childnode>
       </node>
-      <node id="28">
+      <node id="29">
         <label>../MaaToolkitDef.h</label>
         <link refid="MaaToolkitDef_8h"/>
         <childnode refid="14" relation="include">

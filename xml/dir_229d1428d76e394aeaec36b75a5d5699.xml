@@ -9,6 +9,7 @@
     <innerdir refid="dir_bb6cdb76f234ce51e4e5c167785a8dae">include/MaaToolkit/IOSDevice</innerdir>
     <innerdir refid="dir_0daaf0002ac5c3ef7d4a81eb57e45b7c">include/MaaToolkit/MacOS</innerdir>
     <innerdir refid="dir_f5b5c1fa47cb7ff2e371af46bf843854">include/MaaToolkit/Portal</innerdir>
+    <innerdir refid="dir_8394c56645e9441453282c92c160d043">include/MaaToolkit/Win32ChildSession</innerdir>
     <innerfile refid="MaaToolkitAPI_8h">MaaToolkitAPI.h</innerfile>
     <innerfile refid="MaaToolkitDef_8h">MaaToolkitDef.h</innerfile>
     <briefdescription>

@@ -8,6 +8,7 @@ var hierarchy =
       [ "CustomControlUnitAPI", "classCustomControlUnitAPI.html", null ],
       [ "FullControlUnitAPI", "classFullControlUnitAPI.html", null ],
       [ "GamepadControlUnitAPI", "classGamepadControlUnitAPI.html", null ],
+      [ "HarmonyOSControlUnitAPI", "classHarmonyOSControlUnitAPI.html", null ],
       [ "IOSControlUnitAPI", "classIOSControlUnitAPI.html", null ],
       [ "KWinControlUnitAPI", "classKWinControlUnitAPI.html", null ],
       [ "LinuxControlUnitAPI", "classLinuxControlUnitAPI.html", null ],
@@ -52,7 +53,8 @@ var hierarchy =
     [ "ShellableUnit", "classShellableUnit.html", [
       [ "AdbControlUnitAPI", "classAdbControlUnitAPI.html", null ],
       [ "CustomControlUnitAPI", "classCustomControlUnitAPI.html", null ],
-      [ "FullControlUnitAPI", "classFullControlUnitAPI.html", null ]
+      [ "FullControlUnitAPI", "classFullControlUnitAPI.html", null ],
+      [ "HarmonyOSControlUnitAPI", "classHarmonyOSControlUnitAPI.html", null ]
     ] ],
     [ "BindTargetParam::Win32", "structBindTargetParam_1_1Win32.html", null ]
 ];
