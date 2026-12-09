@@ -548,6 +548,17 @@
                         "Custom"
                     ]
                 },
+                "platforms": {
+                    "type": "array",
+                    "title": "支持的宿主平台",
+                    "description": "可选，仅用于 Custom 控制器。Client 根据宿主操作系统过滤控制器，省略时不按此字段过滤",
+                    "items": {
+                        "type": "string",
+                        "enum": ["windows", "macos", "linux", "android"]
+                    },
+                    "minItems": 1,
+                    "uniqueItems": true
+                },
                 "display_short_side": {
                     "type": "number",
                     "title": "短边分辨率",
@@ -864,6 +875,7 @@
             ],
             "if": { "properties": { "type": { "const": "Custom" } } },
             "then": { "required": ["custom"] },
+            "else": { "not": { "required": ["platforms"] } },
             "additionalProperties": false
         },
         "resourceItem": {
