@@ -219,6 +219,12 @@ bool HdcConnection::request_uuid(std::string& uuid) const
         LogWarn << "HarmonyOS monitor exited while reading the device model";
         return false;
     }
+    // A concurrent reconnect can switch the auto-selected device while the query
+    // is in flight; never suffix one device's model with another device's serial.
+    if (active_serial_or_empty() != serial) {
+        LogWarn << "HarmonyOS active serial changed while reading the device model";
+        return false;
+    }
     const std::string model = model_ok ? hdc_output::trim(output) : std::string {};
     uuid = model.empty() ? serial : model + "@" + serial;
     return true;
