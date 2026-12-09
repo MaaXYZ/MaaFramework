@@ -221,7 +221,9 @@ std::vector<std::string> shell_commands(const std::vector<Call>& calls, std::str
     return result;
 }
 
-bool wait_for_monitor_count(const Fixture& fixture, size_t expected, std::chrono::milliseconds timeout = 2s)
+// Windows CI occasionally needs more than 2 s to start the fake hdc child and
+// flush its argv log under load; the per-case CTest timeout still caps this.
+bool wait_for_monitor_count(const Fixture& fixture, size_t expected, std::chrono::milliseconds timeout = 5s)
 {
     const auto deadline = std::chrono::steady_clock::now() + timeout;
     while (std::chrono::steady_clock::now() < deadline) {
