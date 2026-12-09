@@ -359,7 +359,7 @@ _请留意，仅当您准备开发 MaaFramework 本身时，才需要阅读本�
     **MaaFramework 参考了该项目中 ADB 控制器部分实现思路，但未使用其任何源代码。**
 - [ok-script](https://github.com/ok-oldking/ok-script)  
     全新 Python 游戏自动化框架(支持 Windows 和模拟器)  
-    **MaaFramework 参考该项目中 Win32 控制器部分实现思路，但未使用其任何源代码。**
+    **MaaFramework 参考了该项目中 Win32 控制器部分实现思路，但未使用其任何源代码。**
 
 ### 开发者
 
