@@ -1131,12 +1131,8 @@ def test_toolkit():
 def test_ipc_bindings():
     connection = '{"endpoint":"tcp://127.0.0.1:49321","token":"test-token"}'
     for invalid, error in (("{}", RuntimeError), (connection + "\0ignored", ValueError)):
-        try:
+        with numpy.testing.assert_raises(error):
             IpcController(invalid)
-        except error:
-            pass
-        else:
-            raise AssertionError("Expected a malformed IPC connection string to be rejected")
 
     # Exercise ownership without requesting an interactive child desktop during CI.
     with patch.object(Library, "toolkit") as toolkit:

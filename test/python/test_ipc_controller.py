@@ -80,9 +80,22 @@ class IpcControllerTest(unittest.TestCase):
         self.connect()
         job = self.controller.post_screencap()
         self.request("screencap", {})
-        self.peer.send_json({"_ImageHeader": 1, "uuid": "frame", "rows": 2, "cols": 3, "type": 16, "size": 3})
+        self.peer.send_json({"_ImageHeader": 1, "uuid": "frame", "rows": 2, "cols": 3, "type": 16, "size": 18})
         self.peer.send(bytes(3))
         self.assertTrue(job.wait().failed)
+
+    def test_inconsistent_image_header_fails_before_reading_pixels(self):
+        self.connect()
+        job = self.controller.post_screencap()
+        self.request("screencap", {})
+        self.peer.send_json({"_ImageHeader": 1, "uuid": "frame", "rows": 2, "cols": 3, "type": 16, "size": 3})
+
+        # Leave the peer open without sending pixels. Waiting for the frame would take the 30 s transport timeout.
+        deadline = time.monotonic() + 5
+        while not job.done and time.monotonic() < deadline:
+            time.sleep(0.01)
+        self.assertTrue(job.failed)
+        self.assertFalse(self.controller.connected)
 
     def test_disconnect_fails_queued_inputs(self):
         self.connect()
@@ -93,6 +106,16 @@ class IpcControllerTest(unittest.TestCase):
         self.assertTrue(first.wait().failed)
         self.assertTrue(second.wait().failed)
         self.assertFalse(self.controller.connected)
+
+
+@contextmanager
+def managed_process(args, **kwargs):
+    with subprocess.Popen(args, **kwargs) as process:
+        try:
+            yield process
+        finally:
+            if process.poll() is None:
+                process.kill()
 
 
 def close_launcher_before_connect(provider):
@@ -107,23 +130,33 @@ def close_launcher_before_connect(provider):
     startup = subprocess.STARTUPINFO()
     startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
     startup.wShowWindow = subprocess.SW_HIDE
-    with Listener(address, family="AF_PIPE") as listener, subprocess.Popen(
+    with Listener(address, family="AF_PIPE") as listener, managed_process(
         [provider, "--ready-pipe", address, str(session.value)], creationflags=subprocess.CREATE_NEW_CONSOLE, startupinfo=startup
     ) as process:
-        try:
-            with listener.accept() as connection:
-                # AF_PIPE reads one Windows pipe message per WriteFile, including this raw JSON descriptor.
-                descriptor = json.loads(connection.recv_bytes(4096))
-                if not descriptor.get("token") or not descriptor.get("endpoint"):
-                    raise ValueError("Provider published an incomplete descriptor")
-            return process.wait(timeout=5)
-        finally:
-            if process.poll() is None:
-                process.kill()
+        with listener.accept() as connection:
+            # AF_PIPE reads one Windows pipe message per WriteFile, including this raw JSON descriptor.
+            descriptor = json.loads(connection.recv_bytes(4096))
+            if not descriptor.get("token") or not descriptor.get("endpoint"):
+                raise ValueError("Provider published an incomplete descriptor")
+        return process.wait(timeout=5)
 
 
 @unittest.skipUnless(sys.platform == "win32", "requires the bundled Windows Provider")
 class BundledProviderTest(unittest.TestCase):
+    def test_reserved_child_session_rejects_startup(self):
+        import ctypes
+        from ctypes import wintypes
+
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.CreateMutexW.argtypes = [wintypes.LPVOID, wintypes.BOOL, wintypes.LPCWSTR]
+        kernel.CreateMutexW.restype = wintypes.HANDLE
+        kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+        reservation = kernel.CreateMutexW(None, False, r"Global\MaaFramework.Win32ChildSession")
+        self.assertTrue(reservation)
+        self.addCleanup(kernel.CloseHandle, reservation)
+        with self.assertRaises(RuntimeError):
+            Toolkit.start_win32_child_session_provider()
+
     def test_launcher_can_close_without_a_controller(self):
         provider = Library.framework_libpath.with_name("MaaControllerProvider.exe")
         # Bound the entire exchange, including accept() if the Provider fails before publishing.
@@ -134,17 +167,13 @@ class BundledProviderTest(unittest.TestCase):
     @contextmanager
     def standalone_provider(self):
         provider = Library.framework_libpath.with_name("MaaControllerProvider.exe")
-        with tempfile.TemporaryFile() as diagnostics, subprocess.Popen(
+        with tempfile.TemporaryFile() as diagnostics, managed_process(
             [provider], stdout=subprocess.PIPE, stderr=diagnostics, text=True, encoding="utf-8"
         ) as process:
-            try:
-                yield process.stdout.readline()
-                self.assertEqual(process.wait(timeout=10), 0)
-                diagnostics.seek(0)
-                self.assertNotIn(b"recv canceled", diagnostics.read())
-            finally:
-                if process.poll() is None:
-                    process.kill()
+            yield process.stdout.readline()
+            self.assertEqual(process.wait(timeout=10), 0)
+            diagnostics.seek(0)
+            self.assertNotIn(b"recv canceled", diagnostics.read())
 
     def test_connect_and_exit_from_installed_package(self):
         with self.standalone_provider() as connection:
@@ -155,15 +184,11 @@ class BundledProviderTest(unittest.TestCase):
                 with tempfile.TemporaryDirectory() as directory:
                     fixture = Path(directory, f"MaaStopApp-{os.getpid()}.exe")
                     shutil.copyfile(Path(os.environ["SystemRoot"], "System32", "ping.exe"), fixture)
-                    with subprocess.Popen(
+                    with managed_process(
                         [str(fixture), "-n", "60", "127.0.0.1"], stdout=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW
                     ) as process:
-                        try:
-                            self.assertTrue(controller.post_stop_app(fixture.name).wait().succeeded)
-                            self.assertEqual(process.wait(timeout=5), 0)
-                        finally:
-                            if process.poll() is None:
-                                process.kill()
+                        self.assertTrue(controller.post_stop_app(fixture.name).wait().succeeded)
+                        self.assertEqual(process.wait(timeout=5), 0)
             finally:
                 del controller
 

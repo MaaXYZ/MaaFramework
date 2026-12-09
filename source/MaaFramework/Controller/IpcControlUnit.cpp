@@ -39,40 +39,33 @@ public:
         uuid_.clear();
         features_ = MaaControllerFeature_None;
 
-        // Construct the ZeroMQ context here so the factory only validates and copies the connection string.
-        try {
-            auto transport = std::make_unique<MAA_AGENT_NS::ControlTransport>();
-            if (!transport->open(port_)) {
-                return false;
-            }
-
-            auto response = transport->request("connect", { { "version", 1 }, { "token", token_ } });
-            if (!response || !response->ok) {
-                return false;
-            }
-
-            auto uuid = response->payload.find<std::string>("uuid");
-            auto features = response->payload.find<std::string>("features");
-            if (!uuid || uuid->empty() || !features || features->empty()) {
-                return false;
-            }
-
-            MaaControllerFeature mask = 0;
-            const char* end = features->data() + features->size();
-            auto [ptr, err] = std::from_chars(features->data(), end, mask);
-            if (err != std::errc() || ptr != end) {
-                return false;
-            }
-
-            uuid_ = std::move(*uuid);
-            features_ = mask;
-            transport_ = std::move(transport);
-            return true;
-        }
-        catch (const zmq::error_t& e) {
-            LogError << "Failed to open IPC controller connection" << e.what();
+        auto transport = MAA_AGENT_NS::ControlTransport::open(port_);
+        if (!transport) {
             return false;
         }
+
+        auto response = transport->request("connect", { { "version", 1 }, { "token", token_ } });
+        if (!response || !response->ok) {
+            return false;
+        }
+
+        auto uuid = response->payload.find<std::string>("uuid");
+        auto features = response->payload.find<std::string>("features");
+        if (!uuid || uuid->empty() || !features || features->empty()) {
+            return false;
+        }
+
+        MaaControllerFeature mask = 0;
+        const char* end = features->data() + features->size();
+        auto [ptr, err] = std::from_chars(features->data(), end, mask);
+        if (err != std::errc() || ptr != end) {
+            return false;
+        }
+
+        uuid_ = std::move(*uuid);
+        features_ = mask;
+        transport_ = std::move(transport);
+        return true;
     }
 
     bool connected() const override

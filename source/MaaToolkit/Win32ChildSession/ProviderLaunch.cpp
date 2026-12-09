@@ -16,10 +16,13 @@ constexpr size_t descriptor_limit = 4096;
 std::wstring launch_id()
 {
     GUID id {};
-    check_hr(CoCreateGuid(&id), "Create Provider launch ID");
+    if (!check_hr(CoCreateGuid(&id), "Create Provider launch ID")) {
+        return {};
+    }
     wchar_t text[39] {};
     if (!StringFromGUID2(id, text, ARRAYSIZE(text))) {
-        throw std::runtime_error("Could not format Provider launch ID");
+        LogError << "Could not format Provider launch ID";
+        return {};
     }
     return text;
 }
@@ -29,9 +32,11 @@ Handle create_pipe(const std::wstring& path, const std::wstring& sid)
     // The scheduled Provider runs at normal integrity even if the calling UI is elevated.
     const auto dacl = L"D:P(A;;GA;;;" + sid + L")S:(ML;;NW;;;ME)";
     PSECURITY_DESCRIPTOR security = nullptr;
-    check_win32(
-        ConvertStringSecurityDescriptorToSecurityDescriptorW(dacl.c_str(), SDDL_REVISION_1, &security, nullptr),
-        "Set Provider pipe permissions");
+    if (!check_win32(
+            ConvertStringSecurityDescriptorToSecurityDescriptorW(dacl.c_str(), SDDL_REVISION_1, &security, nullptr),
+            "Set Provider pipe permissions")) {
+        return {};
+    }
     LocalMemory owned_security(security);
     SECURITY_ATTRIBUTES attributes { sizeof(attributes), security, FALSE };
     HANDLE pipe = CreateNamedPipeW(
@@ -43,7 +48,9 @@ Handle create_pipe(const std::wstring& path, const std::wstring& sid)
         descriptor_limit,
         0,
         &attributes);
-    check_win32(pipe != INVALID_HANDLE_VALUE, "Create Provider pipe");
+    if (!check_win32(pipe != INVALID_HANDLE_VALUE, "Create Provider pipe")) {
+        return {};
+    }
     return Handle(pipe);
 }
 
@@ -54,7 +61,6 @@ public:
         : pipe_(pipe)
         , event_(CreateEventW(nullptr, TRUE, FALSE, nullptr))
     {
-        check_win32(event_ != nullptr, "Create pipe event");
         io_.hEvent = event_.get();
     }
 
@@ -68,13 +74,15 @@ public:
         GetOverlappedResult(pipe_, &io_, &bytes, TRUE);
     }
 
-    void wait(BOOL completed, HANDLE stop, const ChildDesktop& desktop)
+    bool valid() const { return check_win32(event_ != nullptr, "Create pipe event"); }
+
+    bool wait(BOOL completed, HANDLE stop, const ChildDesktop& desktop)
     {
         if (completed) {
-            return;
+            return true;
         }
-        if (GetLastError() != ERROR_IO_PENDING) {
-            check_win32(FALSE, "Provider pipe operation");
+        if (!check_win32(GetLastError() == ERROR_IO_PENDING, "Provider pipe operation")) {
+            return false;
         }
         pending_ = true;
         const auto deadline = GetTickCount64() + 30000;
@@ -83,11 +91,14 @@ public:
                 continue;
             }
             DWORD bytes = 0;
-            check_win32(GetOverlappedResult(pipe_, &io_, &bytes, FALSE), "Provider pipe completion");
+            if (!check_win32(GetOverlappedResult(pipe_, &io_, &bytes, FALSE), "Provider pipe completion")) {
+                return false;
+            }
             pending_ = false;
-            return;
+            return true;
         }
-        throw std::runtime_error("Provider readiness timed out or RDP disconnected");
+        LogError << "Provider readiness timed out or RDP disconnected";
+        return false;
     }
 
     OVERLAPPED* get() { return &io_; }
@@ -103,20 +114,28 @@ Handle verify_client(HANDLE pipe, const std::filesystem::path& executable, DWORD
 {
     ULONG pid = 0;
     ULONG child = 0;
-    check_win32(GetNamedPipeClientProcessId(pipe, &pid), "Provider process ID");
-    check_win32(GetNamedPipeClientSessionId(pipe, &child), "Provider session ID");
+    if (!check_win32(GetNamedPipeClientProcessId(pipe, &pid), "Provider process ID")
+        || !check_win32(GetNamedPipeClientSessionId(pipe, &child), "Provider session ID")) {
+        return {};
+    }
     if (child != expected_session) {
-        throw std::runtime_error("Provider connected from a different Windows session");
+        LogError << "Provider connected from a different Windows session";
+        return {};
     }
     Handle process(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, pid));
-    check_win32(process != nullptr, "Open Provider process");
+    if (!check_win32(process != nullptr, "Open Provider process")) {
+        return {};
+    }
     std::wstring path(32768, L'\0');
     DWORD size = static_cast<DWORD>(path.size());
-    check_win32(QueryFullProcessImageNameW(process.get(), 0, path.data(), &size), "Provider executable path");
+    if (!check_win32(QueryFullProcessImageNameW(process.get(), 0, path.data(), &size), "Provider executable path")) {
+        return {};
+    }
     path.resize(size);
     std::error_code ec;
     if (!std::filesystem::equivalent(executable, path, ec)) {
-        throw std::runtime_error("Provider pipe client is not the bundled executable");
+        LogError << "Provider pipe client is not the bundled executable";
+        return {};
     }
     return process;
 }
@@ -126,109 +145,155 @@ std::filesystem::path provider_path()
 {
     static const wchar_t module_anchor = 0;
     HMODULE module = nullptr;
-    check_win32(
-        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, &module_anchor, &module),
-        "Locate MaaToolkit");
+    if (!check_win32(
+            GetModuleHandleExW(
+                GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                &module_anchor,
+                &module),
+            "Locate MaaToolkit")) {
+        return {};
+    }
     std::wstring path(32768, L'\0');
     const DWORD length = GetModuleFileNameW(module, path.data(), static_cast<DWORD>(path.size()));
     if (!length || length >= path.size()) {
-        throw std::runtime_error("MaaToolkit module path unavailable");
+        LogError << "MaaToolkit module path unavailable";
+        return {};
     }
     path.resize(length);
     auto executable = std::filesystem::path(path).parent_path() / L"MaaControllerProvider.exe";
-    if (!executable.is_absolute() || !std::filesystem::is_regular_file(executable)) {
-        throw std::runtime_error("MaaControllerProvider.exe is missing from the MaaToolkit directory");
+    std::error_code ec;
+    if (!executable.is_absolute() || !std::filesystem::is_regular_file(executable, ec)) {
+        LogError << "MaaControllerProvider.exe is missing from the MaaToolkit directory";
+        return {};
     }
     return executable;
 }
 
-void ProviderLaunch::schedule(const std::filesystem::path& provider, const ChildDesktop& desktop, const std::wstring& arguments)
+bool ProviderLaunch::schedule(const std::filesystem::path& provider, const ChildDesktop& desktop, const std::wstring& arguments)
 {
     LogFunc;
     ComPtr<ITaskService> service;
-    check_hr(CoCreateInstance(CLSID_TaskScheduler, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&service)), "Create Task Scheduler");
     Variant empty;
-    check_hr(service->Connect(empty, empty, empty, empty), "Connect to Task Scheduler");
-    check_hr(service->GetFolder(Variant(L"\\").bstrVal, &folder_), "Get tasks folder");
     ComPtr<ITaskDefinition> task;
-    check_hr(service->NewTask(0, &task), "Create Provider task definition");
-    ComPtr<IPrincipal> principal;
-    check_hr(task->get_Principal(&principal), "Get Provider principal");
+    if (!check_hr(CoCreateInstance(CLSID_TaskScheduler, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&service)), "Create Task Scheduler")
+        || !check_hr(service->Connect(empty, empty, empty, empty), "Connect to Task Scheduler")
+        || !check_hr(service->GetFolder(Variant(L"\\").bstrVal, &folder_), "Get tasks folder")
+        || !check_hr(service->NewTask(0, &task), "Create Provider task definition")) {
+        return false;
+    }
+
     Variant user(desktop.user_sid().c_str());
-    check_hr(principal->put_UserId(user.bstrVal), "Set Provider account");
-    check_hr(principal->put_LogonType(TASK_LOGON_INTERACTIVE_TOKEN), "Set interactive logon");
-    check_hr(principal->put_RunLevel(TASK_RUNLEVEL_LUA), "Set non-elevated run level");
+    ComPtr<IPrincipal> principal;
+    if (!check_hr(task->get_Principal(&principal), "Get Provider principal")
+        || !check_hr(principal->put_UserId(user.bstrVal), "Set Provider account")
+        || !check_hr(principal->put_LogonType(TASK_LOGON_INTERACTIVE_TOKEN), "Set interactive logon")
+        || !check_hr(principal->put_RunLevel(TASK_RUNLEVEL_LUA), "Set non-elevated run level")) {
+        return false;
+    }
     ComPtr<ITaskSettings> settings;
-    check_hr(task->get_Settings(&settings), "Get Provider task settings");
-    check_hr(settings->put_DisallowStartIfOnBatteries(VARIANT_FALSE), "Allow Provider start on battery");
-    check_hr(settings->put_StopIfGoingOnBatteries(VARIANT_FALSE), "Allow Provider on battery");
-    check_hr(settings->put_ExecutionTimeLimit(Variant(L"PT0S").bstrVal), "Set Provider time limit");
+    if (!check_hr(task->get_Settings(&settings), "Get Provider task settings")
+        || !check_hr(settings->put_DisallowStartIfOnBatteries(VARIANT_FALSE), "Allow Provider start on battery")
+        || !check_hr(settings->put_StopIfGoingOnBatteries(VARIANT_FALSE), "Allow Provider on battery")
+        || !check_hr(settings->put_ExecutionTimeLimit(Variant(L"PT0S").bstrVal), "Set Provider time limit")) {
+        return false;
+    }
 
     ComPtr<IActionCollection> actions;
     ComPtr<IAction> action;
     ComPtr<IExecAction> exec;
-    check_hr(task->get_Actions(&actions), "Get Provider actions");
-    check_hr(actions->Create(TASK_ACTION_EXEC, &action), "Create executable action");
-    check_hr(action.As(&exec), "Get executable action");
-    check_hr(exec->put_Path(Variant(provider.c_str()).bstrVal), "Set Provider path");
-    check_hr(exec->put_WorkingDirectory(Variant(provider.parent_path().c_str()).bstrVal), "Set Provider working directory");
-    check_hr(exec->put_Arguments(Variant(arguments.c_str()).bstrVal), "Set Provider arguments");
+    if (!check_hr(task->get_Actions(&actions), "Get Provider actions")
+        || !check_hr(actions->Create(TASK_ACTION_EXEC, &action), "Create executable action")
+        || !check_hr(action.As(&exec), "Get executable action")
+        || !check_hr(exec->put_Path(Variant(provider.c_str()).bstrVal), "Set Provider path")
+        || !check_hr(exec->put_WorkingDirectory(Variant(provider.parent_path().c_str()).bstrVal), "Set Provider working directory")
+        || !check_hr(exec->put_Arguments(Variant(arguments.c_str()).bstrVal), "Set Provider arguments")) {
+        return false;
+    }
 
     ComPtr<IRegisteredTask> registered;
-    check_hr(
-        folder_->RegisterTaskDefinition(
-            Variant(task_name_.c_str()).bstrVal,
-            task.Get(),
-            TASK_CREATE,
-            user,
-            empty,
-            TASK_LOGON_INTERACTIVE_TOKEN,
-            empty,
-            &registered),
-        "Register Provider task");
+    if (!check_hr(
+            folder_->RegisterTaskDefinition(
+                task_name_->bstrVal,
+                task.Get(),
+                TASK_CREATE,
+                user,
+                empty,
+                TASK_LOGON_INTERACTIVE_TOKEN,
+                empty,
+                &registered),
+            "Register Provider task")) {
+        return false;
+    }
     registered_ = true;
-    desktop.verify_session();
-    check_hr(
-        registered->RunEx(empty, TASK_RUN_USE_SESSION_ID, static_cast<LONG>(desktop.session_id()), nullptr, &running_),
-        "Launch Provider");
+    return desktop.verify_session()
+           && check_hr(
+               registered->RunEx(empty, TASK_RUN_USE_SESSION_ID, static_cast<LONG>(desktop.session_id()), nullptr, &running_),
+               "Launch Provider");
 }
 
 std::string ProviderLaunch::start(const std::filesystem::path& provider, const ChildDesktop& desktop, HANDLE stop)
 {
-    task_name_ = L"MaaControllerProvider-" + launch_id();
-    const auto name = L"\\\\.\\pipe\\" + task_name_;
+    const auto id = launch_id();
+    if (id.empty()) {
+        return {};
+    }
+    const auto task_name = L"MaaControllerProvider-" + id;
+    task_name_.emplace(task_name.c_str());
+    const auto name = L"\\\\.\\pipe\\" + task_name;
     pipe_ = create_pipe(name, desktop.user_sid());
-    schedule(provider, desktop, L"--ready-pipe " + name + L" " + std::to_wstring(desktop.session_id()));
+    if (!pipe_ || !schedule(provider, desktop, L"--ready-pipe " + name + L" " + std::to_wstring(desktop.session_id()))) {
+        return {};
+    }
     LogInfo << "Waiting for child-session Provider";
 
     PipeOperation connect(pipe_.get());
+    if (!connect.valid()) {
+        return {};
+    }
     const BOOL completed = ConnectNamedPipe(pipe_.get(), connect.get());
-    if (!completed && GetLastError() != ERROR_PIPE_CONNECTED) {
-        connect.wait(completed, stop, desktop);
+    if (!completed && GetLastError() != ERROR_PIPE_CONNECTED && !connect.wait(completed, stop, desktop)) {
+        return {};
     }
     process_ = verify_client(pipe_.get(), provider, desktop.session_id());
 
+    if (!process_) {
+        return {};
+    }
+
     std::array<char, descriptor_limit> descriptor {};
     PipeOperation read(pipe_.get());
-    read.wait(ReadFile(pipe_.get(), descriptor.data(), static_cast<DWORD>(descriptor.size()), nullptr, read.get()), stop, desktop);
-    DWORD bytes = 0;
-    check_win32(GetOverlappedResult(pipe_.get(), read.get(), &bytes, FALSE), "Read Provider descriptor");
-    if (!bytes || bytes > descriptor.size()) {
-        throw std::runtime_error("Incomplete Provider descriptor");
+    if (!read.valid()
+        || !read.wait(
+            ReadFile(pipe_.get(), descriptor.data(), static_cast<DWORD>(descriptor.size()), nullptr, read.get()),
+            stop,
+            desktop)) {
+        return {};
     }
-    desktop.verify_session();
-    remove_task();
+    DWORD bytes = 0;
+    if (!check_win32(GetOverlappedResult(pipe_.get(), read.get(), &bytes, FALSE), "Read Provider descriptor")) {
+        return {};
+    }
+    if (!bytes || bytes > descriptor.size()) {
+        LogError << "Incomplete Provider descriptor";
+        return {};
+    }
+    if (!desktop.verify_session() || !remove_task()) {
+        return {};
+    }
     ready_ = true;
     return { descriptor.data(), bytes };
 }
 
-void ProviderLaunch::remove_task()
+bool ProviderLaunch::remove_task()
 {
     if (!registered_) {
-        return;
+        return true;
     }
-    check_hr(folder_->DeleteTask(Variant(task_name_.c_str()).bstrVal, 0), "Delete Provider task registration");
+    if (!check_hr(folder_->DeleteTask(task_name_->bstrVal, 0), "Delete Provider task registration")) {
+        return false;
+    }
     registered_ = false;
+    return true;
 }
 
 ProviderLaunch::~ProviderLaunch()
@@ -238,17 +303,12 @@ ProviderLaunch::~ProviderLaunch()
     if (running_ && !ready_) {
         running_->Stop();
     }
-    try {
-        // Keep the RDP apartment alive until the verified Provider has released its held inputs.
-        if (ready_) {
-            while (pump(process_.get(), 100)) {
-            }
+    // Keep the RDP apartment alive until the verified Provider has released its held inputs.
+    if (ready_) {
+        while (pump(process_.get(), 100)) {
         }
-        remove_task();
     }
-    catch (const std::exception& ex) {
-        LogError << ex.what();
-    }
+    remove_task();
 }
 } // namespace maa::toolkit::child_session
 

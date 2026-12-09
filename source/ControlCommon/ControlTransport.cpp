@@ -78,9 +78,7 @@ std::string ControlTransport::listen(std::function<bool()> stop)
 
 std::unique_ptr<ControlTransport> ControlTransport::retry_listener()
 {
-    while (check_event(0)) {
-    }
-    if (listening_fd_ < 0 || (stop_ && stop_())) {
+    if (!read_monitor_events() || listening_fd_ < 0 || (stop_ && stop_())) {
         return nullptr;
     }
     // Rate-limit rejected handshakes and allow a queued failure reply to reach its peer.
@@ -112,17 +110,21 @@ void ControlTransport::accept_peer()
     deadline_ = std::chrono::steady_clock::time_point::max();
 }
 
-bool ControlTransport::open(uint16_t loopback_port)
+std::unique_ptr<ControlTransport> ControlTransport::open(uint16_t loopback_port)
 {
     if (loopback_port == 0) {
-        return false;
+        return nullptr;
     }
     try {
-        return init_tcp_socket(loopback_port, false) != 0;
+        auto transport = std::make_unique<ControlTransport>();
+        if (!transport->init_tcp_socket(loopback_port, false)) {
+            return nullptr;
+        }
+        return transport;
     }
     catch (const zmq::error_t& e) {
         LogError << "Failed to open IPC controller endpoint" << e.what();
-        return false;
+        return nullptr;
     }
 }
 
@@ -154,19 +156,28 @@ void ControlTransport::on_event_disconnected(const zmq_event_t& event, const cha
     }
 }
 
-bool ControlTransport::connected()
+bool ControlTransport::read_monitor_events()
 {
-    if (!zmq_sock_ || disconnected_) {
-        return false;
-    }
     try {
         while (check_event(0)) {
         }
-        return !disconnected_ && peer_fd_.has_value();
+        return true;
     }
     catch (const zmq::error_t& e) {
-        return e.num() == EINTR && peer_fd_.has_value() && !disconnected_;
+        if (e.num() == EINTR) {
+            return true;
+        }
+        LogError << "Failed to read IPC controller monitor" << e.what();
+        return false;
     }
+}
+
+bool ControlTransport::connected()
+{
+    if (!zmq_sock_ || disconnected_ || !read_monitor_events()) {
+        return false;
+    }
+    return !disconnected_ && peer_fd_.has_value();
 }
 
 bool ControlTransport::poll(zmq::pollitem_t& item)
@@ -175,68 +186,74 @@ bool ControlTransport::poll(zmq::pollitem_t& item)
     // A Provider can wait indefinitely between requests. Its sends still need a deadline.
     const auto send_deadline = listening_ && item.events == ZMQ_POLLOUT ? Clock::now() + kOperationTimeout : Clock::time_point::max();
     for (;;) {
-        if (stop_ && stop_()) {
+        if ((stop_ && stop_()) || !read_monitor_events()) {
             return false;
         }
-        try {
-            while (check_event(0)) {
-            }
-            const auto deadline = std::min(deadline_, send_deadline);
-            if (Clock::now() >= deadline) {
-                return false;
-            }
-            // The last reply may already be buffered when the host observes a disconnect.
-            if (disconnected_ && (listening_ || item.events != ZMQ_POLLIN)) {
-                return false;
-            }
-            auto interval = std::min(kPollInterval, std::chrono::ceil<std::chrono::milliseconds>(deadline - Clock::now()));
-            if (zmq::poll(&item, 1, disconnected_ ? 0ms : std::max(0ms, interval)) && (item.revents & item.events)) {
-                return true;
-            }
-            if (disconnected_) {
-                return false;
-            }
+        const auto now = Clock::now();
+        const auto deadline = std::min(deadline_, send_deadline);
+        if (now >= deadline) {
+            return false;
         }
-        catch (const zmq::error_t& e) {
-            if (e.num() != EINTR) {
-                LogError << "Failed to poll IPC controller" << e.what();
-                return false;
+        // The last reply may already be buffered when the host observes a disconnect.
+        if (disconnected_ && (listening_ || item.events != ZMQ_POLLIN)) {
+            return false;
+        }
+        const auto interval = std::min(kPollInterval, std::chrono::ceil<std::chrono::milliseconds>(deadline - now));
+        const int count = zmq_poll(&item, 1, disconnected_ ? 0L : static_cast<long>(interval.count()));
+        if (count < 0) {
+            const int error = zmq_errno();
+            if (error == EINTR) {
+                continue;
             }
+            LogError << "Failed to poll IPC controller" << zmq_strerror(error);
+            return false;
+        }
+        if (item.revents & item.events) {
+            return true;
+        }
+        if (disconnected_) {
+            return false;
         }
     }
 }
 
 std::optional<ControlResponse> ControlTransport::request(const std::string& op, json::value args)
 {
+    if (!zmq_sock_ || disconnected_) {
+        return std::nullopt;
+    }
     deadline_ = std::chrono::steady_clock::now() + (op == "connect" ? kConnectTimeout : kOperationTimeout);
     recved_images_.clear();
 
     const ControlRequest req { .op = op, .args = std::move(args), ._req_id = ++req_id_ };
+    std::optional<json::value> msg;
     try {
         if (!send(req)) {
             return std::nullopt;
         }
-        auto msg = recv();
+        msg = recv();
         if (op == "screencap" && msg && msg->is<ImageHeader>()) {
             const auto header = msg->as<ImageHeader>();
-            if (header._ImageHeader != 1 || header.type != CV_8UC3 || header.uuid.empty() || !handle_image_header(*msg)) {
+            if (header._ImageHeader != 1 || header.type != CV_8UC3 || header.uuid.empty() || header.rows <= 0 || header.cols <= 0
+                || header.size != static_cast<uint64_t>(header.rows) * header.cols * 3 || !handle_image(header)) {
                 return std::nullopt;
             }
             msg = recv();
         }
-        if (!msg || !msg->is<ControlResponse>()) {
-            return std::nullopt;
-        }
-        auto resp = msg->as<ControlResponse>();
-        if (resp._ControlResponse != 1 || resp._resp_id != req._req_id || !resp.payload.is_object()) {
-            return std::nullopt;
-        }
-        return resp;
     }
-    catch (const std::exception&) {
-        LogError << "Failed to exchange IPC controller request";
+    catch (const std::exception& e) {
+        LogError << "Failed to exchange IPC controller request" << e.what();
         return std::nullopt;
     }
+
+    if (!msg || !msg->is<ControlResponse>()) {
+        return std::nullopt;
+    }
+    auto resp = msg->as<ControlResponse>();
+    if (resp._ControlResponse != 1 || resp._resp_id != req._req_id || !resp.payload.is_object()) {
+        return std::nullopt;
+    }
+    return resp;
 }
 
 std::optional<ControlRequest> ControlTransport::receive_request()

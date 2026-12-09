@@ -4,10 +4,10 @@
 
 #include <filesystem>
 #include <memory>
-#include <stdexcept>
+#include <optional>
 #include <string>
-#include <system_error>
 
+#include "MaaUtils/Logger.h"
 #include "MaaUtils/SafeWindows.hpp"
 #include <ole2.h>
 #include <oleauto.h>
@@ -17,18 +17,22 @@ namespace maa::toolkit::child_session
 {
 using Microsoft::WRL::ComPtr;
 
-inline void check_win32(BOOL success, const char* operation)
+[[nodiscard]] inline bool check_win32(BOOL success, const char* operation)
 {
     if (!success) {
-        throw std::system_error(GetLastError(), std::system_category(), operation);
+        const DWORD error = GetLastError();
+        LogError << operation << VAR(error);
     }
+    return success != FALSE;
 }
 
-inline void check_hr(HRESULT result, const char* operation)
+[[nodiscard]] inline bool check_hr(HRESULT result, const char* operation)
 {
     if (FAILED(result)) {
-        throw std::system_error(result, std::system_category(), operation);
+        LogError << operation << VAR(result);
+        return false;
     }
+    return true;
 }
 
 struct CloseHandleDeleter

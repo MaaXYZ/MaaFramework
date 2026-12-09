@@ -29,30 +29,31 @@ struct MaaToolkitWin32ChildSession
 
     void run(std::promise<std::string> ready)
     {
-        bool initialized = false;
-        bool reported = false;
+        if (!cs::check_hr(OleInitialize(nullptr), "Initialize RDP apartment")) {
+            ready.set_value({});
+            return;
+        }
+        OnScopeLeave([] { OleUninitialize(); });
+
+        cs::ChildDesktop desktop;
+        cs::ProviderLaunch provider;
+        std::string descriptor;
         try {
-            cs::check_hr(OleInitialize(nullptr), "Initialize RDP apartment");
-            initialized = true;
-            cs::ChildDesktop desktop;
-            auto executable = cs::provider_path();
-            desktop.connect(executable, stop.get());
-            cs::ProviderLaunch provider;
-            auto descriptor = provider.start(executable, desktop, stop.get());
-            ready.set_value(std::move(descriptor));
-            reported = true;
-            while (cs::pump(stop.get(), 500) && desktop.connected()) {
-                // The control needs an active STA message pump for the lifetime of its connection.
+            const auto executable = cs::provider_path();
+            if (!executable.empty() && desktop.connect(executable, stop.get())) {
+                descriptor = provider.start(executable, desktop, stop.get());
             }
         }
         catch (const std::exception& ex) {
-            LogError << ex.what();
+            LogError << "Failed to start child-session Provider" << ex.what();
         }
-        if (!reported) {
-            ready.set_value({});
+        const bool started = !descriptor.empty();
+        ready.set_value(std::move(descriptor));
+        if (!started) {
+            return;
         }
-        if (initialized) {
-            OleUninitialize();
+        // The control needs an active STA message pump for the lifetime of its connection.
+        while (cs::pump(stop.get(), 500) && desktop.connected()) {
         }
     }
 };
@@ -66,22 +67,23 @@ MaaToolkitWin32ChildSession* MaaToolkitWin32ChildSessionStartProvider(MaaStringB
         return nullptr;
     }
 #ifdef _WIN32
+    auto session = std::unique_ptr<MaaToolkitWin32ChildSession>(new (std::nothrow) MaaToolkitWin32ChildSession);
+    if (!session || !cs::check_win32(session->stop != nullptr, "Create child-session stop event")) {
+        return nullptr;
+    }
     try {
-        auto session = std::make_unique<MaaToolkitWin32ChildSession>();
-        cs::check_win32(session->stop != nullptr, "Create child-session stop event");
         std::promise<std::string> ready;
         auto result = ready.get_future();
         session->apartment = std::thread(&MaaToolkitWin32ChildSession::run, session.get(), std::move(ready));
         const auto descriptor = result.get();
-        if (descriptor.empty() || !MaaStringBufferSetEx(connection, descriptor.data(), descriptor.size())) {
-            return nullptr;
+        if (!descriptor.empty() && MaaStringBufferSetEx(connection, descriptor.data(), descriptor.size())) {
+            return session.release();
         }
-        return session.release();
     }
     catch (const std::exception& ex) {
-        LogError << ex.what();
-        return nullptr;
+        LogError << "Failed to publish child-session connection" << ex.what();
     }
+    return nullptr;
 #else
     LogError << "Windows RDP child sessions require Windows";
     return nullptr;
