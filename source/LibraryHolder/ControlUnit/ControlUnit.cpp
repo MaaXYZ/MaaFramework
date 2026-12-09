@@ -81,28 +81,6 @@ std::shared_ptr<MAA_CTRL_UNIT_NS::AdbControlUnitAPI> AdbControlUnitLibraryHolder
     return std::shared_ptr<MAA_CTRL_UNIT_NS::AdbControlUnitAPI>(control_unit_handle, destroy_control_unit_func);
 }
 
-std::shared_ptr<MAA_CTRL_UNIT_NS::ControlUnitAPI> IpcControlUnitLibraryHolder::create_control_unit(const char* connection)
-{
-    if (!load_library(library_dir() / libname_)) {
-        return nullptr;
-    }
-    auto create = get_function<decltype(MaaIpcControlUnitCreate)>(create_func_name_);
-    auto destroy = get_function<decltype(MaaIpcControlUnitDestroy)>(destroy_func_name_);
-    if (!check_version<IpcControlUnitLibraryHolder, decltype(MaaIpcControlUnitGetVersion)>(version_func_name_) || !create || !destroy) {
-        unload_library();
-        return nullptr;
-    }
-    auto* unit = create(connection);
-    if (!unit) {
-        unload_library();
-        return nullptr;
-    }
-    return { unit, [destroy](MaaControlUnitHandle handle) {
-                destroy(handle);
-                unload_library();
-            } };
-}
-
 bool IOSControlUnitLibraryHolder::load_backend_library()
 {
 #ifdef _WIN32
@@ -194,6 +172,28 @@ std::shared_ptr<MAA_CTRL_UNIT_NS::IOSControlUnitAPI> IOSControlUnitLibraryHolder
     }
 
     return std::shared_ptr<MAA_CTRL_UNIT_NS::IOSControlUnitAPI>(control_unit_handle, destroy_control_unit_func);
+}
+
+std::shared_ptr<MAA_CTRL_UNIT_NS::ControlUnitAPI> IpcControlUnitLibraryHolder::create_control_unit(const char* connection)
+{
+    if (!load_library(library_dir() / libname_)) {
+        return nullptr;
+    }
+    auto create = get_function<decltype(MaaIpcControlUnitCreate)>(create_func_name_);
+    auto destroy = get_function<decltype(MaaIpcControlUnitDestroy)>(destroy_func_name_);
+    if (!check_version<IpcControlUnitLibraryHolder, decltype(MaaIpcControlUnitGetVersion)>(version_func_name_) || !create || !destroy) {
+        unload_library();
+        return nullptr;
+    }
+    auto* unit = create(connection);
+    if (!unit) {
+        unload_library();
+        return nullptr;
+    }
+    return { unit, [destroy](MaaControlUnitHandle handle) {
+                destroy(handle);
+                unload_library();
+            } };
 }
 
 std::shared_ptr<MAA_CTRL_UNIT_NS::Win32ControlUnitAPI> Win32ControlUnitLibraryHolder::create_control_unit(
