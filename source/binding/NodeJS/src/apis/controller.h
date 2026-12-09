@@ -149,6 +149,15 @@ struct IOSControllerImpl : public ControllerImpl
     static void init_proto(maajs::ObjectType proto, maajs::FunctionType ctor);
 };
 
+struct IpcControllerImpl : public ControllerImpl
+{
+    using ControllerImpl::ControllerImpl;
+    constexpr static char name[] = "IpcController";
+
+    static IpcControllerImpl* ctor(const maajs::CallbackInfo&);
+    static void init_proto(maajs::ObjectType, maajs::FunctionType) { }
+};
+
 using Win32Device = std::tuple<uintptr_t, std::string, std::string>;
 using Win32ControllerCtorParam = std::tuple<std::optional<uintptr_t>, MaaWin32ScreencapMethod, MaaWin32InputMethod, MaaWin32InputMethod>;
 
@@ -157,6 +166,8 @@ struct Win32ControllerImpl : public ControllerImpl
     using ControllerImpl::ControllerImpl;
 
     static maajs::PromiseType find(maajs::EnvType env);
+
+    static maajs::PromiseType start_child_session_provider(maajs::EnvType env);
 
     constexpr static char name[] = "Win32Controller";
 

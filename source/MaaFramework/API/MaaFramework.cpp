@@ -188,6 +188,18 @@ MaaController* MaaAndroidNativeControllerCreate(const char* config_json)
 #endif
 }
 
+MaaController* MaaIpcControllerCreate(const char* connection)
+{
+#ifdef MAA_WITH_IPC_CONTROLLER
+    auto unit = MAA_NS::IpcControlUnitLibraryHolder::create_control_unit(connection);
+    return unit ? new MAA_CTRL_NS::ControllerAgent(std::move(unit)) : nullptr;
+#else
+    std::ignore = connection;
+    LogError << "IPC controller support is disabled in this build";
+    return nullptr;
+#endif
+}
+
 MaaController* MaaCustomControllerCreate(MaaCustomControllerCallbacks* controller, void* controller_arg)
 {
     LogFunc << VAR(controller) << VAR(controller_arg);

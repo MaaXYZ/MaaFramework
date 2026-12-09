@@ -32,6 +32,7 @@ __all__ = [
     "LinuxController",
     "AndroidNativeController",
     "IOSController",
+    "IpcController",
     "CustomController",
 ]
 
@@ -976,6 +977,21 @@ class IOSController(Controller):
         api.MaaIOSControllerCreate.restype = MaaControllerHandle
         api.MaaIOSControllerCreate.argtypes = [ctypes.c_char_p, MaaIOSScreencapMethod,
             MaaIOSConnectionMethod, ctypes.c_char_p]
+
+
+class IpcController(Controller):
+    """Attach to a Provider using the connection string it supplied."""
+
+    def __init__(self, connection: str):
+        super().__init__()
+        if "\0" in connection:
+            raise ValueError("connection contains a NUL character")
+        create = Library.framework().MaaIpcControllerCreate
+        create.restype = MaaControllerHandle
+        create.argtypes = [ctypes.c_char_p]
+        self._handle = create(connection.encode("utf-8"))
+        if not self._handle:
+            raise RuntimeError("Failed to create IPC controller")
 
 
 class Win32Controller(Controller):

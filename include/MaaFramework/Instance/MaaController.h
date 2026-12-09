@@ -104,6 +104,14 @@ extern "C"
      */
     MAA_FRAMEWORK_API MaaController* MaaAndroidNativeControllerCreate(const char* config_json);
 
+    /**
+     * @brief Create a controller for a listening IPC Controller Provider.
+     * @param connection UTF-8 JSON containing a loopback TCP endpoint and a nonempty token.
+     * @return A controller that owns a copy of the connection details, or NULL for an invalid connection string.
+     * @note MaaControllerPostConnection performs the handshake. Treat the connection string as a credential.
+     */
+    MAA_FRAMEWORK_API MaaController* MaaIpcControllerCreate(const char* connection);
+
     /// Borrows the frozen callback table, its functions and controller_arg until the last control unit reference is released.
     MAA_FRAMEWORK_API MaaController* MaaCustomControllerCreate(MaaCustomControllerCallbacks* controller, void* controller_arg);
 

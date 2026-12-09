@@ -39,6 +39,12 @@ MaaController* MaaAndroidNativeControllerCreate(const char*)
     return nullptr;
 }
 
+MaaController* MaaIpcControllerCreate(const char*)
+{
+    LogError << "MaaAgentServer Not implement this API, Please use MaaFramework";
+    return nullptr;
+}
+
 MaaController* MaaCustomControllerCreate(MaaCustomControllerCallbacks*, void*)
 {
     LogError << "MaaAgentServer Not implement this API, Please use MaaFramework";

@@ -21,6 +21,7 @@ import ctypes
 import numpy
 import io
 from typing import Optional
+from unittest.mock import patch
 
 # Fix encoding issues on Windows
 if sys.stdout.encoding != "utf-8":
@@ -44,12 +45,14 @@ if str(binding_dir) not in sys.path:
 
 from maa.library import Library
 from maa.resource import Resource, ResourceEventSink
-from maa.controller import DbgController, CustomController, Win32Controller, KWinController, ControllerEventSink
+from maa.controller import (
+    ControllerEventSink, CustomController, DbgController, IpcController, KWinController, Win32Controller,
+)
 from maa.tasker import Tasker, TaskerEventSink
 from maa.toolkit import Toolkit
 from maa.custom_action import CustomAction
 from maa.custom_recognition import CustomRecognition
-from maa.buffer import ImageBuffer
+from maa.buffer import ImageBuffer, StringBuffer
 from maa.define import (
     LoggingLevelEnum,
     MaaWin32InputMethodEnum,
@@ -1125,6 +1128,28 @@ def test_toolkit():
     print("  PASS: toolkit")
 
 
+def test_ipc_bindings():
+    connection = '{"endpoint":"tcp://127.0.0.1:49321","token":"test-token"}'
+    for invalid, error in (("{}", RuntimeError), (connection + "\0ignored", ValueError)):
+        with numpy.testing.assert_raises(error):
+            IpcController(invalid)
+
+    # Exercise ownership without requesting an interactive child desktop during CI.
+    with patch.object(Library, "toolkit") as toolkit:
+        api = toolkit.return_value
+
+        def start_provider(output):
+            assert StringBuffer(output).set(connection)
+            return 123
+
+        api.MaaToolkitWin32ChildSessionStartProvider.side_effect = start_provider
+        with Toolkit.start_win32_child_session_provider() as session:
+            assert session.connection == connection
+            api.MaaToolkitWin32ChildSessionDestroy.assert_not_called()
+        session.close()
+        api.MaaToolkitWin32ChildSessionDestroy.assert_called_once_with(123)
+
+
 def test_background_managed_keys_api():
     print("\n=== test_background_managed_keys_api ===")
 
@@ -1692,6 +1717,7 @@ if __name__ == "__main__":
 
     # 测试 Toolkit
     test_toolkit()
+    test_ipc_bindings()
 
     # 测试 BackgroundManagedKeys 选项
     test_background_managed_keys_api()

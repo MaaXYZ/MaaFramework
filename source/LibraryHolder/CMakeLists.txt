@@ -24,6 +24,10 @@ if(WITH_IOS_CONTROLLER)
     add_dependencies(LibraryHolder MaaIOSControlUnit)
 endif()
 
+if(WITH_IPC_CONTROLLER)
+    add_dependencies(LibraryHolder MaaIpcControlUnit)
+endif()
+
 if(WITH_WIN32_CONTROLLER)
     add_dependencies(LibraryHolder MaaWin32ControlUnit)
 endif()

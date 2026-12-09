@@ -46,8 +46,15 @@ if(WITH_IOS_CONTROLLER)
     add_subdirectory(MaaIOSControlUnit)
 endif()
 
+if(WITH_IPC_CONTROLLER)
+    add_subdirectory(MaaIpcControlUnit)
+endif()
+
 if(WITH_WIN32_CONTROLLER)
     add_subdirectory(MaaWin32ControlUnit)
+    if(WITH_IPC_CONTROLLER)
+        add_subdirectory(MaaControllerProvider)
+    endif()
 endif()
 
 if(WITH_MACOS_CONTROLLER)

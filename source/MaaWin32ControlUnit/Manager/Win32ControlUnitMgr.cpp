@@ -11,7 +11,7 @@
 #include "MaaUtils/Logger.h"
 #include "MaaUtils/Time.hpp"
 
-#include <tlhelp32.h>
+#include "Utils/Win32Process.hpp"
 
 #include "Input/AnchoredTouchInput.h"
 #include "Input/BackgroundManagedKeyInput.h"
@@ -33,6 +33,8 @@ MAA_CTRL_UNIT_NS_BEGIN
 
 namespace
 {
+constexpr auto kDesktopCaptureMethods = MaaWin32ScreencapMethod_DXGI_DesktopDup | MaaWin32ScreencapMethod_ScreenDC;
+
 BOOL CALLBACK collect_visible_window(HWND hwnd, LPARAM data)
 {
     if (IsWindowVisible(hwnd)) {
@@ -106,7 +108,7 @@ Win32ControlUnitMgr::Win32ControlUnitMgr(
     : initial_hwnd_(hWnd)
     , hwnd_(hWnd)
     , screencap_method_(screencap_method)
-    , capture_methods_(hWnd ? screencap_method : screencap_method & MaaWin32ScreencapMethod_DXGI_DesktopDup)
+    , capture_methods_(hWnd ? screencap_method : screencap_method & kDesktopCaptureMethods)
     , mouse_method_(mouse_method)
     , keyboard_method_(keyboard_method)
     , background_keyboard_(std::make_shared<BackgroundManagedKeyInput>(hWnd))
@@ -172,7 +174,7 @@ bool Win32ControlUnitMgr::bind_target(const BindTargetParam& target, const std::
     if (!hwnd || stop) {
         return false;
     }
-    const auto methods = screencap_method_ & (*hwnd ? ~MaaWin32ScreencapMethod_DXGI_DesktopDup : MaaWin32ScreencapMethod_DXGI_DesktopDup);
+    const auto methods = screencap_method_ & (*hwnd ? ~MaaWin32ScreencapMethod_DXGI_DesktopDup : kDesktopCaptureMethods);
     if (screencap_method_ && !methods) {
         LogError << "No configured screencap method supports this target";
         return false;
@@ -481,48 +483,7 @@ bool Win32ControlUnitMgr::stop_app(const std::string& intent)
         return true;
     }
 
-    std::wstring target_exe = MAA_NS::to_u16(intent);
-    HANDLE hSnap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-    if (hSnap == INVALID_HANDLE_VALUE) {
-        LogError << "CreateToolhelp32Snapshot failed, error:" << GetLastError();
-        return false;
-    }
-
-    PROCESSENTRY32W pe;
-    pe.dwSize = sizeof(pe);
-    bool terminated_any = false;
-
-    if (!Process32FirstW(hSnap, &pe)) {
-        LogError << "Process32FirstW failed, error:" << GetLastError();
-        CloseHandle(hSnap);
-        return false;
-    }
-
-    do {
-        if (target_exe != pe.szExeFile) {
-            continue;
-        }
-
-        HANDLE hProcess = OpenProcess(PROCESS_TERMINATE, FALSE, pe.th32ProcessID);
-        if (!hProcess) {
-            LogError << "OpenProcess failed for PID" << pe.th32ProcessID << "error:" << GetLastError();
-            continue;
-        }
-
-        if (TerminateProcess(hProcess, 0)) {
-            LogInfo << "Process" << pe.th32ProcessID << "terminated successfully by intent matching";
-            terminated_any = true;
-        }
-        else {
-            LogError << "TerminateProcess failed for PID" << pe.th32ProcessID << "error:" << GetLastError();
-        }
-
-        CloseHandle(hProcess);
-
-    } while (Process32NextW(hSnap, &pe));
-    CloseHandle(hSnap);
-
-    return terminated_any;
+    return maa::win32::stop_processes_by_name(MAA_NS::to_u16(intent));
 }
 
 bool Win32ControlUnitMgr::screencap(cv::Mat& image)

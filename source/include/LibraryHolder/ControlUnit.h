@@ -83,6 +83,18 @@ private:
     inline static const std::string destroy_func_name_ = "MaaIOSControlUnitDestroy";
 };
 
+class IpcControlUnitLibraryHolder : public LibraryHolder<IpcControlUnitLibraryHolder>
+{
+public:
+    static std::shared_ptr<MAA_CTRL_UNIT_NS::ControlUnitAPI> create_control_unit(const char* connection);
+
+private:
+    inline static const std::filesystem::path libname_ = MAA_NS::path("MaaIpcControlUnit");
+    inline static const std::string version_func_name_ = "MaaIpcControlUnitGetVersion";
+    inline static const std::string create_func_name_ = "MaaIpcControlUnitCreate";
+    inline static const std::string destroy_func_name_ = "MaaIpcControlUnitDestroy";
+};
+
 class Win32ControlUnitLibraryHolder : public LibraryHolder<Win32ControlUnitLibraryHolder>
 {
 public:

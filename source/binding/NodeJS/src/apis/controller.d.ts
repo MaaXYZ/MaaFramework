@@ -294,6 +294,17 @@ declare global {
                 connection_method?: number, config?: string)
         }
 
+        /** Connect using the connection string supplied by a Controller Provider. */
+        class IpcController extends Controller {
+            constructor(connection: string)
+        }
+
+        interface Win32ChildSession {
+            readonly connection: string
+            /** Release the bound tasker and controller before destroying this session. */
+            destroy(): void
+        }
+
         type DesktopDevice = [handle: DesktopHandle, class_name: string, window_name: string]
 
         class Win32Controller extends Controller {
@@ -305,6 +316,7 @@ declare global {
             )
 
             static find(): Promise<DesktopDevice[] | null>
+            static start_child_session_provider(): Promise<Win32ChildSession | null>
         }
 
         class MacOSController extends Controller {
