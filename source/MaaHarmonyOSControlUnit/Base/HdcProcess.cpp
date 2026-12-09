@@ -129,6 +129,13 @@ private:
     bool initialized_ = false;
 };
 
+enum class WaitStatus
+{
+    signaled,
+    timed_out,
+    failed,
+};
+
 class WindowsDeadline
 {
 public:
@@ -138,6 +145,29 @@ public:
     {
     }
 
+    WaitStatus wait_for_handle(HANDLE handle) const
+    {
+        while (true) {
+            const DWORD result = WaitForSingleObject(handle, remaining());
+            if (result == WAIT_OBJECT_0) {
+                return WaitStatus::signaled;
+            }
+            if (result == WAIT_TIMEOUT) {
+                if (expired()) {
+                    return WaitStatus::timed_out;
+                }
+                // A finite duration can exceed the DWORD wait range. Continue with
+                // the remaining budget instead of truncating it to INFINITE.
+                continue;
+            }
+
+            const DWORD error = GetLastError();
+            LogError << "failed to wait for hdc process or stdout" << VAR(result) << VAR(error);
+            return WaitStatus::failed;
+        }
+    }
+
+private:
     DWORD remaining() const
     {
         if (timeout_ == std::chrono::milliseconds::max()) {
@@ -160,35 +190,6 @@ private:
     std::chrono::steady_clock::time_point start_;
     std::chrono::milliseconds timeout_;
 };
-
-enum class WaitStatus
-{
-    signaled,
-    timed_out,
-    failed,
-};
-
-WaitStatus wait_for_handle(HANDLE handle, const WindowsDeadline& deadline)
-{
-    while (true) {
-        const DWORD result = WaitForSingleObject(handle, deadline.remaining());
-        if (result == WAIT_OBJECT_0) {
-            return WaitStatus::signaled;
-        }
-        if (result == WAIT_TIMEOUT) {
-            if (deadline.expired()) {
-                return WaitStatus::timed_out;
-            }
-            // A finite duration can exceed the DWORD wait range. Continue with
-            // the remaining budget instead of truncating it to INFINITE.
-            continue;
-        }
-
-        const DWORD error = GetLastError();
-        LogError << "failed to wait for hdc process or stdout" << VAR(result) << VAR(error);
-        return WaitStatus::failed;
-    }
-}
 
 class ChildProcess
 {
@@ -281,7 +282,7 @@ public:
                 }
                 pending_ = true;
 
-                const WaitStatus wait_status = wait_for_handle(event_.get(), deadline);
+                const WaitStatus wait_status = deadline.wait_for_handle(event_.get());
                 if (wait_status == WaitStatus::timed_out) {
                     return ReadStatus::timed_out;
                 }
@@ -508,7 +509,7 @@ bool run_windows_stream(
     // Match ChildPipeIOStream::release(): EOF does not imply process exit.
     constexpr std::chrono::milliseconds kProcessExitGrace { 100 };
     const WindowsDeadline process_deadline(kProcessExitGrace);
-    const WaitStatus process_status = wait_for_handle(child.get(), process_deadline);
+    const WaitStatus process_status = process_deadline.wait_for_handle(child.get());
     if (process_status == WaitStatus::timed_out) {
         LogError << "hdc process did not exit after stdout EOF" << VAR(kProcessExitGrace) << VAR(exec) << VAR(argv);
         return false;

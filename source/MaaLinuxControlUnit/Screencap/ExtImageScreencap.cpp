@@ -125,7 +125,7 @@ bool ExtImageScreencap::screencap(cv::Mat& image)
     };
     ext_image_copy_capture_session_v1_add_listener(session.get(), &session_listener, this);
 
-    if (!wait_until(*client_, kConstraintsTimeoutSec, [this] { return constraints_ready_ || session_stopped_; })) {
+    if (!client_->wait_until(kConstraintsTimeoutSec, [this] { return constraints_ready_ || session_stopped_; })) {
         LogError << "Timed out or failed waiting for capture session constraints";
         return false;
     }
@@ -202,7 +202,7 @@ bool ExtImageScreencap::screencap(cv::Mat& image)
 
     // A stopped session sends no frame ready/failed event, so also exit on
     // session_stopped_ to avoid waiting for a frame that will never arrive.
-    if (!wait_until(*client_, kFrameTimeoutSec, [this] { return !capture_waiting_ || session_stopped_; })) {
+    if (!client_->wait_until(kFrameTimeoutSec, [this] { return !capture_waiting_ || session_stopped_; })) {
         LogError << "Timed out or failed waiting for capture frame";
         return false;
     }

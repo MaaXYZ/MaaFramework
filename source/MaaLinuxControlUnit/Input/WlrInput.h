@@ -39,6 +39,7 @@ private:
         Scancode = 2,
     };
 
+    std::pair<int, int> logical_to_mode(int x, int y) const;
     bool pointer(EventPhase phase, int x, int y, int contact);
     bool input_key(EventPhase phase, int key);
     bool switch_keymap(Keymap new_map);
