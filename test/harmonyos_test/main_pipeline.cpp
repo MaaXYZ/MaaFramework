@@ -304,6 +304,11 @@ size_t count_input_commands(const std::vector<Call>& calls)
     return count_commands(calls, "uitest uiInput ");
 }
 
+size_t count_capture_commands(const std::vector<Call>& calls)
+{
+    return count_commands(calls, "snapshot_display -f ") + count_commands(calls, "uitest screenCap -p ");
+}
+
 bool wait_for_monitor_count(const Fixture& fixture, size_t expected, std::chrono::milliseconds timeout = 2s)
 {
     const auto deadline = std::chrono::steady_clock::now() + timeout;
@@ -677,13 +682,17 @@ std::string pipeline_override_json(const std::filesystem::path& fake)
     "target_method": "Center"
   },
   "T17NegLiveness": {
-    "recognition": "DirectHit",
+    "recognition": "TemplateMatch",
+    "template": "t17_pipeline_target",
+    "threshold": 0.8,
     "action": "Screencap",
     "filename": "t17_neg_liveness",
     "format": "png"
   },
   "T17FinalLiveness": {
-    "recognition": "DirectHit",
+    "recognition": "TemplateMatch",
+    "template": "t17_pipeline_target",
+    "threshold": 0.8,
     "action": "Screencap",
     "filename": "t17_final_liveness",
     "format": "png"
@@ -1031,6 +1040,7 @@ bool check_negative_actions(Context& ctx)
 
     for (const auto& item : kCases) {
         const size_t inputs_before = count_input_commands(fixture.calls());
+        const size_t captures_before = count_capture_commands(fixture.calls());
         const TaskRun run = run_task(ctx.tasker, item.entry);
 
         const NodeRecord* node = find_node(run, item.entry);
@@ -1040,9 +1050,11 @@ bool check_negative_actions(Context& ctx)
             HARMONYOS_CHECK(node->action_have && !node->action_success);
         }
         // on_error runs a Screencap, proving the failed action left the session
-        // usable inside the same task.
+        // usable inside the same task. Its TemplateMatch recognition forces a
+        // fresh HDC capture, so a cached frame cannot mask capture failure.
         const NodeRecord* liveness = find_node(run, "T17NegLiveness");
         HARMONYOS_CHECK(liveness != nullptr && liveness->action_success);
+        HARMONYOS_CHECK(count_capture_commands(fixture.calls()) > captures_before);
         // Unsupported actions must never fabricate an HDC input command.
         HARMONYOS_CHECK(count_input_commands(fixture.calls()) == inputs_before);
         HARMONYOS_CHECK(MaaControllerConnected(ctx.controller));
@@ -1063,8 +1075,10 @@ bool check_negative_actions(Context& ctx)
 
     // Post-negative liveness: one more screenshot task must still succeed.
     {
+        const size_t captures_before = count_capture_commands(fixture.calls());
         const TaskRun run = run_task(ctx.tasker, "T17FinalLiveness");
         const NodeRecord* node = expect_success_node(run, "T17FinalLiveness", "Screencap");
+        HARMONYOS_CHECK(count_capture_commands(fixture.calls()) > captures_before);
         std::string filepath;
         HARMONYOS_CHECK(node != nullptr && action_detail_string(*node, "filepath", filepath));
         std::error_code error;
