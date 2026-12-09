@@ -36,6 +36,7 @@ add_test(NAME MaaHarmonyOSPipelineTesting COMMAND MaaHarmonyOSPipelineTesting $<
 set_tests_properties(
     MaaHarmonyOSPipelineTesting
     PROPERTIES TIMEOUT 60
+               RUN_SERIAL TRUE
                ENVIRONMENT
                "MAA_FAKE_HDC_SCENARIO=pipeline;MAA_FAKE_HDC_ROOT=${CMAKE_CURRENT_BINARY_DIR}/fake-hdc/pipeline")
 

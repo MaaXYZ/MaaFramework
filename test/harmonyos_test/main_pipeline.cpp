@@ -38,6 +38,7 @@
 #include "TestUtils.h"
 
 #ifdef _WIN32
+#include <process.h>
 #include <windows.h>
 #else
 #include <csignal>
@@ -376,6 +377,24 @@ bool wait_for_process_exit(long long pid, std::chrono::milliseconds timeout = 2s
     return !process_alive(pid);
 }
 
+bool terminate_process(long long pid)
+{
+    if (pid <= 0) {
+        return false;
+    }
+#ifdef _WIN32
+    HANDLE handle = ::OpenProcess(PROCESS_TERMINATE, FALSE, static_cast<DWORD>(pid));
+    if (handle == nullptr) {
+        return false;
+    }
+    const bool terminated = ::TerminateProcess(handle, 1) != 0;
+    ::CloseHandle(handle);
+    return terminated;
+#else
+    return ::kill(static_cast<pid_t>(pid), SIGKILL) == 0;
+#endif
+}
+
 struct NodeRecord
 {
     std::string name;
@@ -518,19 +537,29 @@ bool device_is_empty(const Fixture& fixture)
     return !error && iter == std::filesystem::directory_iterator();
 }
 
-std::vector<std::string> host_temp_leftovers()
+std::optional<std::vector<std::string>> host_temp_leftovers()
 {
     std::vector<std::string> leftovers;
     const std::string prefix = "maa_hdc_" + std::to_string(static_cast<long long>(current_process_id())) + "_";
     std::error_code error;
     const auto directory = std::filesystem::temp_directory_path(error);
     if (error) {
-        return leftovers;
+        return std::nullopt;
     }
-    for (std::filesystem::directory_iterator it(directory, error), end; !error && it != end; it.increment(error)) {
+
+    std::filesystem::directory_iterator it(directory, error);
+    if (error) {
+        return std::nullopt;
+    }
+    const std::filesystem::directory_iterator end;
+    while (it != end) {
         const std::string filename = it->path().filename().string();
         if (filename.starts_with(prefix)) {
             leftovers.emplace_back(it->path().string());
+        }
+        it.increment(error);
+        if (error) {
+            return std::nullopt;
         }
     }
     return leftovers;
@@ -638,7 +667,14 @@ std::string pipeline_override_json(const std::filesystem::path& fake)
   },
   "T17StopTask": {
     "recognition": "DirectHit",
-    "action": "StopTask"
+    "action": "StopTask",
+    "next": ["T17StopTaskAfter"]
+  },
+  "T17StopTaskAfter": {
+    "recognition": "DirectHit",
+    "action": "Click",
+    "target": [360, 780, 1, 1],
+    "target_method": "Center"
   },
   "T17NegLiveness": {
     "recognition": "DirectHit",
@@ -841,6 +877,11 @@ bool check_sequential_tasks(Context& ctx)
 
     HARMONYOS_CHECK(count_dump_layout(fixture.calls()) == ctx.dump_layout_after_connect);
     HARMONYOS_CHECK(count_monitor(fixture.calls()) == ctx.monitor_after_connect);
+    // The connect-time monitor must still be alive, not just recorded once.
+    HARMONYOS_CHECK(ctx.monitor_pid.has_value());
+    if (ctx.monitor_pid) {
+        HARMONYOS_CHECK(process_alive(*ctx.monitor_pid));
+    }
     return harmonyos_test_failures == 0;
 }
 
@@ -952,10 +993,14 @@ bool check_supported_actions(Context& ctx)
     }
 
     {
-        // A node-internal StopTask keeps the task status Succeeded; only an
-        // external MaaTaskerPostStop produces MaaStatus_Cancelled (#1660).
+        // A node-internal StopTask keeps the task status Succeeded and must
+        // really stop the chain; only an external MaaTaskerPostStop produces
+        // MaaStatus_Cancelled (#1660).
+        const size_t clicks_before = count_commands(fixture.calls(), "uitest uiInput click 564 1222");
         const TaskRun run = run_task(ctx.tasker, "T17StopTask");
         HARMONYOS_CHECK(run.status == MaaStatus_Succeeded);
+        HARMONYOS_CHECK(find_node(run, "T17StopTaskAfter") == nullptr);
+        HARMONYOS_CHECK(count_commands(fixture.calls(), "uitest uiInput click 564 1222") == clicks_before);
     }
 
     return harmonyos_test_failures == 0;
@@ -1048,13 +1093,23 @@ bool check_session_integrity(Context& ctx)
     ctx.controller = nullptr;
 
     if (ctx.monitor_pid) {
-        HARMONYOS_CHECK(wait_for_process_exit(*ctx.monitor_pid));
+        const bool exited = wait_for_process_exit(*ctx.monitor_pid);
+        if (!exited) {
+            // Do not leave the fake monitor behind when the teardown assertion
+            // fails: it would otherwise outlive the test process.
+            std::cerr << "monitor process did not exit after controller destruction: pid=" << *ctx.monitor_pid << '\n';
+            terminate_process(*ctx.monitor_pid);
+            (void)wait_for_process_exit(*ctx.monitor_pid, 1s);
+        }
+        HARMONYOS_CHECK(exited);
     }
 
     HARMONYOS_CHECK(device_is_empty(fixture));
     const auto leftovers = host_temp_leftovers();
-    if (!leftovers.empty()) {
-        for (const auto& path : leftovers) {
+    // A failed enumeration must fail the check instead of looking clean.
+    HARMONYOS_CHECK(leftovers.has_value());
+    if (leftovers && !leftovers->empty()) {
+        for (const auto& path : *leftovers) {
             std::cerr << "host temporary file leftover: " << path << '\n';
         }
         HARMONYOS_CHECK(false);
