@@ -554,7 +554,7 @@
                     "description": "可选，仅用于 Custom 控制器。Client 根据宿主操作系统过滤控制器，省略时不按此字段过滤",
                     "items": {
                         "type": "string",
-                        "enum": ["windows", "macos", "linux"]
+                        "enum": ["windows", "macos", "linux", "android"]
                     },
                     "minItems": 1,
                     "uniqueItems": true
