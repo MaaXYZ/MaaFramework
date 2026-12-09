@@ -19,7 +19,9 @@ public:
     const std::wstring& user_sid() const { return user_sid_; }
 
 private:
+    std::optional<LONGLONG> reusable_logon(DWORD parent, DWORD previous) const;
     bool create_client();
+    bool configure_client(IUnknown* control);
     bool wait_for_logon(HANDLE stop, DWORD parent, DWORD previous, LONGLONG previous_logon);
     HRESULT verify_logon(DWORD parent, DWORD previous, LONGLONG previous_logon, const FILETIME& started);
     void disconnect();

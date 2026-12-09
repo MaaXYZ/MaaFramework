@@ -15,6 +15,7 @@ public:
 
 private:
     bool schedule(const std::filesystem::path& provider, const ChildDesktop& desktop, const std::wstring& arguments);
+    Handle verify_client(const std::filesystem::path& executable, DWORD expected_session) const;
     bool remove_task();
 
     Handle pipe_;

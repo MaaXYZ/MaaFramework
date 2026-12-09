@@ -271,14 +271,10 @@ std::vector<std::string> AdbDeviceFinder::find_serials_by_adb_command(const std:
     return devices;
 }
 
-bool request_waydroid_config(std::shared_ptr<MAA_CTRL_UNIT_NS::AdbControlUnitAPI> control_unit, AdbDevice& device)
+bool AdbDevice::request_waydroid_config(MAA_CTRL_UNIT_NS::AdbControlUnitAPI& control_unit)
 {
-    if (!control_unit) {
-        return false;
-    }
-
     std::string output;
-    bool ret = control_unit->shell("getprop | grep ro.product.brand", output);
+    bool ret = control_unit.shell("getprop | grep ro.product.brand", output);
     if (!ret) {
         return false;
     }
@@ -290,7 +286,7 @@ bool request_waydroid_config(std::shared_ptr<MAA_CTRL_UNIT_NS::AdbControlUnitAPI
         return false;
     }
 
-    auto& command = device.config["command"];
+    auto& command = config["command"];
 
     command["StartApp"] = json::array {
         "{ADB}", "-s", "{ADB_SERIAL}", "shell", "monkey -p {INTENT} --pct-syskeys 0 1",
@@ -299,19 +295,15 @@ bool request_waydroid_config(std::shared_ptr<MAA_CTRL_UNIT_NS::AdbControlUnitAPI
         "{ADB}", "-s", "{ADB_SERIAL}", "shell", "am start -n {INTENT} --windowingMode 4",
     };
 
-    LogInfo << "waydroid" << VAR(device);
+    LogInfo << "waydroid" << VAR(*this);
     return true;
 }
 
-bool request_androws_config(std::shared_ptr<MAA_CTRL_UNIT_NS::AdbControlUnitAPI> control_unit, AdbDevice& device)
+bool AdbDevice::request_androws_config(MAA_CTRL_UNIT_NS::AdbControlUnitAPI& control_unit)
 {
-    if (!control_unit) {
-        return false;
-    }
-
     // Detect via Tencent-specific property; non-empty means this is an Androws device
     std::string output;
-    bool ret = control_unit->shell("getprop sys.tencent.imei", output);
+    bool ret = control_unit.shell("getprop sys.tencent.imei", output);
     if (!ret) {
         return false;
     }
@@ -322,26 +314,22 @@ bool request_androws_config(std::shared_ptr<MAA_CTRL_UNIT_NS::AdbControlUnitAPI>
 
     // Just mark the device; AndrowsExtras will dynamically resolve the correct
     // display ID at runtime using the app package name.
-    device.config["extras"]["androws"]["enable"] = true;
-    device.screencap_methods = MaaAdbScreencapMethod_EmulatorExtras;
-    device.input_methods = MaaAdbInputMethod_EmulatorExtras;
+    config["extras"]["androws"]["enable"] = true;
+    screencap_methods = MaaAdbScreencapMethod_EmulatorExtras;
+    input_methods = MaaAdbInputMethod_EmulatorExtras;
 
-    LogInfo << "Androws detected" << VAR(device);
+    LogInfo << "Androws detected" << VAR(*this);
     return true;
 }
 
-bool request_avd_config(std::shared_ptr<MAA_CTRL_UNIT_NS::AdbControlUnitAPI> control_unit, AdbDevice& device)
+bool AdbDevice::request_avd_config(MAA_CTRL_UNIT_NS::AdbControlUnitAPI& control_unit)
 {
-    if (!control_unit) {
-        return false;
-    }
-
-    if (!device.serial.starts_with("emulator-")) {
+    if (!serial.starts_with("emulator-")) {
         return false;
     }
 
     std::string output;
-    if (!control_unit->shell("getprop ro.product.model", output)) {
+    if (!control_unit.shell("getprop ro.product.model", output)) {
         return false;
     }
 
@@ -352,20 +340,16 @@ bool request_avd_config(std::shared_ptr<MAA_CTRL_UNIT_NS::AdbControlUnitAPI> con
         return false;
     }
 
-    device.config["extras"]["avd"]["enable"] = true;
+    config["extras"]["avd"]["enable"] = true;
 
-    LogInfo << "AVDExtras enabled for" << VAR(device);
+    LogInfo << "AVDExtras enabled for" << VAR(*this);
     return true;
 }
 
-bool request_vivo_orientation_config(std::shared_ptr<MAA_CTRL_UNIT_NS::AdbControlUnitAPI> control_unit, AdbDevice& device)
+bool AdbDevice::request_vivo_orientation_config(MAA_CTRL_UNIT_NS::AdbControlUnitAPI& control_unit)
 {
-    if (!control_unit) {
-        return false;
-    }
-
     std::string brand;
-    if (!control_unit->shell("getprop ro.product.brand", brand)) {
+    if (!control_unit.shell("getprop ro.product.brand", brand)) {
         return false;
     }
 
@@ -373,13 +357,13 @@ bool request_vivo_orientation_config(std::shared_ptr<MAA_CTRL_UNIT_NS::AdbContro
     tolowers_(brand);
 
     std::string manufacturer;
-    if (control_unit->shell("getprop ro.product.manufacturer", manufacturer)) {
+    if (control_unit.shell("getprop ro.product.manufacturer", manufacturer)) {
         string_trim_(manufacturer);
         tolowers_(manufacturer);
     }
 
     std::string model;
-    if (control_unit->shell("getprop ro.product.model", model)) {
+    if (control_unit.shell("getprop ro.product.model", model)) {
         string_trim_(model);
         tolowers_(model);
     }
@@ -395,7 +379,7 @@ bool request_vivo_orientation_config(std::shared_ptr<MAA_CTRL_UNIT_NS::AdbContro
     // the default Orientation command should still work.
     // In this case, do not override the default command to minimize the impact scope.
     std::string input_device_orientation;
-    if (control_unit->shell("dumpsys input | grep -m 1 -e SurfaceOrientation -e InputDeviceOrientation", input_device_orientation)) {
+    if (control_unit.shell("dumpsys input | grep -m 1 -e SurfaceOrientation -e InputDeviceOrientation", input_device_orientation)) {
         string_trim_(input_device_orientation);
         if (!input_device_orientation.empty()) {
             return false;
@@ -405,7 +389,7 @@ bool request_vivo_orientation_config(std::shared_ptr<MAA_CTRL_UNIT_NS::AdbContro
     // Some vivo / iQOO devices have neither field in dumpsys input,
     // but Viewport INTERNAL contains orientation=0/1/2/3.
     std::string viewport;
-    if (!control_unit->shell("dumpsys input | grep -m 1 'Viewport INTERNAL'", viewport)) {
+    if (!control_unit.shell("dumpsys input | grep -m 1 'Viewport INTERNAL'", viewport)) {
         return false;
     }
 
@@ -413,7 +397,7 @@ bool request_vivo_orientation_config(std::shared_ptr<MAA_CTRL_UNIT_NS::AdbContro
         return false;
     }
 
-    auto& command = device.config["command"];
+    auto& command = config["command"];
 
     command["Orientation"] = json::array {
         "{ADB}",
@@ -423,8 +407,14 @@ bool request_vivo_orientation_config(std::shared_ptr<MAA_CTRL_UNIT_NS::AdbContro
         "dumpsys input | sed -n 's/.*Viewport INTERNAL.*orientation=\\([0-3]\\).*/\\1/p' | tail -n 1",
     };
 
-    LogInfo << "vivo orientation config enabled" << VAR(device);
+    LogInfo << "vivo orientation config enabled" << VAR(*this);
     return true;
+}
+
+bool AdbDevice::detect_config(MAA_CTRL_UNIT_NS::AdbControlUnitAPI& control_unit)
+{
+    return request_waydroid_config(control_unit) || request_androws_config(control_unit) || request_avd_config(control_unit)
+           || request_vivo_orientation_config(control_unit);
 }
 
 std::optional<AdbDevice>
@@ -459,19 +449,7 @@ std::optional<AdbDevice>
     device.input_methods = MaaAdbInputMethod_Default;
     device.config = { };
 
-    if (request_waydroid_config(control_unit, device)) {
-    }
-    else if (request_androws_config(control_unit, device)) {
-    }
-    else if (request_avd_config(control_unit, device)) {
-    }
-    else if (request_vivo_orientation_config(control_unit, device)) {
-    }
-    // else if (request_xxx_config(control_unit, device)) {
-    // }
-    else {
-    }
-
+    device.detect_config(*control_unit);
     return device;
 }
 

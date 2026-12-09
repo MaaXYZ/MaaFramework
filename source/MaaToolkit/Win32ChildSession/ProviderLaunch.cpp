@@ -110,12 +110,14 @@ private:
     bool pending_ = false;
 };
 
-Handle verify_client(HANDLE pipe, const std::filesystem::path& executable, DWORD expected_session)
+} // namespace
+
+Handle ProviderLaunch::verify_client(const std::filesystem::path& executable, DWORD expected_session) const
 {
     ULONG pid = 0;
     ULONG child = 0;
-    if (!check_win32(GetNamedPipeClientProcessId(pipe, &pid), "Provider process ID")
-        || !check_win32(GetNamedPipeClientSessionId(pipe, &child), "Provider session ID")) {
+    if (!check_win32(GetNamedPipeClientProcessId(pipe_.get(), &pid), "Provider process ID")
+        || !check_win32(GetNamedPipeClientSessionId(pipe_.get(), &child), "Provider session ID")) {
         return {};
     }
     if (child != expected_session) {
@@ -139,7 +141,6 @@ Handle verify_client(HANDLE pipe, const std::filesystem::path& executable, DWORD
     }
     return process;
 }
-} // namespace
 
 std::filesystem::path provider_path()
 {
@@ -254,7 +255,7 @@ std::string ProviderLaunch::start(const std::filesystem::path& provider, const C
     if (!completed && GetLastError() != ERROR_PIPE_CONNECTED && !connect.wait(completed, stop, desktop)) {
         return {};
     }
-    process_ = verify_client(pipe_.get(), provider, desktop.session_id());
+    process_ = verify_client(provider, desktop.session_id());
 
     if (!process_) {
         return {};
