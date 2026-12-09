@@ -17,21 +17,6 @@ MAA_CTRL_NS_BEGIN
 namespace
 {
 constexpr auto kSwipeInterval = std::chrono::milliseconds(10);
-constexpr auto kDefaultClickHold = std::chrono::milliseconds(50);
-
-void wait_for_click_hold(const MAA_CTRL_UNIT_NS::ControlUnitAPI& unit, MAA_CTRL_UNIT_NS::InputTimingKey key)
-{
-    auto hold = kDefaultClickHold;
-    if (const auto* timing_unit = dynamic_cast<const MAA_CTRL_UNIT_NS::InputTimingUnit*>(&unit)) {
-        const auto override_hold = timing_unit->get_input_timing(key);
-        if (override_hold && *override_hold >= std::chrono::milliseconds::zero()) {
-            hold = *override_hold;
-        }
-    }
-    if (hold > std::chrono::milliseconds::zero()) {
-        std::this_thread::sleep_for(hold);
-    }
-}
 
 cv::Point
     interpolate_swipe_point(cv::Point begin, cv::Point end, std::chrono::steady_clock::duration elapsed, std::chrono::milliseconds duration)
@@ -468,6 +453,20 @@ bool ControllerAgent::handle_connect()
     return ret;
 }
 
+void ControllerAgent::wait_for_click_hold(MAA_CTRL_UNIT_NS::InputTimingKey key) const
+{
+    auto hold = std::chrono::milliseconds(50);
+    if (const auto* timing_unit = dynamic_cast<const MAA_CTRL_UNIT_NS::InputTimingUnit*>(control_unit_.get())) {
+        const auto override_hold = timing_unit->get_input_timing(key);
+        if (override_hold && *override_hold >= std::chrono::milliseconds::zero()) {
+            hold = *override_hold;
+        }
+    }
+    if (hold > std::chrono::milliseconds::zero()) {
+        std::this_thread::sleep_for(hold);
+    }
+}
+
 bool ControllerAgent::handle_click(const ClickParam& param)
 {
     if (!control_unit_) {
@@ -480,7 +479,7 @@ bool ControllerAgent::handle_click(const ClickParam& param)
     bool ret = true;
     if (control_unit_->get_features() & MaaControllerFeature_UseMouseDownAndUpInsteadOfClick) {
         ret &= dispatch_touch_down(param.contact, point, param.pressure, true);
-        wait_for_click_hold(*control_unit_, MAA_CTRL_UNIT_NS::InputTimingKey::ClickHold);
+        wait_for_click_hold(MAA_CTRL_UNIT_NS::InputTimingKey::ClickHold);
         ret &= release_touch_if_held(param.contact);
     }
     else {
@@ -827,7 +826,7 @@ bool ControllerAgent::handle_click_key(const ClickKeyParam& param)
         if (use_key_down_up) {
             remember_key_down(keycode, true);
             ret &= control_unit_->key_down(keycode);
-            wait_for_click_hold(*control_unit_, MAA_CTRL_UNIT_NS::InputTimingKey::KeyClickHold);
+            wait_for_click_hold(MAA_CTRL_UNIT_NS::InputTimingKey::KeyClickHold);
             ret &= release_key_if_held(keycode);
         }
         else {
