@@ -15,11 +15,6 @@
 
 MAA_NS_BEGIN
 
-static bool is_stop_request(const MAA_TASK_NS::TaskBase& task)
-{
-    return dynamic_cast<const MAA_TASK_NS::EmptyTask*>(&task) != nullptr;
-}
-
 Tasker::Tasker()
 {
     LogFunc;
@@ -332,7 +327,7 @@ MaaTaskId Tasker::post_task(TaskPtr task_ptr, const json::value& pipeline_overri
     }
 
     std::unique_lock lock(task_id_mapping_mutex_);
-    if (stopping() && !is_stop_request(*task_ptr)) {
+    if (stopping() && !task_ptr->is_stop_request()) {
         LogError << "stopping, ignore new post";
         return MaaInvalidId;
     }
@@ -358,7 +353,7 @@ bool Tasker::run_task(RunnerId runner_id, TaskPtr task_ptr)
     }
 
     MaaTaskId task_id = task_ptr->task_id();
-    const bool stop_request = is_stop_request(*task_ptr);
+    const bool stop_request = task_ptr->is_stop_request();
     if (stop_request) {
         std::shared_lock lock(task_id_mapping_mutex_);
         if (!task_id_mapping_.contains(task_id)) {

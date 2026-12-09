@@ -25,6 +25,7 @@ public:
 
 private:
     void analyze();
+    bool roi_in_image(const cv::Mat& image) const;
 
     cv::Mat draw_result(const cv::Rect& roi, double score) const;
 

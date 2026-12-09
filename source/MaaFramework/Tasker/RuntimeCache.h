@@ -47,10 +47,11 @@ private:
     {
         MAA_TASK_NS::ImageEncodedBuffer raw;
         std::vector<MAA_TASK_NS::ImageEncodedBuffer> draws;
+
+        MaaSize size_bytes() const;
     };
 
     void evict_reco_image_cache_if_needed(MaaSize count, MaaSize bytes);
-    static MaaSize image_bytes(const RecoImageCache& images);
 
     std::map<std::string, MaaNodeId> latest_nodes_;
     mutable std::shared_mutex latest_nodes_mutex_;
