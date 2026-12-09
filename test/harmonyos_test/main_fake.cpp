@@ -22,10 +22,12 @@
 #include "TestUtils.h"
 
 #ifdef _WIN32
+#include <process.h>
 #include <windows.h>
 #else
 #include <csignal>
 #include <sys/types.h>
+#include <unistd.h>
 #endif
 
 using namespace std::chrono_literals;
@@ -43,14 +45,14 @@ std::string environment(const char* name)
     wchar_t* buffer = nullptr;
     size_t size = 0;
     if (::_wdupenv_s(&buffer, &size, wide_name.c_str()) != 0 || buffer == nullptr) {
-        return { };
+        return {};
     }
     std::string value = MAA_NS::from_u16(buffer);
     std::free(buffer);
     return value;
 #else
     const char* value = std::getenv(name);
-    return value ? std::string(value) : std::string { };
+    return value ? std::string(value) : std::string {};
 #endif
 }
 
@@ -122,12 +124,12 @@ public:
     {
         std::ifstream log(log_path(), std::ios::binary);
         if (!log) {
-            return { };
+            return {};
         }
         const std::string content { std::istreambuf_iterator<char>(log), std::istreambuf_iterator<char>() };
         const size_t last_newline = content.rfind('\n');
         if (last_newline == std::string::npos) {
-            return { };
+            return {};
         }
 
         std::vector<Call> result;
@@ -210,7 +212,7 @@ size_t count_shell(const std::vector<Call>& calls, std::string_view command)
     return static_cast<size_t>(std::ranges::count_if(calls, [&](const Call& call) { return shell_command(call, command); }));
 }
 
-std::vector<std::string> shell_commands(const std::vector<Call>& calls, std::string_view prefix = { })
+std::vector<std::string> shell_commands(const std::vector<Call>& calls, std::string_view prefix = {})
 {
     std::vector<std::string> result;
     for (const auto& call : calls) {
@@ -266,7 +268,7 @@ cv::Size capture_size(Unit& unit)
     cv::Mat image;
     HARMONYOS_CHECK(unit->screencap(image));
     HARMONYOS_CHECK(!image.empty());
-    return image.empty() ? cv::Size { } : image.size();
+    return image.empty() ? cv::Size {} : image.size();
 }
 
 std::optional<long long> read_monitor_pid(const Fixture& fixture)
@@ -333,6 +335,40 @@ bool wait_for_process_exit(long long pid, std::chrono::milliseconds timeout = 2s
         std::this_thread::sleep_for(10ms);
     }
     return !process_alive(pid);
+}
+
+long long current_process_id()
+{
+#ifdef _WIN32
+    return static_cast<long long>(_getpid());
+#else
+    return static_cast<long long>(::getpid());
+#endif
+}
+
+// Counts this process's leftover `maa_hdc_<pid>_*` host temporary files: the
+// control unit must remove them even when the device-side rm had to be retried.
+size_t host_temp_file_count()
+{
+    std::error_code error;
+    const auto directory = std::filesystem::temp_directory_path(error);
+    if (error || directory.empty()) {
+        HARMONYOS_CHECK(false);
+        return 0;
+    }
+    const std::string prefix = "maa_hdc_" + std::to_string(current_process_id()) + "_";
+    size_t count = 0;
+    try {
+        for (const auto& entry : std::filesystem::directory_iterator(directory)) {
+            if (MAA_NS::path_to_utf8_string(entry.path().filename()).starts_with(prefix)) {
+                ++count;
+            }
+        }
+    }
+    catch (const std::filesystem::filesystem_error&) {
+        HARMONYOS_CHECK(false);
+    }
+    return count;
 }
 
 bool connect_unit(const Fixture& fixture, Unit& unit, size_t monitor_count = 1)
@@ -582,6 +618,98 @@ void test_monitor_exit(Fixture& fixture)
     HARMONYOS_CHECK(wait_for_monitor_count(fixture, 1));
 }
 
+void test_disconnect_monitor_exit_fail_fast(Fixture& fixture)
+{
+    Unit unit(fixture);
+    if (!unit || !connect_unit(fixture, unit)) {
+        return;
+    }
+    const auto first_monitor = wait_for_monitor_pid(fixture);
+    HARMONYOS_CHECK(first_monitor.has_value());
+
+    // Leave one device-side temporary file registered before the link dies: the
+    // one-shot rm failure stands in for an rm that could not run while
+    // disconnected, so only the reconnect cleanup can remove it.
+    write_control_flag(fixture, "rm-fail-once");
+    HARMONYOS_CHECK(capture_size(unit) == cv::Size(20, 40));
+    HARMONYOS_CHECK(!device_is_empty(fixture));
+
+    // Make the fake `hdc shell cat` monitor exit, as if the link died
+    // mid-session: the controller lives on, only the monitor process goes away.
+    write_control_flag(fixture, "monitor-exit");
+    const auto deadline = std::chrono::steady_clock::now() + 5s;
+    while (unit->connected() && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(10ms);
+    }
+    HARMONYOS_CHECK(!unit->connected());
+    if (first_monitor) {
+        HARMONYOS_CHECK(wait_for_process_exit(*first_monitor));
+    }
+
+    // Every session operation must fail fast without spawning another hdc
+    // process: a dead monitor must not produce a fake success from a fresh hdc.
+    const size_t calls_before = fixture.calls().size();
+    cv::Mat image;
+    HARMONYOS_CHECK(!unit->screencap(image));
+    HARMONYOS_CHECK(!unit->click(2, 2));
+    HARMONYOS_CHECK(!unit->swipe(1, 2, 3, 4, 200));
+    HARMONYOS_CHECK(!unit->click_key(4));
+    HARMONYOS_CHECK(!unit->input_text("offline"));
+    HARMONYOS_CHECK(!unit->start_app("com.example.app"));
+    HARMONYOS_CHECK(!unit->stop_app("com.example.app"));
+    std::string shell_output;
+    HARMONYOS_CHECK(!unit->shell("echo offline", shell_output, 1s));
+    std::string uuid;
+    HARMONYOS_CHECK(!unit->request_uuid(uuid));
+    HARMONYOS_CHECK(uuid.empty());
+    HARMONYOS_CHECK(fixture.calls().size() == calls_before);
+
+    // Enumerating host-visible targets does not depend on a live session, so it
+    // must keep working while the monitor is gone.
+    std::vector<std::string> devices;
+    HARMONYOS_CHECK(unit->find_device(devices));
+    HARMONYOS_CHECK(devices == std::vector<std::string>({ "fake-device" }));
+    HARMONYOS_CHECK(fixture.calls().size() == calls_before + 1);
+
+    // Reconnect: the control file is gone, so the new monitor stays alive, and
+    // connect() must retry the leftover device temporary file immediately,
+    // before the first new capture.
+    remove_control(fixture, "monitor-exit");
+    HARMONYOS_CHECK(unit->connect());
+    HARMONYOS_CHECK(unit->connected());
+    HARMONYOS_CHECK(device_is_empty(fixture));
+    if (first_monitor) {
+        HARMONYOS_CHECK(wait_for_monitor_pid(fixture, *first_monitor).has_value());
+    }
+    HARMONYOS_CHECK(wait_for_monitor_count(fixture, 2));
+    HARMONYOS_CHECK(capture_size(unit) == cv::Size(20, 40));
+    HARMONYOS_CHECK(unit->click(2, 2));
+
+    // The monitor can also die while the model query is in flight: the query
+    // reports failure after the monitor is gone, and request_uuid() must return
+    // false instead of degrading to the bare serial.
+    write_control_flag(fixture, "uuid-disconnect");
+    std::string mid_query_uuid;
+    HARMONYOS_CHECK(!unit->request_uuid(mid_query_uuid));
+    HARMONYOS_CHECK(mid_query_uuid.empty());
+    const auto race_deadline = std::chrono::steady_clock::now() + 2s;
+    while (unit->connected() && std::chrono::steady_clock::now() < race_deadline) {
+        std::this_thread::sleep_for(10ms);
+    }
+    HARMONYOS_CHECK(!unit->connected());
+
+    // Final reconnect restores every operation.
+    remove_control(fixture, "uuid-disconnect");
+    remove_control(fixture, "monitor-exit");
+    HARMONYOS_CHECK(unit->connect());
+    HARMONYOS_CHECK(unit->connected());
+    HARMONYOS_CHECK(wait_for_monitor_count(fixture, 3));
+    HARMONYOS_CHECK(capture_size(unit) == cv::Size(20, 40));
+    HARMONYOS_CHECK(unit->request_uuid(uuid) && uuid == "Fake Model@fake-device");
+    check_device_empty(fixture);
+    HARMONYOS_CHECK(host_temp_file_count() == 0);
+}
+
 void test_find_device(Fixture& fixture)
 {
     Unit unit(fixture);
@@ -822,6 +950,57 @@ void test_geometry_late_physical_size(Fixture& fixture)
     HARMONYOS_CHECK(dump_layout_count(fixture) == 3);
 
     HARMONYOS_CHECK(capture_size(unit) == cv::Size(1128, 2444));
+    HARMONYOS_CHECK(dump_layout_count(fixture) == 3);
+}
+
+void test_geometry_same_aspect_stale_transition(Fixture& fixture)
+{
+    write_size_control(fixture, "dump-layout-size", cv::Size(1128, 2444));
+    write_size_control(fixture, "snapshot-size", cv::Size(1128, 2444));
+    Unit unit(fixture);
+    if (!unit || !connect_unit(fixture, unit)) {
+        return;
+    }
+    HARMONYOS_CHECK(dump_layout_count(fixture) == 1);
+    HARMONYOS_CHECK(capture_size(unit) == cv::Size(1128, 2444));
+    HARMONYOS_CHECK(dump_layout_count(fixture) == 1);
+
+    // Same orientation and aspect ratio, so only the raw size reveals the
+    // switch; the first dumpLayout still reports the previous bounds. Locking
+    // the new raw size here would freeze the stale geometry forever.
+    write_size_control(fixture, "snapshot-size", cv::Size(752, 1629));
+    HARMONYOS_CHECK(capture_size(unit) == cv::Size(1128, 2444));
+    HARMONYOS_CHECK(dump_layout_count(fixture) == 2);
+
+    // The transition ends: the single recheck sees the new bounds and the
+    // output switches to them.
+    write_size_control(fixture, "dump-layout-size", cv::Size(752, 1629));
+    HARMONYOS_CHECK(capture_size(unit) == cv::Size(752, 1629));
+    HARMONYOS_CHECK(dump_layout_count(fixture) == 3);
+
+    HARMONYOS_CHECK(capture_size(unit) == cv::Size(752, 1629));
+    HARMONYOS_CHECK(dump_layout_count(fixture) == 3);
+}
+
+void test_geometry_runtime_smart_resolution_toggle(Fixture& fixture)
+{
+    write_size_control(fixture, "dump-layout-size", cv::Size(1128, 2444));
+    write_size_control(fixture, "snapshot-size", cv::Size(1128, 2444));
+    Unit unit(fixture);
+    if (!unit || !connect_unit(fixture, unit)) {
+        return;
+    }
+    HARMONYOS_CHECK(dump_layout_count(fixture) == 1);
+    HARMONYOS_CHECK(capture_size(unit) == cv::Size(1128, 2444));
+    HARMONYOS_CHECK(dump_layout_count(fixture) == 1);
+
+    // Smart resolution is enabled while the session is running: the raw frame
+    // shrinks but the physical bounds keep the original geometry. Two
+    // dumpLayouts confirm the change, then steady state costs none.
+    write_size_control(fixture, "snapshot-size", cv::Size(720, 1560));
+    for (int frame = 0; frame < 4; ++frame) {
+        HARMONYOS_CHECK(capture_size(unit) == cv::Size(1128, 2444));
+    }
     HARMONYOS_CHECK(dump_layout_count(fixture) == 3);
 }
 
@@ -1095,6 +1274,9 @@ int main(int argc, char** argv)
     else if (scenario == "monitor_exit") {
         test_monitor_exit(fixture);
     }
+    else if (scenario == "disconnect_monitor_exit_fail_fast") {
+        test_disconnect_monitor_exit_fail_fast(fixture);
+    }
     else if (scenario == "find_device") {
         test_find_device(fixture);
     }
@@ -1130,6 +1312,12 @@ int main(int argc, char** argv)
     }
     else if (scenario == "geometry_late_physical_size") {
         test_geometry_late_physical_size(fixture);
+    }
+    else if (scenario == "geometry_same_aspect_stale_transition") {
+        test_geometry_same_aspect_stale_transition(fixture);
+    }
+    else if (scenario == "geometry_runtime_smart_resolution_toggle") {
+        test_geometry_runtime_smart_resolution_toggle(fixture);
     }
     else if (scenario == "recv_failure" || scenario == "decode_failure") {
         test_capture_failure(fixture, scenario == "decode_failure");
