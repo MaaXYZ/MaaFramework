@@ -209,6 +209,10 @@ void HdcScreencap::refresh_physical_size_if_needed(const cv::Size& image_size)
     if (!aligned) {
         ++refresh_failures_;
         frames_since_failure_ = 0;
+        // A failed query is not a verdict: drop the pending recheck so the next
+        // successful old-bounds result is rechecked again instead of being
+        // confirmed one frame too early (which would freeze the stale bounds).
+        pending_same_aspect_raw_size_.reset();
         return;
     }
 
