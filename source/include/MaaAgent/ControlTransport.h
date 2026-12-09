@@ -34,7 +34,7 @@ class ControlTransport
 public:
     static std::unique_ptr<ControlTransport> open(uint16_t loopback_port);
     bool connected();
-    std::optional<ControlResponse> request(const std::string& op, json::value args = json::object {});
+    std::optional<ControlResponse> request(const std::string& op, json::value args = json::object { });
     using Transceiver::get_image_cache;
 
 protected:
@@ -48,6 +48,7 @@ protected:
 private:
     void configure_pair_socket() override;
     bool poll(zmq::pollitem_t& pollitem) override;
+
     bool handle_inserted_request(const json::value&) override { return false; }
 
     void on_event_connected(const zmq_event_t& event, const char*) override;

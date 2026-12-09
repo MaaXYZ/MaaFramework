@@ -3,8 +3,8 @@
 #include <functional>
 #include <string>
 
-#include "ProviderListener.h"
 #include "MaaControlUnit/ControlUnitAPI.h"
+#include "ProviderListener.h"
 
 namespace maa_provider
 {

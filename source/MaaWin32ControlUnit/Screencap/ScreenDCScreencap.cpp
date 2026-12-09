@@ -26,7 +26,7 @@ bool locate_client_area(HWND hwnd, RECT& rect, POINT& origin)
 
 std::optional<cv::Mat> ScreenDCScreencap::screencap()
 {
-    POINT origin {};
+    POINT origin { };
     RECT rect { 0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN) };
     if (hwnd_ && !locate_client_area(hwnd_, rect, origin)) {
         return std::nullopt;
@@ -73,7 +73,7 @@ std::optional<cv::Mat> ScreenDCScreencap::screencap()
     }
 
     // RDP may use a different native color depth. Request top-down BGRA pixels explicitly.
-    BITMAPINFO info {};
+    BITMAPINFO info { };
     info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
     info.bmiHeader.biWidth = width;
     info.bmiHeader.biHeight = -height;

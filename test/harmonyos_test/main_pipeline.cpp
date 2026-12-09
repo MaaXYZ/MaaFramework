@@ -86,14 +86,14 @@ std::string environment(const char* name)
     wchar_t* buffer = nullptr;
     size_t size = 0;
     if (::_wdupenv_s(&buffer, &size, wide_name.c_str()) != 0 || buffer == nullptr) {
-        return {};
+        return { };
     }
     std::string value = MAA_NS::from_u16(buffer);
     std::free(buffer);
     return value;
 #else
     const char* value = std::getenv(name);
-    return value ? std::string(value) : std::string {};
+    return value ? std::string(value) : std::string { };
 #endif
 }
 
@@ -157,12 +157,12 @@ using RectPtr = std::unique_ptr<MaaRect, RectDeleter>;
 std::string string_from(const MaaStringBuffer* buffer)
 {
     if (buffer == nullptr) {
-        return {};
+        return { };
     }
     const char* data = MaaStringBufferGet(buffer);
     const MaaSize size = MaaStringBufferSize(buffer);
     if (data == nullptr || size == 0) {
-        return {};
+        return { };
     }
     return std::string(data, size);
 }
@@ -224,12 +224,12 @@ public:
     {
         std::ifstream log(log_path(), std::ios::binary);
         if (!log) {
-            return {};
+            return { };
         }
         const std::string content { std::istreambuf_iterator<char>(log), std::istreambuf_iterator<char>() };
         const size_t last_newline = content.rfind('\n');
         if (last_newline == std::string::npos) {
-            return {};
+            return { };
         }
 
         std::vector<Call> result;
@@ -408,7 +408,7 @@ struct NodeRecord
     bool completed = false;
     bool reco_have = false;
     bool hit = false;
-    cv::Rect box {};
+    cv::Rect box { };
     bool action_have = false;
     std::string action;
     bool action_success = false;

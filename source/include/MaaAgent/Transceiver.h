@@ -47,7 +47,7 @@ public:
 protected:
     virtual bool handle_inserted_request(const json::value& j) = 0;
 
-    virtual void configure_pair_socket() {}
+    virtual void configure_pair_socket() { }
 
     virtual bool poll(zmq::pollitem_t& pollitem);
 

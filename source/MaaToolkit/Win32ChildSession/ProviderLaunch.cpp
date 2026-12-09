@@ -15,14 +15,14 @@ constexpr size_t descriptor_limit = 4096;
 
 std::wstring launch_id()
 {
-    GUID id {};
+    GUID id { };
     if (!check_hr(CoCreateGuid(&id), "Create Provider launch ID")) {
-        return {};
+        return { };
     }
-    wchar_t text[39] {};
+    wchar_t text[39] { };
     if (!StringFromGUID2(id, text, ARRAYSIZE(text))) {
         LogError << "Could not format Provider launch ID";
-        return {};
+        return { };
     }
     return text;
 }
@@ -35,7 +35,7 @@ Handle create_pipe(const std::wstring& path, const std::wstring& sid)
     if (!check_win32(
             ConvertStringSecurityDescriptorToSecurityDescriptorW(dacl.c_str(), SDDL_REVISION_1, &security, nullptr),
             "Set Provider pipe permissions")) {
-        return {};
+        return { };
     }
     LocalMemory owned_security(security);
     SECURITY_ATTRIBUTES attributes { sizeof(attributes), security, FALSE };
@@ -49,7 +49,7 @@ Handle create_pipe(const std::wstring& path, const std::wstring& sid)
         0,
         &attributes);
     if (!check_win32(pipe != INVALID_HANDLE_VALUE, "Create Provider pipe")) {
-        return {};
+        return { };
     }
     return Handle(pipe);
 }
@@ -106,7 +106,7 @@ public:
 private:
     HANDLE pipe_;
     Handle event_;
-    OVERLAPPED io_ {};
+    OVERLAPPED io_ { };
     bool pending_ = false;
 };
 
@@ -116,26 +116,26 @@ Handle verify_client(HANDLE pipe, const std::filesystem::path& executable, DWORD
     ULONG child = 0;
     if (!check_win32(GetNamedPipeClientProcessId(pipe, &pid), "Provider process ID")
         || !check_win32(GetNamedPipeClientSessionId(pipe, &child), "Provider session ID")) {
-        return {};
+        return { };
     }
     if (child != expected_session) {
         LogError << "Provider connected from a different Windows session";
-        return {};
+        return { };
     }
     Handle process(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, pid));
     if (!check_win32(process != nullptr, "Open Provider process")) {
-        return {};
+        return { };
     }
     std::wstring path(32768, L'\0');
     DWORD size = static_cast<DWORD>(path.size());
     if (!check_win32(QueryFullProcessImageNameW(process.get(), 0, path.data(), &size), "Provider executable path")) {
-        return {};
+        return { };
     }
     path.resize(size);
     std::error_code ec;
     if (!std::filesystem::equivalent(executable, path, ec)) {
         LogError << "Provider pipe client is not the bundled executable";
-        return {};
+        return { };
     }
     return process;
 }
@@ -151,20 +151,20 @@ std::filesystem::path provider_path()
                 &module_anchor,
                 &module),
             "Locate MaaToolkit")) {
-        return {};
+        return { };
     }
     std::wstring path(32768, L'\0');
     const DWORD length = GetModuleFileNameW(module, path.data(), static_cast<DWORD>(path.size()));
     if (!length || length >= path.size()) {
         LogError << "MaaToolkit module path unavailable";
-        return {};
+        return { };
     }
     path.resize(length);
     auto executable = std::filesystem::path(path).parent_path() / L"MaaControllerProvider.exe";
     std::error_code ec;
     if (!executable.is_absolute() || !std::filesystem::is_regular_file(executable, ec)) {
         LogError << "MaaControllerProvider.exe is missing from the MaaToolkit directory";
-        return {};
+        return { };
     }
     return executable;
 }
@@ -235,50 +235,50 @@ std::string ProviderLaunch::start(const std::filesystem::path& provider, const C
 {
     const auto id = launch_id();
     if (id.empty()) {
-        return {};
+        return { };
     }
     const auto task_name = L"MaaControllerProvider-" + id;
     task_name_.emplace(task_name.c_str());
     const auto name = L"\\\\.\\pipe\\" + task_name;
     pipe_ = create_pipe(name, desktop.user_sid());
     if (!pipe_ || !schedule(provider, desktop, L"--ready-pipe " + name + L" " + std::to_wstring(desktop.session_id()))) {
-        return {};
+        return { };
     }
     LogInfo << "Waiting for child-session Provider";
 
     PipeOperation connect(pipe_.get());
     if (!connect.valid()) {
-        return {};
+        return { };
     }
     const BOOL completed = ConnectNamedPipe(pipe_.get(), connect.get());
     if (!completed && GetLastError() != ERROR_PIPE_CONNECTED && !connect.wait(completed, stop, desktop)) {
-        return {};
+        return { };
     }
     process_ = verify_client(pipe_.get(), provider, desktop.session_id());
 
     if (!process_) {
-        return {};
+        return { };
     }
 
-    std::array<char, descriptor_limit> descriptor {};
+    std::array<char, descriptor_limit> descriptor { };
     PipeOperation read(pipe_.get());
     if (!read.valid()
         || !read.wait(
             ReadFile(pipe_.get(), descriptor.data(), static_cast<DWORD>(descriptor.size()), nullptr, read.get()),
             stop,
             desktop)) {
-        return {};
+        return { };
     }
     DWORD bytes = 0;
     if (!check_win32(GetOverlappedResult(pipe_.get(), read.get(), &bytes, FALSE), "Read Provider descriptor")) {
-        return {};
+        return { };
     }
     if (!bytes || bytes > descriptor.size()) {
         LogError << "Incomplete Provider descriptor";
-        return {};
+        return { };
     }
     if (!desktop.verify_session() || !remove_task()) {
-        return {};
+        return { };
     }
     ready_ = true;
     return { descriptor.data(), bytes };
