@@ -20,10 +20,11 @@ struct MaaToolkitWin32ChildSession
 
     ~MaaToolkitWin32ChildSession()
     {
-        if (apartment.joinable()) {
-            SetEvent(stop.get());
-            apartment.join();
+        if (!apartment.joinable()) {
+            return;
         }
+        SetEvent(stop.get());
+        apartment.join();
     }
 
     void run(std::promise<std::string> ready)

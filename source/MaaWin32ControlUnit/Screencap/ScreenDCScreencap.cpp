@@ -6,21 +6,30 @@
 
 MAA_CTRL_UNIT_NS_BEGIN
 
+namespace
+{
+bool locate_client_area(HWND hwnd, RECT& rect, POINT& origin)
+{
+    if (!ensure_foreground_with_cooldown(hwnd)) {
+        LogWarn << "Failed to ensure foreground window before screencap";
+    }
+    if (!ensure_window_on_screen(hwnd)) {
+        LogWarn << "Failed to ensure window on screen";
+    }
+    if (!GetClientRect(hwnd, &rect) || !ClientToScreen(hwnd, &origin)) {
+        LogError << "Failed to locate client area" << GetLastError();
+        return false;
+    }
+    return true;
+}
+} // namespace
+
 std::optional<cv::Mat> ScreenDCScreencap::screencap()
 {
     POINT origin {};
     RECT rect { 0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN) };
-    if (hwnd_) {
-        if (!ensure_foreground_with_cooldown(hwnd_)) {
-            LogWarn << "Failed to ensure foreground window before screencap";
-        }
-        if (!ensure_window_on_screen(hwnd_)) {
-            LogWarn << "Failed to ensure window on screen";
-        }
-        if (!GetClientRect(hwnd_, &rect) || !ClientToScreen(hwnd_, &origin)) {
-            LogError << "Failed to locate client area" << GetLastError();
-            return std::nullopt;
-        }
+    if (hwnd_ && !locate_client_area(hwnd_, rect, origin)) {
+        return std::nullopt;
     }
 
     int width = rect.right - rect.left;

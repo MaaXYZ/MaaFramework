@@ -194,11 +194,13 @@ class BundledProviderTest(unittest.TestCase):
             deadline = time.monotonic() + 10
             while time.monotonic() < deadline:
                 image = controller.post_screencap().get(wait=True)
-                if image is not None:
-                    height, width = image.shape[:2]
-                    x, y = width // 2, height // 2
-                    if image[y, x].tolist() == bgr:
-                        return x, y
+                if image is None:
+                    time.sleep(0.1)
+                    continue
+                height, width = image.shape[:2]
+                x, y = width // 2, height // 2
+                if image[y, x].tolist() == bgr:
+                    return x, y
                 time.sleep(0.1)
             self.fail(f"Test window did not show BGR {bgr}")
 
@@ -261,8 +263,8 @@ class BundledProviderTest(unittest.TestCase):
                 x, y = wait_for_color(controller, [0xaf, 0xbe, 0x1c])
                 if child:
                     self.assertFalse(ctypes.windll.user32.FindWindowW(None, title), "Test window appeared on the main desktop")
-                    if parent_cursor() == (x, y):
-                        x //= 2
+                if child and parent_cursor() == (x, y):
+                    x //= 2
                 self.assertTrue(controller.post_click(x, y).wait().succeeded)
                 wait_for_color(controller, clicked_bgr)
                 if child:

@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <string_view>
 
 #include "MaaControlUnit/Win32ControlUnitAPI.h"
@@ -87,6 +88,23 @@ bool detach_console()
     return true;
 }
 
+std::optional<int> wait_for_desktop(MAA_CTRL_UNIT_NS::Win32ControlUnitAPI& unit, const std::function<bool()>& stopped)
+{
+    // A reconnected RDP session can be active before ScreenDC can read its first frame.
+    const auto deadline = GetTickCount64() + 30000;
+    while (!unit.connect() || !maa_provider::can_capture_desktop(unit)) {
+        if (stopped()) {
+            return EXIT_SUCCESS;
+        }
+        if (GetTickCount64() >= deadline) {
+            std::fputs("Timed out waiting for a capturable Windows desktop.\n", stderr);
+            return EXIT_FAILURE;
+        }
+        Sleep(100);
+    }
+    return std::nullopt;
+}
+
 int run(int argc, char** argv)
 {
     if (argc == 2 && std::string_view(argv[1]) == "--enable-child-sessions") {
@@ -96,21 +114,20 @@ int run(int argc, char** argv)
     if (!ProcessIdToSessionId(GetCurrentProcessId(), &session_id)) {
         return EXIT_FAILURE;
     }
-    HANDLE pipe = INVALID_HANDLE_VALUE;
-    if (argc == 4 && std::string_view(argv[1]) == "--ready-pipe") {
-        pipe = open_ready_pipe(argv[2], argv[3], session_id);
-        if (pipe == INVALID_HANDLE_VALUE) {
-            std::fputs("Could not open the launcher's readiness pipe in the requested Windows session.\n", stderr);
-            return EXIT_FAILURE;
-        }
+    const bool use_ready_pipe = argc == 4 && std::string_view(argv[1]) == "--ready-pipe";
+    if (argc != 1 && !use_ready_pipe) {
+        return EXIT_FAILURE;
     }
-    else if (argc != 1) {
+    const HANDLE pipe = use_ready_pipe ? open_ready_pipe(argv[2], argv[3], session_id) : INVALID_HANDLE_VALUE;
+    if (use_ready_pipe && pipe == INVALID_HANDLE_VALUE) {
+        std::fputs("Could not open the launcher's readiness pipe in the requested Windows session.\n", stderr);
         return EXIT_FAILURE;
     }
     OnScopeLeave([&] {
-        if (pipe != INVALID_HANDLE_VALUE) {
-            CloseHandle(pipe);
+        if (pipe == INVALID_HANDLE_VALUE) {
+            return;
         }
+        CloseHandle(pipe);
     });
     // Task Scheduler starts console applications interactively. Keep the child desktop visible to capture.
     if (pipe != INVALID_HANDLE_VALUE && !detach_console()) {
@@ -139,19 +156,8 @@ int run(int argc, char** argv)
     if (endpoint.empty()) {
         return EXIT_FAILURE;
     }
-    if (pipe != INVALID_HANDLE_VALUE) {
-        // A reconnected RDP session can be active before ScreenDC can read its first frame.
-        const auto deadline = GetTickCount64() + 30000;
-        while (!unit->connect() || !maa_provider::can_capture_desktop(*unit)) {
-            if (stopped()) {
-                return EXIT_SUCCESS;
-            }
-            if (GetTickCount64() >= deadline) {
-                std::fputs("Timed out waiting for a capturable Windows desktop.\n", stderr);
-                return EXIT_FAILURE;
-            }
-            Sleep(100);
-        }
+    if (const auto status = use_ready_pipe ? wait_for_desktop(*unit, stopped) : std::nullopt) {
+        return *status;
     }
     const auto uuid = "win32:" + MaaNS::from_u16({ computer, size }) + ":" + std::to_string(session_id);
     if (!publish(pipe, json::value { { "endpoint", endpoint }, { "token", token } }.dumps())) {

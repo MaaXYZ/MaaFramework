@@ -12,6 +12,19 @@
 
 namespace maa::win32
 {
+inline bool matches_session_process(HANDLE process, DWORD pid, DWORD session, std::wstring_view name)
+{
+    // Pin the process before checking its session and executable. The snapshot PID may have been reused.
+    DWORD actual = 0;
+    std::wstring image(32768, L'\0');
+    DWORD length = static_cast<DWORD>(image.size());
+    if (!ProcessIdToSessionId(pid, &actual) || actual != session || !QueryFullProcessImageNameW(process, 0, image.data(), &length)) {
+        return false;
+    }
+    const std::wstring_view path(image.data(), length);
+    return path.substr(path.find_last_of(L'\\') + 1) == name;
+}
+
 inline bool stop_processes_by_name(std::wstring_view name, std::optional<DWORD> session = std::nullopt)
 {
     const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
@@ -40,27 +53,15 @@ inline bool stop_processes_by_name(std::wstring_view name, std::optional<DWORD> 
             continue;
         }
         OnScopeLeave([&] { CloseHandle(process); });
-        if (session) {
-            // Pin the process before checking its session and executable. The snapshot PID may have been reused.
-            DWORD actual = 0;
-            std::wstring image(32768, L'\0');
-            DWORD length = static_cast<DWORD>(image.size());
-            if (!ProcessIdToSessionId(pid, &actual) || actual != *session
-                || !QueryFullProcessImageNameW(process, 0, image.data(), &length)) {
-                continue;
-            }
-            const std::wstring_view path(image.data(), length);
-            if (path.substr(path.find_last_of(L'\\') + 1) != name) {
-                continue;
-            }
+        if (session && !matches_session_process(process, pid, *session, name)) {
+            continue;
         }
-        if (TerminateProcess(process, 0)) {
-            LogInfo << "Stopped process" << VAR(pid);
-            stopped = true;
-        }
-        else {
+        if (!TerminateProcess(process, 0)) {
             LogError << "TerminateProcess failed" << VAR(pid) << GetLastError();
+            continue;
         }
+        LogInfo << "Stopped process" << VAR(pid);
+        stopped = true;
     } while (Process32NextW(snapshot, &entry));
     return stopped;
 }

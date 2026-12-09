@@ -48,10 +48,11 @@ public:
     HRESULT STDMETHODCALLTYPE Invoke(DISPID id, REFIID, LCID, WORD, DISPPARAMS*, VARIANT*, EXCEPINFO*, UINT*) override
     {
         constexpr DISPID login_complete = 3; // IMsTscAxEvents::OnLoginComplete
-        if (id == login_complete) {
-            logged_on = true;
-            LogInfo << "RDP logon completed";
+        if (id != login_complete) {
+            return S_OK;
         }
+        logged_on = true;
+        LogInfo << "RDP logon completed";
         return S_OK;
     }
 
@@ -176,6 +177,27 @@ std::wstring user_sid_for_session(DWORD id)
     return sid_text(sid.data());
 }
 
+void enable_sessions_with_elevation(const std::filesystem::path& provider, DWORD error)
+{
+    if (error != ERROR_ACCESS_DENIED && error != ERROR_PRIVILEGE_NOT_HELD && error != ERROR_ELEVATION_REQUIRED) {
+        throw std::system_error(error, std::system_category(), "WTSEnableChildSessions");
+    }
+    SHELLEXECUTEINFOW launch { sizeof(launch) };
+    launch.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
+    launch.lpVerb = L"runas";
+    const auto directory = provider.parent_path();
+    launch.lpDirectory = directory.c_str();
+    launch.lpFile = provider.c_str();
+    launch.lpParameters = L"--enable-child-sessions";
+    launch.nShow = SW_HIDE;
+    check_win32(ShellExecuteExW(&launch), "Authorize Windows child sessions");
+    Handle helper(launch.hProcess);
+    DWORD status = 1;
+    if (WaitForSingleObject(helper.get(), 30000) != WAIT_OBJECT_0 || !GetExitCodeProcess(helper.get(), &status) || status != 0) {
+        throw std::runtime_error("Windows could not enable child sessions");
+    }
+}
+
 void enable_sessions(const std::filesystem::path& provider)
 {
     LogFunc;
@@ -187,24 +209,7 @@ void enable_sessions(const std::filesystem::path& provider)
         return;
     }
     if (!enable(TRUE)) {
-        const auto error = GetLastError();
-        if (error != ERROR_ACCESS_DENIED && error != ERROR_PRIVILEGE_NOT_HELD && error != ERROR_ELEVATION_REQUIRED) {
-            throw std::system_error(error, std::system_category(), "WTSEnableChildSessions");
-        }
-        SHELLEXECUTEINFOW launch { sizeof(launch) };
-        launch.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
-        launch.lpVerb = L"runas";
-        const auto directory = provider.parent_path();
-        launch.lpDirectory = directory.c_str();
-        launch.lpFile = provider.c_str();
-        launch.lpParameters = L"--enable-child-sessions";
-        launch.nShow = SW_HIDE;
-        check_win32(ShellExecuteExW(&launch), "Authorize Windows child sessions");
-        Handle helper(launch.hProcess);
-        DWORD status = 1;
-        if (WaitForSingleObject(helper.get(), 30000) != WAIT_OBJECT_0 || !GetExitCodeProcess(helper.get(), &status) || status != 0) {
-            throw std::runtime_error("Windows could not enable child sessions");
-        }
+        enable_sessions_with_elevation(provider, GetLastError());
     }
     check_win32(is_enabled(&enabled), "WTSIsChildSessionsEnabled");
     if (!enabled) {
@@ -223,6 +228,24 @@ LONGLONG saved_logon(const std::wstring& name)
 std::wstring marker_name(DWORD parent, DWORD child)
 {
     return std::to_wstring(parent) + L"-" + std::to_wstring(child);
+}
+
+LONGLONG reusable_logon(DWORD parent, DWORD previous, const std::wstring& user_sid)
+{
+    if (previous == no_session) {
+        return 0;
+    }
+    // WTS can retain a child ID after an interrupted sign-in even though the session is gone.
+    const auto info = session_info(previous);
+    if (!info) {
+        return 0;
+    }
+    const auto logon = info->LogonTime.QuadPart;
+    if (info->State != WTSDisconnected || !logon || saved_logon(marker_name(parent, previous)) != logon
+        || user_sid_for_session(previous) != user_sid) {
+        throw std::runtime_error("An existing child desktop is active or belongs to another client");
+    }
+    return logon;
 }
 
 void configure_client(IUnknown* control, ComPtr<IDispatch>& client)
@@ -264,10 +287,11 @@ bool pump(HANDLE stop, DWORD timeout)
         check_win32(FALSE, "RDP message pump");
     }
     MSG msg {};
-    if (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
-        if (msg.message == WM_QUIT) {
-            return false;
-        }
+    const bool has_message = PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE);
+    if (has_message && msg.message == WM_QUIT) {
+        return false;
+    }
+    if (has_message) {
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
     }
@@ -325,17 +349,7 @@ void ChildDesktop::connect(const std::filesystem::path& provider, HANDLE stop)
     if (previous == parent) {
         throw std::runtime_error("The child desktop must be separate from the parent");
     }
-    LONGLONG previous_logon = 0;
-    if (previous != no_session) {
-        // WTS can retain a child ID after an interrupted sign-in even though the session is gone.
-        if (const auto info = session_info(previous)) {
-            previous_logon = info->LogonTime.QuadPart;
-            if (info->State != WTSDisconnected || !previous_logon || saved_logon(marker_name(parent, previous)) != previous_logon
-                || user_sid_for_session(previous) != user_sid_) {
-                throw std::runtime_error("An existing child desktop is active or belongs to another client");
-            }
-        }
-    }
+    const auto previous_logon = reusable_logon(parent, previous, user_sid_);
 
     LogInfo << "Creating RDP ActiveX control";
     atl_ = LoadLibraryExW(L"atl.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
@@ -444,34 +458,40 @@ void ChildDesktop::connect(const std::filesystem::path& provider, HANDLE stop)
     throw std::runtime_error("RDP child desktop did not connect");
 }
 
+void ChildDesktop::disconnect()
+{
+    if (!client_) {
+        return;
+    }
+    // Disconnect this specific client, never a numeric WTS ID which may have been reused.
+    try {
+        if (connection_state() != 0) {
+            invoke(client_.Get(), L"Disconnect", DISPATCH_METHOD);
+        }
+        // Disconnect is asynchronous even when startup failed before recording a session ID.
+        const auto deadline = GetTickCount64() + 5000;
+        while (GetTickCount64() < deadline && pump(nullptr, 50)) {
+            if (connection_state() != 0) {
+                continue;
+            }
+            if (!session_id_ || child_id() != session_id_) {
+                break;
+            }
+            const auto info = session_info(session_id_);
+            if (!info || info->LogonTime.QuadPart != logon_time_ || info->State == WTSDisconnected) {
+                break;
+            }
+        }
+    }
+    catch (const std::exception&) {
+        // The control or its WTS session may already have disconnected.
+    }
+    client_.Reset();
+}
+
 ChildDesktop::~ChildDesktop()
 {
-    if (client_) {
-        // Disconnect this specific client, never a numeric WTS ID which may have been reused.
-        try {
-            if (connection_state() != 0) {
-                invoke(client_.Get(), L"Disconnect", DISPATCH_METHOD);
-            }
-            // Disconnect is asynchronous even when startup failed before recording a session ID.
-            const auto deadline = GetTickCount64() + 5000;
-            while (GetTickCount64() < deadline && pump(nullptr, 50)) {
-                if (connection_state() != 0) {
-                    continue;
-                }
-                if (!session_id_ || child_id() != session_id_) {
-                    break;
-                }
-                const auto info = session_info(session_id_);
-                if (!info || info->LogonTime.QuadPart != logon_time_ || info->State == WTSDisconnected) {
-                    break;
-                }
-            }
-        }
-        catch (const std::exception&) {
-            // The control or its WTS session may already have disconnected.
-        }
-        client_.Reset();
-    }
+    disconnect();
     if (window_) {
         DestroyWindow(window_);
     }

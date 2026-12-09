@@ -34,14 +34,16 @@ public:
         }
         closing_ = true;
         for (size_t i = 0; i < contacts_.size(); ++i) {
-            if (contacts_[i]) {
-                unit_.touch_up(static_cast<int>(i));
+            if (!contacts_[i]) {
+                continue;
             }
+            unit_.touch_up(static_cast<int>(i));
         }
         for (size_t i = 0; i < keys_.size(); ++i) {
-            if (keys_[i]) {
-                unit_.key_up(static_cast<int>(i));
+            if (!keys_[i]) {
+                continue;
             }
+            unit_.key_up(static_cast<int>(i));
         }
     }
 
@@ -50,16 +52,7 @@ public:
         const auto& op = request.op;
         const auto& args = request.args;
         if (op == "screencap") {
-            cv::Mat image;
-            if (!unit_.screencap(image) || image.empty() || image.type() != CV_8UC3) {
-                return false;
-            }
-            auto uuid = transport.send_image(image);
-            if (uuid.empty()) {
-                return false;
-            }
-            result["image"] = std::move(uuid);
-            return true;
+            return screencap(transport, result);
         }
         if (op == "start_app") {
             const auto intent = args.find<std::string>("intent");
@@ -103,6 +96,20 @@ public:
     }
 
 private:
+    bool screencap(MAA_AGENT_NS::ControlTransport& transport, json::value& result)
+    {
+        cv::Mat image;
+        if (!unit_.screencap(image) || image.empty() || image.type() != CV_8UC3) {
+            return false;
+        }
+        auto uuid = transport.send_image(image);
+        if (uuid.empty()) {
+            return false;
+        }
+        result["image"] = std::move(uuid);
+        return true;
+    }
+
     bool touch(const std::string& op, const json::value& args)
     {
         const auto contact = args.find<int>("contact");
@@ -169,9 +176,10 @@ void watch_launcher(std::stop_token finished, Desktop& desktop, const std::funct
     while (!finished.stop_requested() && std::chrono::steady_clock::now() < deadline) {
         std::this_thread::sleep_for(50ms);
     }
-    if (!finished.stop_requested()) {
-        std::_Exit(EXIT_SUCCESS);
+    if (finished.stop_requested()) {
+        return;
     }
+    std::_Exit(EXIT_SUCCESS);
 }
 } // namespace
 

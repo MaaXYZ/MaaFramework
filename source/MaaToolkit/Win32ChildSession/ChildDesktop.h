@@ -19,6 +19,7 @@ public:
     const std::wstring& user_sid() const { return user_sid_; }
 
 private:
+    void disconnect();
     short connection_state() const;
     Handle reservation_;
     HMODULE atl_ = nullptr;

@@ -133,11 +133,12 @@ void ControlTransport::on_event_listening(const zmq_event_t& event, const char*)
 
 void ControlTransport::on_event_accepted(const zmq_event_t& event, const char*)
 {
-    if (!peer_fd_) {
-        peer_fd_ = event.value;
-        if (awaiting_handshake_) {
-            deadline_ = std::chrono::steady_clock::now() + kConnectTimeout;
-        }
+    if (peer_fd_) {
+        return;
+    }
+    peer_fd_ = event.value;
+    if (awaiting_handshake_) {
+        deadline_ = std::chrono::steady_clock::now() + kConnectTimeout;
     }
 }
 

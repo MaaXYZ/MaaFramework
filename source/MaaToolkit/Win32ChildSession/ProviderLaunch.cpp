@@ -60,11 +60,12 @@ public:
 
     ~PipeOperation()
     {
-        if (pending_) {
-            CancelIoEx(pipe_, &io_);
-            DWORD bytes = 0;
-            GetOverlappedResult(pipe_, &io_, &bytes, TRUE);
+        if (!pending_) {
+            return;
         }
+        CancelIoEx(pipe_, &io_);
+        DWORD bytes = 0;
+        GetOverlappedResult(pipe_, &io_, &bytes, TRUE);
     }
 
     void wait(BOOL completed, HANDLE stop, const ChildDesktop& desktop)
@@ -78,12 +79,13 @@ public:
         pending_ = true;
         const auto deadline = GetTickCount64() + 30000;
         while (GetTickCount64() < deadline && pump(stop, 50) && desktop.connected()) {
-            if (WaitForSingleObject(event_.get(), 0) == WAIT_OBJECT_0) {
-                DWORD bytes = 0;
-                check_win32(GetOverlappedResult(pipe_, &io_, &bytes, FALSE), "Provider pipe completion");
-                pending_ = false;
-                return;
+            if (WaitForSingleObject(event_.get(), 0) != WAIT_OBJECT_0) {
+                continue;
             }
+            DWORD bytes = 0;
+            check_win32(GetOverlappedResult(pipe_, &io_, &bytes, FALSE), "Provider pipe completion");
+            pending_ = false;
+            return;
         }
         throw std::runtime_error("Provider readiness timed out or RDP disconnected");
     }
@@ -222,10 +224,11 @@ std::string ProviderLaunch::start(const std::filesystem::path& provider, const C
 
 void ProviderLaunch::remove_task()
 {
-    if (registered_) {
-        check_hr(folder_->DeleteTask(Variant(task_name_.c_str()).bstrVal, 0), "Delete Provider task registration");
-        registered_ = false;
+    if (!registered_) {
+        return;
     }
+    check_hr(folder_->DeleteTask(Variant(task_name_.c_str()).bstrVal, 0), "Delete Provider task registration");
+    registered_ = false;
 }
 
 ProviderLaunch::~ProviderLaunch()
