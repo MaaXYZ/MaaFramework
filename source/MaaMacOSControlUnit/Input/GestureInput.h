@@ -48,7 +48,7 @@ private:
     virtual bool post_gesture(CGScrollPhase phase, double x, double y, double dx, double dy);
     bool end_gesture();
     uint64_t event_timestamp_ns() const;
-    bool post_event(CGEventRef event, CGPoint local, CGPoint screen) const;
+    void post_event(CGEventRef event, CGPoint local, CGPoint screen) const;
 
     std::mutex gesture_mutex_;
     State state_ = State::Idle;

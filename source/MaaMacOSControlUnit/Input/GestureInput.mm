@@ -196,18 +196,23 @@ bool GestureInput::post_gesture(CGScrollPhase phase, double x, double y, double 
     CGEventSetDoubleValueField(translation.get(), GestureDeltaY, dy);
 
     // Preserve the recorded ScrollWheel -> Gesture -> translation ordering.
-    return post_event(scroll.get(), local, screen) && post_event(gesture.get(), local, screen)
-        && post_event(translation.get(), local, screen);
+    post_event(scroll.get(), local, screen);
+    post_event(gesture.get(), local, screen);
+    post_event(translation.get(), local, screen);
+    return true;
 }
 
 uint64_t GestureInput::event_timestamp_ns() const
 {
-    mach_timebase_info_data_t info { };
-    mach_timebase_info(&info);
+    static const mach_timebase_info_data_t info = [] {
+        mach_timebase_info_data_t value { };
+        mach_timebase_info(&value);
+        return value;
+    }();
     return static_cast<uint64_t>(static_cast<__uint128_t>(mach_absolute_time()) * info.numer / info.denom);
 }
 
-bool GestureInput::post_event(CGEventRef event, CGPoint local, CGPoint screen) const
+void GestureInput::post_event(CGEventRef event, CGPoint local, CGPoint screen) const
 {
     auto& route = GestureRoute::get_instance();
     CGEventSetLocation(event, screen);
@@ -219,8 +224,8 @@ bool GestureInput::post_event(CGEventRef event, CGPoint local, CGPoint screen) c
     CGEventSetIntegerValueField(event, kCGMouseEventWindowUnderMousePointerThatCanHandleThisEvent, window_id_);
     CGEventSetIntegerValueField(event, kCGEventSourceUserData, SyntheticTag);
     CGEventSetTimestamp(event, event_timestamp_ns());
+    // SLEventPostToPid reports no delivery result, so only pre-post validation can fail a gesture.
     route.post(pid_, event);
-    return true;
 }
 
 MAA_CTRL_UNIT_NS_END
