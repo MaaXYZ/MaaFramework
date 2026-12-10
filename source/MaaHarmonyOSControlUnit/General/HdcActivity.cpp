@@ -116,6 +116,11 @@ bool HdcActivity::start_app(const std::string& intent)
 {
     LogFunc << VAR(intent);
 
+    if (!connection_.connected()) {
+        LogError << "cannot start a HarmonyOS application while disconnected" << VAR(intent);
+        return false;
+    }
+
     auto parsed_intent = parse_intent(intent);
     if (!parsed_intent) {
         LogError << "invalid HarmonyOS application intent" << VAR(intent);
@@ -165,6 +170,11 @@ bool HdcActivity::start_app(const std::string& intent)
 bool HdcActivity::stop_app(const std::string& intent)
 {
     LogFunc << VAR(intent);
+
+    if (!connection_.connected()) {
+        LogError << "cannot stop a HarmonyOS application while disconnected" << VAR(intent);
+        return false;
+    }
 
     auto parsed_intent = parse_intent(intent);
     if (!parsed_intent) {

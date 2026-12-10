@@ -36,7 +36,7 @@ namespace
 constexpr std::string_view kDeviceTempDir = "/data/local/tmp/";
 constexpr std::string_view kBundle = "com.example.app";
 
-constexpr std::array<std::string_view, 33> kScenarios = {
+constexpr std::array<std::string_view, 36> kScenarios = {
     "connect",
     "auto_single",
     "auto_empty",
@@ -44,6 +44,7 @@ constexpr std::array<std::string_view, 33> kScenarios = {
     "offline",
     "connect_timeout",
     "monitor_exit",
+    "disconnect_monitor_exit_fail_fast",
     "find_device",
     "snapshot",
     "screencap",
@@ -69,6 +70,8 @@ constexpr std::array<std::string_view, 33> kScenarios = {
     "geometry_late_physical_size",
     "geometry_stale_layout_transition",
     "geometry_orientation_flip",
+    "geometry_same_aspect_stale_transition",
+    "geometry_runtime_smart_resolution_toggle",
     "pipeline",
 };
 
@@ -100,14 +103,14 @@ std::string environment(const char* name)
     wchar_t* buffer = nullptr;
     size_t size = 0;
     if (::_wdupenv_s(&buffer, &size, wide_name.c_str()) != 0 || buffer == nullptr) {
-        return { };
+        return {};
     }
     std::string value = MAA_NS::from_u16(buffer);
     std::free(buffer);
     return value;
 #else
     const char* value = std::getenv(name);
-    return value ? std::string(value) : std::string { };
+    return value ? std::string(value) : std::string {};
 #endif
 }
 
@@ -286,19 +289,44 @@ int run_shell(const std::filesystem::path& root, std::string_view scenario, cons
         return 0;
     }
     if (command == "cat") {
-        if (scenario != "monitor_exit") {
-            // Report the monitor pid so the test can assert that releasing the
-            // controller really terminates the child process.
-            if (!write_bytes(root / "monitor.pid", std::to_string(current_process_id()))) {
-                return 65;
-            }
-            // The pipeline scenario runs many sequential tasks; keep the monitor
-            // alive for the whole CTest budget even on slow Windows Debug CI.
-            std::this_thread::sleep_for(scenario == "pipeline" ? 120s : 30s);
+        if (scenario == "monitor_exit") {
+            return 0;
         }
+        // Report the monitor pid so the test can assert that releasing the
+        // controller really terminates the child process.
+        if (!write_bytes(root / "monitor.pid", std::to_string(current_process_id()))) {
+            return 65;
+        }
+        if (scenario == "disconnect_monitor_exit_fail_fast") {
+            // The mid-session disconnect test flips this control file to make the
+            // monitor exit on demand; a reconnect removes it so the new monitor
+            // stays alive.
+            const auto deadline = std::chrono::steady_clock::now() + 30s;
+            while (std::chrono::steady_clock::now() < deadline) {
+                if (control_flag(root, "monitor-exit")) {
+                    return 0;
+                }
+                std::this_thread::sleep_for(20ms);
+            }
+            return 0;
+        }
+        // The pipeline scenario runs many sequential tasks; keep the monitor
+        // alive for the whole CTest budget even on slow Windows Debug CI.
+        std::this_thread::sleep_for(scenario == "pipeline" ? 120s : 30s);
         return 0;
     }
     if (command == "param get const.product.model") {
+        if (control_flag(root, "uuid-disconnect")) {
+            // Simulate the monitor dying while the model query is in flight: the
+            // monitor exits (it polls monitor-exit) and the query itself reports
+            // a failure after the link is already gone.
+            if (!write_bytes(root / "monitor-exit", "1")) {
+                return 65;
+            }
+            std::this_thread::sleep_for(150ms);
+            std::cout << "[Fail]model unavailable\n";
+            return 0;
+        }
         std::cout << "Fake Model   \r\n";
         return 0;
     }
@@ -407,7 +435,8 @@ int run_shell(const std::filesystem::path& root, std::string_view scenario, cons
             std::cout << "error: failed to stop ability.\nError Code: 1\n";
             return 0;
         }
-        if ((scenario == "activity" || scenario == "pipeline") && command == "aa force-stop 'com.example.app'") {
+        if ((scenario == "activity" || scenario == "pipeline" || scenario == "disconnect_monitor_exit_fail_fast")
+            && command == "aa force-stop 'com.example.app'") {
             std::cout << "force stop process successfully.\n";
             return 0;
         }

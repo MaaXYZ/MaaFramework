@@ -76,6 +76,7 @@ void HdcScreencap::reset_session()
 
     std::lock_guard lock(mutex_);
     stable_raw_size_.reset();
+    pending_same_aspect_raw_size_.reset();
     backoff_raw_size_.reset();
     refresh_failures_ = 0;
     frames_since_failure_ = 0;
@@ -167,14 +168,17 @@ void HdcScreencap::refresh_physical_size_if_needed(const cv::Size& image_size)
     const auto physical = device_info_.physical_size();
     bool needs_refresh = !physical || is_orientation_flipped(image_size, *physical) || is_aspect_ratio_mismatched(image_size, *physical);
 
+    bool runtime_raw_changed = false;
     bool allowed = false;
     {
         std::lock_guard lock(mutex_);
-        if (!needs_refresh && stable_raw_size_ && *stable_raw_size_ != image_size) {
+        runtime_raw_changed = stable_raw_size_ && *stable_raw_size_ != image_size;
+        if (!needs_refresh && runtime_raw_changed) {
             needs_refresh = true;
         }
         if (!needs_refresh) {
             stable_raw_size_ = image_size;
+            pending_same_aspect_raw_size_.reset();
             backoff_raw_size_.reset();
             refresh_failures_ = 0;
             frames_since_failure_ = 0;
@@ -205,10 +209,34 @@ void HdcScreencap::refresh_physical_size_if_needed(const cv::Size& image_size)
     if (!aligned) {
         ++refresh_failures_;
         frames_since_failure_ = 0;
+        // A failed query is not a verdict: drop the pending recheck so the next
+        // successful old-bounds result is rechecked again instead of being
+        // confirmed one frame too early (which would freeze the stale bounds).
+        pending_same_aspect_raw_size_.reset();
+        return;
+    }
+
+    // A running same-orientation/same-aspect raw-size change can outrun the
+    // layout query: the first dumpLayout may still report the previous physical
+    // bounds (one transition frame) or keep reporting them while smart
+    // resolution is being enabled. Locking stable_raw_size_ here would freeze
+    // the stale bounds forever, so withhold it for one frame and recheck. The
+    // next frame either sees the new bounds or the same verdict, which confirms
+    // a genuine smart-resolution toggle and costs no further dumpLayout.
+    const bool stale_same_aspect = runtime_raw_changed && physical && *refreshed == *physical && *refreshed != image_size
+                                   && pending_same_aspect_raw_size_ != image_size;
+    if (stale_same_aspect) {
+        pending_same_aspect_raw_size_ = image_size;
+        backoff_raw_size_.reset();
+        refresh_failures_ = 0;
+        frames_since_failure_ = 0;
+        LogWarn << "physical size still reports the previous same-aspect geometry; rechecking on the next frame" << VAR(image_size)
+                << VAR(*refreshed);
         return;
     }
 
     stable_raw_size_ = image_size;
+    pending_same_aspect_raw_size_.reset();
     backoff_raw_size_.reset();
     refresh_failures_ = 0;
     frames_since_failure_ = 0;

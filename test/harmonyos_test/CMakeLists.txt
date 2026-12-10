@@ -59,10 +59,13 @@ set(fake_hdc_cases
     geometry_transient_failure
     geometry_stale_layout_transition
     geometry_orientation_flip
+    geometry_same_aspect_stale_transition
+    geometry_runtime_smart_resolution_toggle
     geometry_persistent_failure
     geometry_late_physical_size
     recv_failure
     decode_failure
+    disconnect_monitor_exit_fail_fast
     framework_sequential_tasks
     input
     unmapped_key
@@ -83,6 +86,17 @@ foreach(case IN LISTS fake_hdc_cases)
         PROPERTIES TIMEOUT 8
                    ENVIRONMENT "MAA_FAKE_HDC_SCENARIO=${case};MAA_FAKE_HDC_ROOT=${test_root}")
 endforeach()
+
+# Multi-child-process cases need a wider budget than the default 8 s on slow
+# Windows Debug CI: the disconnect case connects twice and the geometry cases
+# re-query dumpLayout across several frames.
+set_tests_properties(
+    MaaHarmonyOSFakeHdc_disconnect_monitor_exit_fail_fast
+    PROPERTIES TIMEOUT 30)
+set_tests_properties(
+    MaaHarmonyOSFakeHdc_geometry_same_aspect_stale_transition
+    MaaHarmonyOSFakeHdc_geometry_runtime_smart_resolution_toggle
+    PROPERTIES TIMEOUT 15)
 
 # A copied executable on Windows still needs the DLLs beside the original target.
 set_tests_properties(
