@@ -82,7 +82,9 @@ std::string with_fake_hdc_dll_path(std::string path)
 void set_environment(const char* name, const std::string& value)
 {
 #ifdef _WIN32
-    HARMONYOS_CHECK(::_putenv_s(name, value.c_str()) == 0);
+    // Use the wide API so non-ASCII sandbox/build directories survive the
+    // UTF-8 <-> UTF-16 round trip consistently with environment().
+    HARMONYOS_CHECK(::_wputenv_s(MAA_NS::to_u16(name).c_str(), MAA_NS::to_u16(value).c_str()) == 0);
 #else
     HARMONYOS_CHECK(::setenv(name, value.c_str(), 1) == 0);
 #endif
@@ -91,7 +93,7 @@ void set_environment(const char* name, const std::string& value)
 void unset_environment(const char* name)
 {
 #ifdef _WIN32
-    HARMONYOS_CHECK(::_putenv_s(name, "") == 0);
+    HARMONYOS_CHECK(::_wputenv_s(MAA_NS::to_u16(name).c_str(), L"") == 0);
 #else
     HARMONYOS_CHECK(::unsetenv(name) == 0);
 #endif
@@ -201,7 +203,9 @@ public:
     // (a first-candidate-only implementation would return 2 instead of 3).
     void prepare_path_script()
     {
-        const auto path_sdk = base_ / "path-sdk";
+        // Keep the script candidate in its own directory so it never overwrites
+        // the binary copy used by the de-duplication case, whatever the order.
+        const auto path_sdk = base_ / "path-script";
         std::error_code error;
         std::filesystem::create_directories(path_sdk, error);
         HARMONYOS_CHECK(!error);
