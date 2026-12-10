@@ -270,6 +270,15 @@ declare global {
             static find(adb?: string): Promise<AdbDevice[] | null>
         }
 
+        type HarmonyOSDevice = [
+            name: string,
+            hdc_path: string,
+            hdc_serial: string,
+            screencap_methods: ScreencapOrInputMethods,
+            input_methods: ScreencapOrInputMethods,
+            config: string,
+        ]
+
         /** Minimal HarmonyOS HDC controller. An empty serial requires exactly one device. */
         class HarmonyOSController extends Controller {
             constructor(
@@ -280,6 +289,9 @@ declare global {
                 config?: string,
                 agent_path?: string,
             )
+
+            /** Returns null when no hdc executable is usable, [] when no device is online. */
+            static find(hdc?: string): Promise<HarmonyOSDevice[] | null>
         }
 
         type IOSDevice = [name: string, udid: string, screencap_methods: ScreencapOrInputMethods, connections_json: string, state: string]

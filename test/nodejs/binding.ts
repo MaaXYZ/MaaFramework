@@ -114,6 +114,11 @@ async function api_test() {
     assert.equal(await harmonyos.post_inactive().wait().succeeded, true)
     harmonyos.destroy()
 
+    // HarmonyOSController.find: null means "no usable hdc", [] means "no device
+    // online"; a nonexistent path must resolve to null instead of throwing.
+    assert.equal(typeof maa.HarmonyOSController.find, 'function')
+    assert.equal(await maa.HarmonyOSController.find('__maa_definitely_missing_hdc__'), null)
+
     const r1 = new maa.Resource()
     r1.inference_execution_provider = 'DirectML'
     r1.inference_execution_provider = 'WebGPU'

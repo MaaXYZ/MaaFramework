@@ -521,8 +521,54 @@ HarmonyOSControllerImpl* HarmonyOSControllerImpl::ctor(const maajs::CallbackInfo
     return ctrl ? new HarmonyOSControllerImpl(ctrl, true) : nullptr;
 }
 
-void HarmonyOSControllerImpl::init_proto(maajs::ObjectType, maajs::FunctionType)
+maajs::PromiseType HarmonyOSControllerImpl::find(maajs::EnvType env, maajs::OptionalParam<std::string> hdc)
 {
+#ifdef MAA_JS_WITH_TOOLKIT
+    using Result = std::optional<std::vector<HarmonyOSDevice>>;
+    auto worker = new maajs::AsyncWork<Result>(env, [hdc]() -> Result {
+        auto lst = MaaToolkitHarmonyOSDeviceListCreate();
+        bool succ = false;
+        if (hdc) {
+            succ = MaaToolkitHarmonyOSDeviceFindSpecified(hdc->c_str(), lst);
+        }
+        else {
+            succ = MaaToolkitHarmonyOSDeviceFind(lst);
+        }
+        if (!succ) {
+            MaaToolkitHarmonyOSDeviceListDestroy(lst);
+            return std::nullopt;
+        }
+
+        std::vector<HarmonyOSDevice> result;
+        auto size = MaaToolkitHarmonyOSDeviceListSize(lst);
+        result.reserve(size);
+        for (size_t i = 0; i < size; i++) {
+            auto dev = MaaToolkitHarmonyOSDeviceListAt(lst, i);
+            result.push_back(
+                std::make_tuple(
+                    std::string(MaaToolkitHarmonyOSDeviceGetName(dev)),
+                    std::string(MaaToolkitHarmonyOSDeviceGetHdcPath(dev)),
+                    std::string(MaaToolkitHarmonyOSDeviceGetHdcSerial(dev)),
+                    MaaToolkitHarmonyOSDeviceGetScreencapMethods(dev),
+                    MaaToolkitHarmonyOSDeviceGetInputMethods(dev),
+                    std::string(MaaToolkitHarmonyOSDeviceGetConfig(dev))));
+        }
+        MaaToolkitHarmonyOSDeviceListDestroy(lst);
+
+        return result;
+    });
+    worker->Queue();
+    return worker->Promise();
+#else
+    std::ignore = env;
+    std::ignore = hdc;
+    throw_toolkit_unavailable("HarmonyOSController.find");
+#endif
+}
+
+void HarmonyOSControllerImpl::init_proto(maajs::ObjectType, maajs::FunctionType ctor)
+{
+    MAA_BIND_FUNC(ctor, "find", find);
 }
 
 maajs::ValueType load_harmonyos_controller(maajs::EnvType env)

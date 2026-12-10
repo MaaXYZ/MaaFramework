@@ -38,6 +38,30 @@ class AdbDevice:
 
 
 @dataclass
+class HarmonyOSDevice:
+    """HarmonyOS（HDC）设备信息 / HarmonyOS (HDC) device information
+
+    通过 Toolkit.find_harmonyos_devices 获取。
+    Obtained via Toolkit.find_harmonyos_devices.
+
+    Attributes:
+        name: 设备名称（"型号 (序列号)"，型号不可读时回退为序列号） / Device name
+        hdc_path: hdc 可执行文件路径 / Path to the hdc executable
+        hdc_serial: 设备序列号（USB SN 或 IP:PORT） / Device serial
+        screencap_methods: 可用的截图方式位掩码 / Available screenshot methods bitmask
+        input_methods: 可用的输入方式位掩码 / Available input methods bitmask
+        config: 额外配置信息 / Extra configuration
+    """
+
+    name: str
+    hdc_path: Path
+    hdc_serial: str
+    screencap_methods: int
+    input_methods: int
+    config: dict[str, Any]
+
+
+@dataclass
 class IOSDevice:
     """iOS discovery result; connections retain every USB/Wi-Fi candidate."""
 
@@ -220,6 +244,48 @@ class Toolkit:
             devices.append(AdbDevice(name, adb_path, address, screencap_methods, input_methods, config))
 
         Library.toolkit().MaaToolkitAdbDeviceListDestroy(list_handle)
+
+        return devices
+
+    @staticmethod
+    def find_harmonyos_devices(specified_hdc: Optional[Union[str, Path]] = None) -> list[HarmonyOSDevice]:
+        """搜索本机 hdc 并枚举在线 HarmonyOS 设备 / Discover HarmonyOS (HDC) devices
+
+        Args:
+            specified_hdc: 可选，指定 hdc 路径进行搜索 / Optional, search using specified hdc path
+
+        Returns:
+            List[HarmonyOSDevice]: 设备列表 / Device list
+
+        Note:
+            hdc 不可用（未安装或 list targets 失败）时与 find_adb_devices 一致返回空列表；
+            发现阶段不触发 uitest dumpLayout，也不会抢占活跃会话的 uitest 服务。
+        """
+        Toolkit._set_api_properties()
+
+        list_handle = Library.toolkit().MaaToolkitHarmonyOSDeviceListCreate()
+
+        if specified_hdc:
+            Library.toolkit().MaaToolkitHarmonyOSDeviceFindSpecified(str(specified_hdc).encode(), list_handle)
+        else:
+            Library.toolkit().MaaToolkitHarmonyOSDeviceFind(list_handle)
+
+        count = Library.toolkit().MaaToolkitHarmonyOSDeviceListSize(list_handle)
+
+        devices: list[HarmonyOSDevice] = []
+        for i in range(count):
+            device_handle = Library.toolkit().MaaToolkitHarmonyOSDeviceListAt(list_handle, i)
+
+            name = Library.toolkit().MaaToolkitHarmonyOSDeviceGetName(device_handle).decode()
+            hdc_path = Path(Library.toolkit().MaaToolkitHarmonyOSDeviceGetHdcPath(device_handle).decode())
+            hdc_serial = Library.toolkit().MaaToolkitHarmonyOSDeviceGetHdcSerial(device_handle).decode()
+            screencap_methods = int(Library.toolkit().MaaToolkitHarmonyOSDeviceGetScreencapMethods(device_handle))
+            input_methods = int(Library.toolkit().MaaToolkitHarmonyOSDeviceGetInputMethods(device_handle))
+            config = json.loads(Library.toolkit().MaaToolkitHarmonyOSDeviceGetConfig(device_handle).decode())
+
+            devices.append(HarmonyOSDevice(name, hdc_path, hdc_serial, screencap_methods, input_methods, config))
+
+        Library.toolkit().MaaToolkitHarmonyOSDeviceListDestroy(list_handle)
 
         return devices
 
@@ -467,6 +533,48 @@ class Toolkit:
 
         Library.toolkit().MaaToolkitAdbDeviceGetConfig.restype = ctypes.c_char_p
         Library.toolkit().MaaToolkitAdbDeviceGetConfig.argtypes = [MaaToolkitAdbDeviceHandle]
+
+        Library.toolkit().MaaToolkitHarmonyOSDeviceListCreate.restype = MaaToolkitHarmonyOSDeviceListHandle
+        Library.toolkit().MaaToolkitHarmonyOSDeviceListCreate.argtypes = []
+
+        Library.toolkit().MaaToolkitHarmonyOSDeviceListDestroy.restype = None
+        Library.toolkit().MaaToolkitHarmonyOSDeviceListDestroy.argtypes = [MaaToolkitHarmonyOSDeviceListHandle]
+
+        Library.toolkit().MaaToolkitHarmonyOSDeviceFind.restype = MaaBool
+        Library.toolkit().MaaToolkitHarmonyOSDeviceFind.argtypes = [MaaToolkitHarmonyOSDeviceListHandle]
+
+        Library.toolkit().MaaToolkitHarmonyOSDeviceFindSpecified.restype = MaaBool
+        Library.toolkit().MaaToolkitHarmonyOSDeviceFindSpecified.argtypes = [
+            ctypes.c_char_p,
+            MaaToolkitHarmonyOSDeviceListHandle,
+        ]
+
+        Library.toolkit().MaaToolkitHarmonyOSDeviceListSize.restype = MaaSize
+        Library.toolkit().MaaToolkitHarmonyOSDeviceListSize.argtypes = [MaaToolkitHarmonyOSDeviceListHandle]
+
+        Library.toolkit().MaaToolkitHarmonyOSDeviceListAt.restype = MaaToolkitHarmonyOSDeviceHandle
+        Library.toolkit().MaaToolkitHarmonyOSDeviceListAt.argtypes = [
+            MaaToolkitHarmonyOSDeviceListHandle,
+            MaaSize,
+        ]
+
+        Library.toolkit().MaaToolkitHarmonyOSDeviceGetName.restype = ctypes.c_char_p
+        Library.toolkit().MaaToolkitHarmonyOSDeviceGetName.argtypes = [MaaToolkitHarmonyOSDeviceHandle]
+
+        Library.toolkit().MaaToolkitHarmonyOSDeviceGetHdcPath.restype = ctypes.c_char_p
+        Library.toolkit().MaaToolkitHarmonyOSDeviceGetHdcPath.argtypes = [MaaToolkitHarmonyOSDeviceHandle]
+
+        Library.toolkit().MaaToolkitHarmonyOSDeviceGetHdcSerial.restype = ctypes.c_char_p
+        Library.toolkit().MaaToolkitHarmonyOSDeviceGetHdcSerial.argtypes = [MaaToolkitHarmonyOSDeviceHandle]
+
+        Library.toolkit().MaaToolkitHarmonyOSDeviceGetScreencapMethods.restype = MaaHarmonyOSScreencapMethod
+        Library.toolkit().MaaToolkitHarmonyOSDeviceGetScreencapMethods.argtypes = [MaaToolkitHarmonyOSDeviceHandle]
+
+        Library.toolkit().MaaToolkitHarmonyOSDeviceGetInputMethods.restype = MaaHarmonyOSInputMethod
+        Library.toolkit().MaaToolkitHarmonyOSDeviceGetInputMethods.argtypes = [MaaToolkitHarmonyOSDeviceHandle]
+
+        Library.toolkit().MaaToolkitHarmonyOSDeviceGetConfig.restype = ctypes.c_char_p
+        Library.toolkit().MaaToolkitHarmonyOSDeviceGetConfig.argtypes = [MaaToolkitHarmonyOSDeviceHandle]
 
         Library.toolkit().MaaToolkitGamescopeInstanceListCreate.restype = MaaToolkitGamescopeInstanceListHandle
         Library.toolkit().MaaToolkitGamescopeInstanceListCreate.argtypes = []
