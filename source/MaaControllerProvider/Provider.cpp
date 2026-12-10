@@ -225,7 +225,7 @@ bool serve(
         return false;
     }
     while (auto request = transport->receive_request()) {
-        json::value result = json::object {};
+        json::value result = json::object { };
         const bool ok = desktop.dispatch(*transport, *request, result);
         if (!transport->reply(*request, ok, std::move(result))) {
             return stopped && stopped();

@@ -139,12 +139,12 @@ using RectPtr = std::unique_ptr<MaaRect, RectDeleter>;
 std::string string_from(const MaaStringBuffer* buffer)
 {
     if (buffer == nullptr) {
-        return {};
+        return { };
     }
     const char* data = MaaStringBufferGet(buffer);
     const MaaSize size = MaaStringBufferSize(buffer);
     if (data == nullptr || size == 0) {
-        return {};
+        return { };
     }
     return std::string(data, size);
 }
@@ -217,7 +217,7 @@ struct NodeRecord
     bool completed = false;
     bool reco_have = false;
     bool hit = false;
-    cv::Rect box {};
+    cv::Rect box { };
     bool action_have = false;
     std::string action;
     bool action_success = false;

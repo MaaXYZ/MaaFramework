@@ -147,7 +147,7 @@ public:
 
     bool scroll(int dx, int dy) override { return invoke("scroll", { { "dx", dx }, { "dy", dy } }); }
 
-    bool inactive() override { return invoke("inactive", json::object {}); }
+    bool inactive() override { return invoke("inactive", json::object { }); }
 
 private:
     bool invoke(const char* op, json::value args)

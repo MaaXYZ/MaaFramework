@@ -32,9 +32,9 @@ bool enable_child_sessions()
 
 std::string make_token()
 {
-    std::array<UCHAR, 32> bytes {};
+    std::array<UCHAR, 32> bytes { };
     if (BCryptGenRandom(nullptr, bytes.data(), static_cast<ULONG>(bytes.size()), BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0) {
-        return {};
+        return { };
     }
     constexpr char hex[] = "0123456789abcdef";
     std::string token;
@@ -50,7 +50,7 @@ HANDLE open_ready_pipe(std::string_view path, std::string_view expected, DWORD s
 {
     DWORD target_id = 0;
     const auto [end, ec] = std::from_chars(expected.data(), expected.data() + expected.size(), target_id);
-    if (ec != std::errc {} || end != expected.data() + expected.size() || target_id != session_id || target_id == 0
+    if (ec != std::errc { } || end != expected.data() + expected.size() || target_id != session_id || target_id == 0
         || target_id == 0xffffffff || !path.starts_with(R"(\\.\pipe\)")) {
         return INVALID_HANDLE_VALUE;
     }
@@ -138,7 +138,7 @@ int run(int argc, char** argv)
         MaaWin32ControlUnitCreate(nullptr, MaaWin32ScreencapMethod_ScreenDC, MaaWin32InputMethod_Seize, MaaWin32InputMethod_Seize),
         MaaWin32ControlUnitDestroy);
     const auto token = make_token();
-    wchar_t computer[MAX_COMPUTERNAME_LENGTH + 1] {};
+    wchar_t computer[MAX_COMPUTERNAME_LENGTH + 1] { };
     DWORD size = ARRAYSIZE(computer);
     if (!unit || token.empty() || !GetComputerNameW(computer, &size)) {
         std::fputs("Could not initialize the controller provider.\n", stderr);

@@ -15,7 +15,7 @@ public:
         reject_peer(std::unique_ptr<ProviderListener> listener, const std::optional<MAA_AGENT_NS::ControlRequest>& request);
     void accept_peer();
     std::optional<MAA_AGENT_NS::ControlRequest> receive_request();
-    bool reply(const MAA_AGENT_NS::ControlRequest& req, bool ok, json::value result = json::object {});
+    bool reply(const MAA_AGENT_NS::ControlRequest& req, bool ok, json::value result = json::object { });
     using Transceiver::send_image;
 
 private:

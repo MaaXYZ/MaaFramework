@@ -155,6 +155,7 @@ struct IpcControllerImpl : public ControllerImpl
     constexpr static char name[] = "IpcController";
 
     static IpcControllerImpl* ctor(const maajs::CallbackInfo&);
+
     static void init_proto(maajs::ObjectType, maajs::FunctionType) { }
 };
 

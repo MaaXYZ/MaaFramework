@@ -29,7 +29,7 @@ struct ExtendedSettings : IUnknown
     virtual HRESULT STDMETHODCALLTYPE get_Property(BSTR name, VARIANT* value) = 0;
 };
 
-MIDL_INTERFACE("336d5562-efa8-482e-8cb3-c5c0fc7a7db6") RdpEvents : IDispatch {};
+MIDL_INTERFACE("336d5562-efa8-482e-8cb3-c5c0fc7a7db6") RdpEvents : IDispatch { };
 
 class LogonEvents final : public wrl::RuntimeClass<wrl::RuntimeClassFlags<wrl::ClassicCom>, wrl::ChainInterfaces<RdpEvents, IDispatch>>
 {
@@ -72,7 +72,7 @@ bool invoke(IDispatch* client, const wchar_t* name, WORD flags, Variant* value =
     }
 
     DISPID property = DISPID_PROPERTYPUT;
-    DISPPARAMS params {};
+    DISPPARAMS params { };
     if (value) {
         params = { value, &property, 1, 1 };
     }
@@ -136,7 +136,7 @@ std::wstring sid_text(PSID sid)
 {
     LPWSTR text = nullptr;
     if (!check_win32(ConvertSidToStringSidW(sid, &text), "ConvertSidToStringSid")) {
-        return {};
+        return { };
     }
     LocalMemory owned_text(text);
     return text;
@@ -146,17 +146,17 @@ std::wstring current_account()
 {
     HANDLE raw = nullptr;
     if (!check_win32(OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &raw), "Query current account")) {
-        return {};
+        return { };
     }
     Handle token(raw);
     DWORD length = 0;
     GetTokenInformation(token.get(), TokenUser, nullptr, 0, &length);
     if (!check_win32(GetLastError() == ERROR_INSUFFICIENT_BUFFER && length != 0, "Query current SID size")) {
-        return {};
+        return { };
     }
     std::vector<BYTE> buffer(length);
     if (!check_win32(GetTokenInformation(token.get(), TokenUser, buffer.data(), length, &length), "Query current SID")) {
-        return {};
+        return { };
     }
     return sid_text(reinterpret_cast<TOKEN_USER*>(buffer.data())->User.Sid);
 }
@@ -169,7 +169,7 @@ std::optional<std::wstring> session_account_name(DWORD id, WTS_INFO_CLASS field)
         return std::nullopt;
     }
     std::unique_ptr<WCHAR, decltype(&WTSFreeMemory)> data(buffer, &WTSFreeMemory);
-    return data ? std::wstring(data.get()) : std::wstring {};
+    return data ? std::wstring(data.get()) : std::wstring { };
 }
 
 std::optional<std::wstring> user_sid_for_session(DWORD id)
@@ -185,11 +185,11 @@ std::optional<std::wstring> user_sid_for_session(DWORD id)
     const auto account = *domain_name + L"\\" + *user;
     DWORD sid_length = 0;
     DWORD domain_length = 0;
-    SID_NAME_USE type {};
+    SID_NAME_USE type { };
     LookupAccountNameW(nullptr, account.c_str(), nullptr, &sid_length, nullptr, &domain_length, &type);
     const auto error = GetLastError();
     if (error == ERROR_NONE_MAPPED) {
-        return std::wstring {};
+        return std::wstring { };
     }
     if (error != ERROR_INSUFFICIENT_BUFFER) {
         LogError << "LookupAccountName" << VAR(error);
@@ -281,7 +281,7 @@ std::optional<LONGLONG> ChildDesktop::reusable_logon(DWORD parent, DWORD previou
         return 0;
     }
     // WTS can retain a child ID after an interrupted sign-in even though the session is gone.
-    WTSINFOW info {};
+    WTSINFOW info { };
     const auto status = session_info(previous, info);
     if (FAILED(status)) {
         return std::nullopt;
@@ -350,7 +350,7 @@ bool pump(HANDLE stop, DWORD timeout)
             "RDP message pump")) {
         return false;
     }
-    MSG msg {};
+    MSG msg { };
     const bool has_message = PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE);
     if (has_message && msg.message == WM_QUIT) {
         return false;
@@ -386,7 +386,7 @@ bool ChildDesktop::verify_session() const
         LogError << "The RDP child desktop has disconnected";
         return false;
     }
-    WTSINFOW info {};
+    WTSINFOW info { };
     if (session_info(session_id_, info) != S_OK || info.State != WTSActive || info.LogonTime.QuadPart != logon_time_) {
         LogError << "The RDP child desktop changed during Provider launch";
         return false;
@@ -556,7 +556,7 @@ HRESULT ChildDesktop::verify_logon(DWORD parent, DWORD previous, LONGLONG previo
     if (child == no_session || !child || child == parent) {
         return S_FALSE;
     }
-    WTSINFOW info {};
+    WTSINFOW info { };
     const auto query = session_info(child, info, true);
     if (query != S_OK) {
         return query;
@@ -616,7 +616,7 @@ void ChildDesktop::disconnect()
         if (*current != 0) {
             continue;
         }
-        WTSINFOW info {};
+        WTSINFOW info { };
         if (!session_id_ || child_id() != session_id_ || session_info(session_id_, info) != S_OK || info.LogonTime.QuadPart != logon_time_
             || info.State == WTSDisconnected) {
             break;

@@ -36,17 +36,17 @@ std::string ProviderListener::listen()
     try {
         const auto port = init_tcp_socket(0, true);
         inherited_fd_ = -1; // ZeroMQ owns the listening socket after bind succeeds.
-        return port ? ipc_addr_ : std::string {};
+        return port ? ipc_addr_ : std::string { };
     }
     catch (const zmq::error_t& e) {
         LogError << "Failed to bind IPC controller endpoint" << e.what();
-        return {};
+        return { };
     }
 }
 
 int ProviderListener::duplicate_listening_socket() const
 {
-    WSAPROTOCOL_INFOW info {};
+    WSAPROTOCOL_INFOW info { };
     if (WSADuplicateSocketW(static_cast<SOCKET>(listening_fd_), GetCurrentProcessId(), &info) != 0) {
         return -1;
     }

@@ -35,7 +35,7 @@ struct Win32ChildSessionImpl : public maajs::NativeClassBase
 
     std::string get_connection() { return session.connection; }
 
-    void destroy() { session = {}; }
+    void destroy() { session = { }; }
 
     static void init_proto(maajs::ObjectType proto, maajs::FunctionType)
     {

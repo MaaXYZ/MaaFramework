@@ -30,7 +30,7 @@ struct MaaToolkitWin32ChildSession
     void run(std::promise<std::string> ready)
     {
         if (!cs::check_hr(OleInitialize(nullptr), "Initialize RDP apartment")) {
-            ready.set_value({});
+            ready.set_value({ });
             return;
         }
         OnScopeLeave([] { OleUninitialize(); });
