@@ -90,6 +90,10 @@ public:
         previous_scenario_ = environment("MAA_FAKE_HDC_SCENARIO");
         previous_root_ = environment("MAA_FAKE_HDC_ROOT");
         previous_ohos_sdk_home_ = environment("OHOS_SDK_HOME");
+        previous_deveco_sdk_home_ = environment("DEVECO_SDK_HOME");
+        previous_harmonyos_sdk_home_ = environment("HARMONYOS_SDK_HOME");
+        previous_hdc_home_ = environment("HDC_HOME");
+        previous_home_ = environment("HOME");
         previous_path_ = environment("PATH");
 
         std::error_code error;
@@ -143,6 +147,7 @@ public:
     // environment-variable search path can find it without touching PATH.
     std::filesystem::path prepare_auto_sdk(const std::filesystem::path& fake_hdc)
     {
+        isolate_search_paths();
         const auto toolchains = base_ / "auto-sdk" / "openharmony" / "toolchains";
         std::error_code error;
         std::filesystem::create_directories(toolchains, error);
@@ -154,11 +159,48 @@ public:
         return target;
     }
 
+    // Copies the fake hdc into <base>/path-sdk/hdc and puts only that directory
+    // on PATH, so `Find()` can see a second working hdc candidate.
+    void prepare_path_sdk(const std::filesystem::path& fake_hdc)
+    {
+        const auto path_sdk = base_ / "path-sdk";
+        std::error_code error;
+        std::filesystem::create_directories(path_sdk, error);
+        HARMONYOS_CHECK(!error);
+        std::filesystem::copy_file(fake_hdc, path_sdk / kFakeHdcName, std::filesystem::copy_options::overwrite_existing, error);
+        HARMONYOS_CHECK(!error);
+        set_environment("PATH", MAA_NS::path_to_utf8_string(path_sdk));
+    }
+
+    // Neutralizes every search location except the sandbox itself: SDK env vars
+    // point at a nonexistent directory, HOME (POSIX) and PATH at empty dirs.
+    void isolate_search_paths()
+    {
+        std::error_code error;
+        const auto empty_sdk = base_ / "empty-sdk";
+        const auto empty_home = base_ / "empty-home";
+        const auto empty_path = base_ / "empty-path";
+        std::filesystem::create_directories(empty_home, error);
+        std::filesystem::create_directories(empty_path, error);
+        HARMONYOS_CHECK(!error);
+        const std::string empty_sdk_text = MAA_NS::path_to_utf8_string(empty_sdk);
+        set_environment("OHOS_SDK_HOME", empty_sdk_text);
+        set_environment("DEVECO_SDK_HOME", empty_sdk_text);
+        set_environment("HARMONYOS_SDK_HOME", empty_sdk_text);
+        set_environment("HDC_HOME", empty_sdk_text);
+        set_environment("PATH", MAA_NS::path_to_utf8_string(empty_path));
+        set_environment("HOME", MAA_NS::path_to_utf8_string(empty_home));
+    }
+
     void restore_environment()
     {
         apply_optional("MAA_FAKE_HDC_SCENARIO", previous_scenario_);
         apply_optional("MAA_FAKE_HDC_ROOT", previous_root_);
         apply_optional("OHOS_SDK_HOME", previous_ohos_sdk_home_);
+        apply_optional("DEVECO_SDK_HOME", previous_deveco_sdk_home_);
+        apply_optional("HARMONYOS_SDK_HOME", previous_harmonyos_sdk_home_);
+        apply_optional("HDC_HOME", previous_hdc_home_);
+        apply_optional("HOME", previous_home_);
         apply_optional("PATH", previous_path_);
     }
 
@@ -178,6 +220,10 @@ private:
     std::optional<std::string> previous_scenario_;
     std::optional<std::string> previous_root_;
     std::optional<std::string> previous_ohos_sdk_home_;
+    std::optional<std::string> previous_deveco_sdk_home_;
+    std::optional<std::string> previous_harmonyos_sdk_home_;
+    std::optional<std::string> previous_hdc_home_;
+    std::optional<std::string> previous_home_;
     std::optional<std::string> previous_path_;
 };
 
@@ -371,6 +417,47 @@ void test_cold_start_retries(Sandbox& sandbox, const std::filesystem::path& fake
     }
 }
 
+void test_auto_find_aggregates_and_dedupes(Sandbox& sandbox, const std::filesystem::path& fake_hdc)
+{
+    sandbox.prepare_scenario("find_device");
+    sandbox.prepare_auto_sdk(fake_hdc);
+    sandbox.prepare_path_sdk(fake_hdc);
+
+    auto* list = MaaToolkitHarmonyOSDeviceListCreate();
+    HARMONYOS_CHECK(list != nullptr);
+    if (!list) {
+        return;
+    }
+    // Two working hdc candidates report the same two serials: aggregation must
+    // keep both devices but de-duplicate each serial.
+    HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceFind(list));
+    HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceListSize(list) == 2);
+    check_device(MaaToolkitHarmonyOSDeviceListAt(list, 0), kFreshDeviceName, "fake-alpha", kFakeHdcName);
+    check_device(MaaToolkitHarmonyOSDeviceListAt(list, 1), kSecondDeviceName, "fake-beta", kFakeHdcName);
+    MaaToolkitHarmonyOSDeviceListDestroy(list);
+}
+
+void test_no_hdc_available(Sandbox& sandbox)
+{
+#ifndef _WIN32
+    // All search locations (SDK env vars, PATH, HOME) point at empty sandbox
+    // dirs, so Find() must report "hdc unavailable" rather than an empty list.
+    sandbox.isolate_search_paths();
+    auto* list = MaaToolkitHarmonyOSDeviceListCreate();
+    HARMONYOS_CHECK(list != nullptr);
+    if (!list) {
+        return;
+    }
+    HARMONYOS_CHECK(!MaaToolkitHarmonyOSDeviceFind(list));
+    HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceListSize(list) == 0);
+    MaaToolkitHarmonyOSDeviceListDestroy(list);
+#else
+    // The Windows finder also probes %LOCALAPPDATA% / %ProgramFiles% SDK
+    // locations that this test cannot neutralize; the negative case is POSIX-only.
+    static_cast<void>(sandbox);
+#endif
+}
+
 void test_auto_find_via_environment(Sandbox& sandbox, const std::filesystem::path& fake_hdc)
 {
     sandbox.prepare_scenario("find_device");
@@ -408,6 +495,8 @@ int run(const std::filesystem::path& fake_hdc_arg)
     test_online_devices(sandbox, fake_hdc);
     test_model_read_fallback(sandbox, fake_hdc);
     test_cold_start_retries(sandbox, fake_hdc);
+    test_no_hdc_available(sandbox);
+    test_auto_find_aggregates_and_dedupes(sandbox, fake_hdc);
     test_auto_find_via_environment(sandbox, fake_hdc);
 
     if (harmonyos_test_failures == 0) {
