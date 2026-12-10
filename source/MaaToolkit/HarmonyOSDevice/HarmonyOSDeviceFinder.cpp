@@ -235,13 +235,12 @@ std::optional<std::vector<std::string>> HarmonyOSDeviceFinder::list_targets(cons
     // hdc 3.2.0f may answer the very first command of a freshly restarted server
     // with rc=0 and empty stdout; one bounded retry keeps discovery usable on a
     // cold server without hiding a genuinely broken hdc.
-    bool executed = false;
+    bool saw_clean_output = false;
     for (int attempt = 0; attempt < 2; ++attempt) {
         const auto output = run_hdc(hdc_path, { "list", "targets" }, std::chrono::milliseconds(20000));
         if (!output) {
             continue;
         }
-        executed = true;
         if (looks_like_error(*output)) {
             LogWarn << "hdc list targets returned an error" << VAR(hdc_path) << VAR(attempt);
             continue;
@@ -250,15 +249,17 @@ std::optional<std::vector<std::string>> HarmonyOSDeviceFinder::list_targets(cons
             // A cold hdc server may answer the first command with rc=0 and empty
             // stdout; retry once before concluding that no device is online.
             LogWarn << "hdc list targets returned no output" << VAR(hdc_path) << VAR(attempt);
+            saw_clean_output = true;
             continue;
         }
         return parse_targets(*output);
     }
-    if (executed) {
-        // The command ran but never reported a target: treat this as "hdc works,
-        // no device online" rather than "hdc unavailable".
+    if (saw_clean_output) {
+        // The command ran cleanly but never reported a target: "hdc works, no
+        // device online" rather than "hdc unavailable".
         return std::vector<std::string> {};
     }
+    // Every attempt was a hard failure (or hdc never executed): unavailable.
     return std::nullopt;
 }
 
