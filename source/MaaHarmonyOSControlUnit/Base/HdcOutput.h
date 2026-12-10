@@ -75,8 +75,9 @@ inline bool has_failure_marker(std::string_view output)
     for (size_t pos = lower.find("no error"); pos != std::string::npos; pos = lower.find("no error", pos)) {
         lower.erase(pos, std::string_view("no error").size());
     }
-    constexpr std::array<std::string_view, 9> markers = {
-        "fail", "error", "cannot", "offline", "invalid", "missing parameter", "not found", "refused", "unsuccessful",
+    constexpr std::array<std::string_view, 12> markers = {
+        "fail",      "error",   "cannot",       "offline", "invalid",       "missing parameter",
+        "not found", "refused", "unsuccessful", "denied",  "not permitted", "read-only",
     };
     return std::ranges::any_of(markers, [&](std::string_view marker) { return lower.find(marker) != std::string::npos; });
 }

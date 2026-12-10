@@ -166,8 +166,12 @@ HdcScreencap::CaptureOutcome HdcScreencap::capture_snapshot_inline(cv::Mat& imag
     }
 
     const std::string quoted = hdc_output::shell_quote(slot->device_path);
-    const std::string command =
-        "snapshot_display -f " + quoted + " && echo __MAA_SNAP_BEGIN__ && cat " + quoted + " && echo __MAA_SNAP_END__; rm -f " + quoted;
+    // The trailing `; true` pins the shell status to zero: otherwise a failing
+    // `rm -f` would make HdcProcess discard the captured output even when the
+    // JPEG arrived intact. Success/failure is decided from the frame structure
+    // and the removal output, never from the shell exit code.
+    const std::string command = "snapshot_display -f " + quoted + " && echo __MAA_SNAP_BEGIN__ && cat " + quoted
+                                + " && echo __MAA_SNAP_END__; rm -f " + quoted + "; true";
     std::string output;
     const bool command_ok = connection_.run_shell(command, 20s, output);
     if (!command_ok && !connection_.connected()) {

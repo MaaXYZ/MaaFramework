@@ -323,6 +323,16 @@ std::optional<std::string> inline_snapshot_path(const std::string& command)
 
 int run_inline_snapshot(const std::filesystem::path& root, std::string_view scenario, const std::string& command)
 {
+    // Validate the full production command shape: an incomplete inline command
+    // (missing cat/end sentinel/rm or the trailing `; true`) must not be able to
+    // pass the tests that only count markers.
+    const std::string shape = command;
+    const bool complete = shape.find("cat '") != std::string::npos && shape.find("__MAA_SNAP_END__") != std::string::npos
+                          && shape.find("rm -f '") != std::string::npos && shape.ends_with("; true");
+    if (!complete) {
+        std::cerr << "fake hdc received an incomplete inline snapshot command\n";
+        return 64;
+    }
     const auto remote = inline_snapshot_path(command);
     const auto path = remote ? map_device_path(root, *remote) : std::nullopt;
     if (!path || path->extension() != ".jpeg") {

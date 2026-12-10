@@ -128,7 +128,11 @@ std::optional<HdcTempFile> HdcFileTransfer::make_slot_file(uint64_t instance_id,
     std::error_code error;
     std::filesystem::remove(file.host_path, error);
     if (error) {
-        LogWarn << "failed to remove a stale host slot file" << VAR(file.host_path) << VAR(error);
+        // Do not hand a path we could not clean to `hdc file recv`: a stale entry
+        // (possibly a symlink planted by another local process) could redirect
+        // the write. Abort the allocation instead and let the caller fall back.
+        LogError << "failed to clear a stale host slot file; aborting the slot" << VAR(file.host_path) << VAR(error);
+        return std::nullopt;
     }
 
     {
@@ -211,10 +215,14 @@ bool HdcFileTransfer::recv_keep_device(const HdcTempFile& file, std::vector<uint
     }
 
     // The device-side slot is intentionally kept for reuse; only the host copy
-    // is removed immediately (microseconds, no extra hdc process).
+    // is removed immediately (microseconds, no extra hdc process). If the host
+    // copy cannot be removed the frame is not considered received: route it
+    // through the normal cleanup so the slot registration can be retried.
     std::filesystem::remove(file.host_path, error);
     if (error) {
-        LogWarn << "failed to remove the received host file" << VAR(file.host_path) << VAR(error);
+        LogError << "failed to remove the received host file" << VAR(file.host_path) << VAR(error);
+        remove(file);
+        return false;
     }
 
     if (!read_ok) {
@@ -229,7 +237,10 @@ void HdcFileTransfer::mark_clean(const HdcTempFile& file)
     std::error_code error;
     std::filesystem::remove(file.host_path, error);
     if (error) {
-        LogWarn << "failed to remove the host slot file" << VAR(file.host_path) << VAR(error);
+        // Keep the registration so destructor/inactive() cleanup can retry the
+        // host-side deletion instead of leaking the temporary file.
+        LogError << "failed to remove the host slot file; keeping it registered" << VAR(file.host_path) << VAR(error);
+        return;
     }
     std::lock_guard lock(mutex_);
     temp_files_.erase(file.device_path);
