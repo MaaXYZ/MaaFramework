@@ -399,6 +399,31 @@ void test_connect(Fixture& fixture)
     }
 }
 
+void test_connect_none_method(Fixture& fixture)
+{
+    // A discovery-style handle (screencap method None) must connect without the
+    // connect-time uitest dumpLayout and without touching the device.
+    Unit unit(fixture, std::string(kSerial), MaaHarmonyOSScreencapMethod_None);
+    if (!unit) {
+        return;
+    }
+    HARMONYOS_CHECK(connect_unit(fixture, unit));
+    HARMONYOS_CHECK(dump_layout_count(fixture) == 0);
+    HARMONYOS_CHECK(host_temp_file_count() == 0);
+    check_device_empty(fixture);
+
+    cv::Mat image;
+    HARMONYOS_CHECK(!unit->screencap(image));
+    HARMONYOS_CHECK(image.empty());
+    HARMONYOS_CHECK(dump_layout_count(fixture) == 0);
+
+    // An explicit reconnect keeps the same guarantee.
+    HARMONYOS_CHECK(unit->connect());
+    HARMONYOS_CHECK(unit->connected());
+    HARMONYOS_CHECK(dump_layout_count(fixture) == 0);
+    check_device_empty(fixture);
+}
+
 void test_auto_single(Fixture& fixture)
 {
     Unit unit(fixture, "");
@@ -1403,6 +1428,9 @@ int main(int argc, char** argv)
 
     if (scenario == "connect") {
         test_connect(fixture);
+    }
+    else if (scenario == "connect_none_method") {
+        test_connect_none_method(fixture);
     }
     else if (scenario == "auto_single") {
         test_auto_single(fixture);

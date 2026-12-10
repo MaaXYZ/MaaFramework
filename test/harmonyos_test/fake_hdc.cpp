@@ -41,8 +41,9 @@ constexpr std::string_view kInlineMarker = "__MAA_SNAP_BEGIN__";
 constexpr std::string_view kInlineBeginOutput = "__MAA_SNAP_BEGIN__\n";
 constexpr std::string_view kInlineEndOutput = "__MAA_SNAP_END__\n";
 
-constexpr std::array<std::string_view, 41> kScenarios = {
+constexpr std::array<std::string_view, 42> kScenarios = {
     "connect",
+    "connect_none_method",
     "auto_single",
     "auto_empty",
     "auto_multiple",
