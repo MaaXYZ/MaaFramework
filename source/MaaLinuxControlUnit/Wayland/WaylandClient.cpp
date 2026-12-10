@@ -285,7 +285,7 @@ bool WaylandClient::sync(int timeout_sec) const
     };
     wl_callback_add_listener(callback.get(), &listener, &done);
 
-    if (!wait_until(*this, timeout_sec, [&done] { return done; })) {
+    if (!wait_until(timeout_sec, [&done] { return done; })) {
         LogError << "Timed out or failed waiting for compositor sync";
         return false;
     }

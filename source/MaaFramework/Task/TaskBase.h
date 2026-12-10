@@ -30,6 +30,8 @@ public:
 public:
     virtual bool run() { return true; }
 
+    virtual bool is_stop_request() const { return false; }
+
     virtual void post_stop() { context_->need_to_stop() = true; }
 
 public:

@@ -19,6 +19,7 @@ public:
     using Transceiver::send_image;
 
 private:
+    int duplicate_listening_socket() const;
     void configure_pair_socket() override;
     void on_event_listening(const zmq_event_t& event, const char*) override;
     void on_event_accepted(const zmq_event_t& event, const char*) override;

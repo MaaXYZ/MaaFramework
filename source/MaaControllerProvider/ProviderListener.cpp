@@ -10,27 +10,6 @@ using namespace std::chrono_literals;
 using MAA_AGENT_NS::ControlRequest;
 using MAA_AGENT_NS::ControlResponse;
 
-namespace
-{
-int duplicate_listener(int fd)
-{
-    WSAPROTOCOL_INFOW info { };
-    if (WSADuplicateSocketW(static_cast<SOCKET>(fd), GetCurrentProcessId(), &info) != 0) {
-        return -1;
-    }
-    const auto copy =
-        WSASocketW(FROM_PROTOCOL_INFO, FROM_PROTOCOL_INFO, FROM_PROTOCOL_INFO, &info, 0, WSA_FLAG_OVERLAPPED | WSA_FLAG_NO_HANDLE_INHERIT);
-    if (copy == INVALID_SOCKET) {
-        return -1;
-    }
-    if (copy > static_cast<SOCKET>(std::numeric_limits<int>::max())) {
-        closesocket(copy);
-        return -1;
-    }
-    return static_cast<int>(copy);
-}
-} // namespace
-
 ProviderListener::ProviderListener(std::function<bool()> stop)
 {
     listening_ = true;
@@ -65,6 +44,24 @@ std::string ProviderListener::listen()
     }
 }
 
+int ProviderListener::duplicate_listening_socket() const
+{
+    WSAPROTOCOL_INFOW info { };
+    if (WSADuplicateSocketW(static_cast<SOCKET>(listening_fd_), GetCurrentProcessId(), &info) != 0) {
+        return -1;
+    }
+    const auto copy =
+        WSASocketW(FROM_PROTOCOL_INFO, FROM_PROTOCOL_INFO, FROM_PROTOCOL_INFO, &info, 0, WSA_FLAG_OVERLAPPED | WSA_FLAG_NO_HANDLE_INHERIT);
+    if (copy == INVALID_SOCKET) {
+        return -1;
+    }
+    if (copy > static_cast<SOCKET>(std::numeric_limits<int>::max())) {
+        closesocket(copy);
+        return -1;
+    }
+    return static_cast<int>(copy);
+}
+
 std::unique_ptr<ProviderListener>
     ProviderListener::reject_peer(std::unique_ptr<ProviderListener> listener, const std::optional<ControlRequest>& request)
 {
@@ -72,7 +69,7 @@ std::unique_ptr<ProviderListener>
         return nullptr;
     }
     auto next = std::make_unique<ProviderListener>(listener->stop_);
-    next->inherited_fd_ = duplicate_listener(listener->listening_fd_);
+    next->inherited_fd_ = listener->duplicate_listening_socket();
     if (next->inherited_fd_ < 0) {
         return nullptr;
     }

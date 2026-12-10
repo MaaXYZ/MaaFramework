@@ -40,6 +40,25 @@ public:
     // for the compositor to ack a sync request. Returns false on timeout or
     // display error.
     bool sync(int timeout_sec) const;
+    // Processes wayland events until pred holds or timeout_sec expires, so a
+    // stalled compositor fails the operation instead of blocking the caller forever.
+    template <typename Pred>
+    bool wait_until(int timeout_sec, Pred pred) const
+    {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(timeout_sec);
+        while (!pred()) {
+            const auto remain = deadline - std::chrono::steady_clock::now();
+            if (remain <= std::chrono::steady_clock::duration::zero()) {
+                return false;
+            }
+            const auto remain_ms = std::max(1, static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(remain).count()));
+            if (!process_requests(remain_ms)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     void close();
 
     std::shared_ptr<zwlr_screencopy_manager_v1> get_screencopy_manager();
@@ -90,24 +109,5 @@ private:
 constexpr int kConstraintsTimeoutSec = 3;
 constexpr int kFrameTimeoutSec = 3;
 constexpr int kSyncTimeoutSec = 3;
-
-// Processes wayland events until pred holds or timeout_sec expires, so a
-// stalled compositor fails the operation instead of blocking the caller forever.
-template <typename Pred>
-bool wait_until(const WaylandClient& client, int timeout_sec, Pred pred)
-{
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(timeout_sec);
-    while (!pred()) {
-        const auto remain = deadline - std::chrono::steady_clock::now();
-        if (remain <= std::chrono::steady_clock::duration::zero()) {
-            return false;
-        }
-        const auto remain_ms = std::max(1, static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(remain).count()));
-        if (!client.process_requests(remain_ms)) {
-            return false;
-        }
-    }
-    return true;
-}
 
 MAA_CTRL_UNIT_NS_END

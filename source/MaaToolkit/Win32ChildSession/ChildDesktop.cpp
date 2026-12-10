@@ -273,7 +273,9 @@ std::wstring marker_name(DWORD parent, DWORD child)
     return std::to_wstring(parent) + L"-" + std::to_wstring(child);
 }
 
-std::optional<LONGLONG> reusable_logon(DWORD parent, DWORD previous, const std::wstring& user_sid)
+} // namespace
+
+std::optional<LONGLONG> ChildDesktop::reusable_logon(DWORD parent, DWORD previous) const
 {
     if (previous == no_session) {
         return 0;
@@ -289,14 +291,14 @@ std::optional<LONGLONG> reusable_logon(DWORD parent, DWORD previous, const std::
     }
     const auto logon = info.LogonTime.QuadPart;
     if (info.State != WTSDisconnected || !logon || saved_logon(marker_name(parent, previous)) != logon
-        || user_sid_for_session(previous) != user_sid) {
+        || user_sid_for_session(previous) != user_sid_) {
         LogError << "An existing child desktop is active or belongs to another client";
         return std::nullopt;
     }
     return logon;
 }
 
-bool configure_client(IUnknown* control, ComPtr<IDispatch>& client)
+bool ChildDesktop::configure_client(IUnknown* control)
 {
     ComPtr<ExtendedSettings> extended;
     if (!check_hr(
@@ -319,16 +321,16 @@ bool configure_client(IUnknown* control, ComPtr<IDispatch>& client)
     if (!check_hr(
             extended->put_Property(Variant(L"IgnoreServerGeneratedMouseMoves").bstrVal, &enabled),
             "Set IgnoreServerGeneratedMouseMoves")
-        || !check_hr(control->QueryInterface(IID_PPV_ARGS(&client)), "RDP ActiveX IDispatch")
-        || !set_property(client.Get(), L"Server", Variant(L"localhost"))
-        || !set_property(client.Get(), L"DesktopWidth", Variant(desktop_width))
-        || !set_property(client.Get(), L"DesktopHeight", Variant(desktop_height))
-        || !set_property(client.Get(), L"ColorDepth", Variant(32L))) {
+        || !check_hr(control->QueryInterface(IID_PPV_ARGS(&client_)), "RDP ActiveX IDispatch")
+        || !set_property(client_.Get(), L"Server", Variant(L"localhost"))
+        || !set_property(client_.Get(), L"DesktopWidth", Variant(desktop_width))
+        || !set_property(client_.Get(), L"DesktopHeight", Variant(desktop_height))
+        || !set_property(client_.Get(), L"ColorDepth", Variant(32L))) {
         return false;
     }
 
     Variant advanced;
-    if (!invoke(client.Get(), L"AdvancedSettings8", DISPATCH_PROPERTYGET, nullptr, &advanced)) {
+    if (!invoke(client_.Get(), L"AdvancedSettings8", DISPATCH_PROPERTYGET, nullptr, &advanced)) {
         return false;
     }
     if (advanced.vt != VT_DISPATCH || !advanced.pdispVal) {
@@ -340,8 +342,6 @@ bool configure_client(IUnknown* control, ComPtr<IDispatch>& client)
            && set_property(advanced.pdispVal, L"RedirectClipboard", Variant(false))
            && set_property(advanced.pdispVal, L"RedirectDrives", Variant(false));
 }
-
-} // namespace
 
 bool pump(HANDLE stop, DWORD timeout)
 {
@@ -432,7 +432,7 @@ bool ChildDesktop::connect(const std::filesystem::path& provider, HANDLE stop)
         LogError << "The child desktop must be separate from the parent";
         return false;
     }
-    const auto previous_logon = reusable_logon(parent, *previous, user_sid_);
+    const auto previous_logon = reusable_logon(parent, *previous);
     if (!previous_logon) {
         return false;
     }
@@ -473,7 +473,7 @@ bool ChildDesktop::create_client()
         return false;
     }
     ComPtr<IUnknown> control;
-    return check_hr(get_control(window_, &control), "Get RDP ActiveX control") && configure_client(control.Get(), client_);
+    return check_hr(get_control(window_, &control), "Get RDP ActiveX control") && configure_client(control.Get());
 }
 
 bool ChildDesktop::wait_for_logon(HANDLE stop, DWORD parent, DWORD previous, LONGLONG previous_logon)
