@@ -408,20 +408,20 @@ void test_connect_none_method(Fixture& fixture)
         return;
     }
     HARMONYOS_CHECK(connect_unit(fixture, unit));
-    HARMONYOS_CHECK(dump_layout_count(fixture) == 0);
+    HARMONYOS_CHECK(fixture.dump_layout_count() == 0);
     HARMONYOS_CHECK(host_temp_file_count() == 0);
-    check_device_empty(fixture);
+    HARMONYOS_CHECK(fixture.device_is_empty());
 
     cv::Mat image;
     HARMONYOS_CHECK(!unit->screencap(image));
     HARMONYOS_CHECK(image.empty());
-    HARMONYOS_CHECK(dump_layout_count(fixture) == 0);
+    HARMONYOS_CHECK(fixture.dump_layout_count() == 0);
 
     // An explicit reconnect keeps the same guarantee.
     HARMONYOS_CHECK(unit->connect());
     HARMONYOS_CHECK(unit->connected());
-    HARMONYOS_CHECK(dump_layout_count(fixture) == 0);
-    check_device_empty(fixture);
+    HARMONYOS_CHECK(fixture.dump_layout_count() == 0);
+    HARMONYOS_CHECK(fixture.device_is_empty());
 }
 
 void test_auto_single(Fixture& fixture)
