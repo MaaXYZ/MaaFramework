@@ -271,8 +271,13 @@ void close_stdout()
 #endif
 }
 
-int list_targets(std::string_view scenario)
+int list_targets(const std::filesystem::path& root, std::string_view scenario)
 {
+    if (control_flag(root, "list-empty-once")) {
+        std::error_code flag_error;
+        std::filesystem::remove(root / "list-empty-once", flag_error);
+        return 0;
+    }
     if (scenario == "find_device_failure") {
         std::cout << "[Fail]Error listing targets\n";
     }
@@ -436,6 +441,14 @@ int run_shell(const std::filesystem::path& root, std::string_view scenario, cons
         return 0;
     }
     if (command == "param get const.product.model") {
+        if (control_flag(root, "model-empty")) {
+            return 0;
+        }
+        if (control_flag(root, "model-empty-once")) {
+            std::error_code flag_error;
+            std::filesystem::remove(root / "model-empty-once", flag_error);
+            return 0;
+        }
         if (control_flag(root, "uuid-disconnect")) {
             // Simulate the monitor dying while the model query is in flight: the
             // monitor exits (it polls monitor-exit) and the query itself reports
@@ -606,7 +619,7 @@ int fake_main(const std::vector<std::string>& argv)
 
     const std::vector<std::string> args(argv.begin() + 1, argv.end());
     if (args == std::vector<std::string> { "list", "targets" }) {
-        return list_targets(scenario);
+        return list_targets(root, scenario);
     }
     if (args.size() < 3 || args[0] != "-t" || args[1].empty()) {
         std::cerr << "fake hdc requires -t and a nonempty serial\n";
