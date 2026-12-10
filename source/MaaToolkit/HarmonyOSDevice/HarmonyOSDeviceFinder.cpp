@@ -96,9 +96,16 @@ std::optional<std::string>
         std::string output = stream.read(1s);
         const bool complete = stream.eof();
         const bool exited = stream.release();
-        if (!complete || !exited) {
-            LogWarn << "hdc command failed" << VAR(hdc_path) << VAR(args) << VAR(complete) << VAR(exited);
+        if (!complete) {
+            LogWarn << "hdc command output was incomplete" << VAR(hdc_path) << VAR(args);
             return std::nullopt;
+        }
+        if (!exited) {
+            // hdc exit codes are unreliable (a failure can still exit 0 and a
+            // successful shell can propagate a nonzero command status), so the
+            // caller judges success by the output text. Keep the output either
+            // way; only a missing stdout is a hard failure here.
+            LogWarn << "hdc command exited unsuccessfully; judging by its output" << VAR(hdc_path) << VAR(args);
         }
         return output;
     }
@@ -228,11 +235,13 @@ std::optional<std::vector<std::string>> HarmonyOSDeviceFinder::list_targets(cons
     // hdc 3.2.0f may answer the very first command of a freshly restarted server
     // with rc=0 and empty stdout; one bounded retry keeps discovery usable on a
     // cold server without hiding a genuinely broken hdc.
+    bool executed = false;
     for (int attempt = 0; attempt < 2; ++attempt) {
         const auto output = run_hdc(hdc_path, { "list", "targets" }, std::chrono::milliseconds(20000));
         if (!output) {
             continue;
         }
+        executed = true;
         if (looks_like_error(*output)) {
             LogWarn << "hdc list targets returned an error" << VAR(hdc_path) << VAR(attempt);
             continue;
@@ -244,6 +253,11 @@ std::optional<std::vector<std::string>> HarmonyOSDeviceFinder::list_targets(cons
             continue;
         }
         return parse_targets(*output);
+    }
+    if (executed) {
+        // The command ran but never reported a target: treat this as "hdc works,
+        // no device online" rather than "hdc unavailable".
+        return std::vector<std::string> {};
     }
     return std::nullopt;
 }
@@ -311,22 +325,35 @@ HarmonyOSDeviceFinder::Discovery HarmonyOSDeviceFinder::find()
         return discovery;
     }
 
+    // Different SDK installations can point at the same HDC server. Enumerate
+    // every working candidate and keep the first occurrence of each serial.
+    std::unordered_set<std::string> seen_serials;
+    bool any_hdc_worked = false;
     for (const auto& hdc_path : candidates) {
-        auto specified = find_specified(hdc_path);
-        if (!specified.found) {
-            // A candidate directory may exist without a working hdc; try the next.
+        const auto serials = list_targets(hdc_path);
+        if (!serials) {
             continue;
         }
-        if (specified.devices.empty()) {
-            LogInfo << "hdc works but no HarmonyOS device is online" << VAR(hdc_path);
+        any_hdc_worked = true;
+        for (const auto& serial : *serials) {
+            if (!seen_serials.emplace(serial).second) {
+                LogInfo << "duplicate HarmonyOS serial skipped" << VAR(serial) << VAR(hdc_path);
+                continue;
+            }
+            discovery.devices.emplace_back(probe_device(hdc_path, serial));
         }
-        else {
-            LogInfo << "HarmonyOS devices discovered" << VAR(hdc_path) << VAR(specified.devices.size());
-        }
-        return specified;
     }
 
-    LogError << "every candidate hdc executable failed to list targets" << VAR(candidates.size());
+    discovery.found = any_hdc_worked;
+    if (!any_hdc_worked) {
+        LogError << "every candidate hdc executable failed to list targets" << VAR(candidates.size());
+    }
+    else if (discovery.devices.empty()) {
+        LogInfo << "hdc works but no HarmonyOS device is online" << VAR(candidates.size());
+    }
+    else {
+        LogInfo << "HarmonyOS devices discovered" << VAR(discovery.devices.size()) << VAR(candidates.size());
+    }
     return discovery;
 }
 
