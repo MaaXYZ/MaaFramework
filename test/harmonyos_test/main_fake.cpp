@@ -103,7 +103,7 @@ cv::Size capture_size(Unit& unit)
     cv::Mat image;
     HARMONYOS_CHECK(unit->screencap(image));
     HARMONYOS_CHECK(!image.empty());
-    return image.empty() ? cv::Size {} : image.size();
+    return image.empty() ? cv::Size { } : image.size();
 }
 
 bool process_alive(long long pid)

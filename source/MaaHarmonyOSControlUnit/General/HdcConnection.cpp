@@ -163,7 +163,7 @@ std::string HdcConnection::active_serial_or_empty() const
     std::lock_guard lock(mutex_);
     if (effective_serial_.empty() || !monitor_) {
         LogError << "HarmonyOS device is not connected";
-        return {};
+        return { };
     }
 
     bool running = false;
@@ -181,7 +181,7 @@ std::string HdcConnection::active_serial_or_empty() const
     // request_uuid() would spawn a fresh hdc and report success on a dead link.
     if (!running) {
         LogWarn << "HarmonyOS monitor exited unexpectedly; rejecting command while disconnected";
-        return {};
+        return { };
     }
     return effective_serial_;
 }
@@ -225,7 +225,7 @@ bool HdcConnection::request_uuid(std::string& uuid) const
         LogWarn << "HarmonyOS active serial changed while reading the device model";
         return false;
     }
-    const std::string model = model_ok ? hdc_output::trim(output) : std::string {};
+    const std::string model = model_ok ? hdc_output::trim(output) : std::string { };
     uuid = model.empty() ? serial : model + "@" + serial;
     return true;
 }

@@ -40,6 +40,7 @@ public:
     // for the compositor to ack a sync request. Returns false on timeout or
     // display error.
     bool sync(int timeout_sec) const;
+
     // Processes wayland events until pred holds or timeout_sec expires, so a
     // stalled compositor fails the operation instead of blocking the caller forever.
     template <typename Pred>

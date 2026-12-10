@@ -580,6 +580,7 @@ struct Context
 
     Context(const Context&) = delete;
     Context& operator=(const Context&) = delete;
+
     ~Context() { destroy(); }
 
     bool setup();
@@ -642,8 +643,7 @@ bool Context::setup()
     if (!resource) {
         return false;
     }
-    HARMONYOS_CHECK(
-        MaaResourceRegisterCustomAction(resource, std::string(kCustomActionName).c_str(), &custom_action_callback, nullptr));
+    HARMONYOS_CHECK(MaaResourceRegisterCustomAction(resource, std::string(kCustomActionName).c_str(), &custom_action_callback, nullptr));
     HARMONYOS_CHECK(register_target_template(resource));
 
     const std::string pipelines = pipeline_override_json(fixture.fake());
