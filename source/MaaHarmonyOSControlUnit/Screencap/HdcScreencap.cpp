@@ -18,6 +18,14 @@ MAA_CTRL_UNIT_NS_BEGIN
 
 namespace
 {
+// Gate T19-A: Windows has no verified binary-safe hdc stdout path yet, so it
+// keeps the slot-reusing file-recv path and only POSIX hosts stream inline.
+#ifdef _WIN32
+constexpr bool kEnableInlineSnapshotByDefault = false;
+#else
+constexpr bool kEnableInlineSnapshotByDefault = true;
+#endif
+
 uint64_t next_instance_id()
 {
     static std::atomic_uint64_t counter = 0;
@@ -92,6 +100,7 @@ void HdcScreencap::reset_session()
     {
         std::lock_guard capture_lock(capture_mutex_);
         files_.cleanup();
+        inline_snapshot_disabled_ = false;
     }
     device_info_.reset();
 
@@ -106,6 +115,32 @@ void HdcScreencap::reset_session()
 bool HdcScreencap::capture_snapshot(cv::Mat& image)
 {
     cv::Mat captured;
+    if (kEnableInlineSnapshotByDefault && !inline_snapshot_disabled_) {
+        const auto outcome = capture_snapshot_inline(captured);
+        if (outcome == CaptureOutcome::Success) {
+            return normalize_captured(captured, image);
+        }
+        if (outcome == CaptureOutcome::Disconnected) {
+            return false;
+        }
+        // A failing snapshot_display is a device-side verdict: skip the
+        // redundant file-recv retry and let the caller fall back by method mask.
+        if (outcome == CaptureOutcome::ToolFailure) {
+            return false;
+        }
+
+        // Transport-level inline failure: retry once through file recv in the
+        // same frame. A successful retry proves the device can still capture, so
+        // the inline fast path is disabled for the rest of this session.
+        const auto fallback = capture_snapshot_via_recv(captured);
+        if (fallback == CaptureOutcome::Success) {
+            inline_snapshot_disabled_ = true;
+            LogWarn << "inline snapshot failed while file recv succeeded; disabling inline snapshot for this session";
+            return normalize_captured(captured, image);
+        }
+        return false;
+    }
+
     const auto outcome = capture_snapshot_via_recv(captured);
     if (outcome != CaptureOutcome::Success) {
         return false;
@@ -122,6 +157,50 @@ bool HdcScreencap::capture_screencap(cv::Mat& image)
     return normalize_captured(captured, image);
 }
 
+HdcScreencap::CaptureOutcome HdcScreencap::capture_snapshot_inline(cv::Mat& image)
+{
+    auto slot = files_.make_slot_file(instance_id_, "snap", ".jpeg");
+    if (!slot) {
+        LogError << "failed to allocate the inline snapshot slot";
+        return CaptureOutcome::TransportFailure;
+    }
+
+    const std::string quoted = hdc_output::shell_quote(slot->device_path);
+    const std::string command =
+        "snapshot_display -f " + quoted + " && echo __MAA_SNAP_BEGIN__ && cat " + quoted + " && echo __MAA_SNAP_END__; rm -f " + quoted;
+    std::string output;
+    const bool command_ok = connection_.run_shell(command, 20s, output);
+    if (!command_ok && !connection_.connected()) {
+        return CaptureOutcome::Disconnected;
+    }
+
+    const auto extracted = hdc_output::extract_inline_jpeg(output);
+    if (!extracted.jpeg.empty()) {
+        if (extracted.device_removed) {
+            files_.mark_clean(*slot);
+        }
+        if (decode_payload(extracted.jpeg, image)) {
+            return CaptureOutcome::Success;
+        }
+        // A decode failure must drop the device slot immediately, otherwise the
+        // next frame could pick up the same broken file.
+        files_.remove(*slot);
+        return CaptureOutcome::TransportFailure;
+    }
+
+    if (extracted.snapshot_reported_failure) {
+        LogWarn << "snapshot_display reported a device-side failure on the inline path" << VAR(command_ok)
+                << hdc_output::summarize_for_log(output);
+        files_.remove(*slot);
+        return CaptureOutcome::ToolFailure;
+    }
+
+    LogWarn << "inline snapshot output was not a complete JPEG; falling back to file recv" << VAR(command_ok)
+            << hdc_output::summarize_for_log(output);
+    files_.remove(*slot);
+    return CaptureOutcome::TransportFailure;
+}
+
 HdcScreencap::CaptureOutcome HdcScreencap::capture_snapshot_via_recv(cv::Mat& image)
 {
     auto slot = files_.make_slot_file(instance_id_, "snap", ".jpeg");
@@ -135,7 +214,7 @@ HdcScreencap::CaptureOutcome HdcScreencap::capture_snapshot_via_recv(cv::Mat& im
         return CaptureOutcome::Disconnected;
     }
     if (!command_ok || !hdc_output::snapshot_ok(output)) {
-        LogWarn << "snapshot_display failed" << VAR(command_ok) << VAR(output);
+        LogWarn << "snapshot_display failed" << VAR(command_ok) << hdc_output::summarize_for_log(output);
         files_.remove(*slot);
         return CaptureOutcome::ToolFailure;
     }
@@ -159,7 +238,7 @@ HdcScreencap::CaptureOutcome HdcScreencap::capture_screencap_via_recv(cv::Mat& i
         return CaptureOutcome::Disconnected;
     }
     if (!command_ok || !hdc_output::screencap_ok(output)) {
-        LogWarn << "uitest screenCap failed" << VAR(command_ok) << VAR(output);
+        LogWarn << "uitest screenCap failed" << VAR(command_ok) << hdc_output::summarize_for_log(output);
         files_.remove(*slot);
         return CaptureOutcome::ToolFailure;
     }
@@ -200,6 +279,27 @@ bool HdcScreencap::receive_and_decode_keeping_device(const HdcTempFile& file, cv
     if (decoded.empty()) {
         LogError << "failed to decode the HarmonyOS screenshot" << VAR(file.host_path) << VAR(content.size());
         files_.remove(file);
+        return false;
+    }
+
+    image = std::move(decoded);
+    return true;
+}
+
+bool HdcScreencap::decode_payload(std::string_view payload, cv::Mat& image)
+{
+    const std::vector<uint8_t> content(payload.begin(), payload.end());
+
+    cv::Mat decoded;
+    try {
+        decoded = cv::imdecode(content, cv::IMREAD_COLOR);
+    }
+    catch (const cv::Exception& e) {
+        LogError << "OpenCV threw while decoding the inline HarmonyOS screenshot" << VAR(content.size()) << e.what();
+        return false;
+    }
+    if (decoded.empty()) {
+        LogError << "failed to decode the inline HarmonyOS screenshot" << VAR(content.size());
         return false;
     }
 
