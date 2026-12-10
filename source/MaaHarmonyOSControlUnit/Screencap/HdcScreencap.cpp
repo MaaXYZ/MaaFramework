@@ -1,6 +1,7 @@
 // Derived in part from hmnextauto / hmdriver2, Copyright (c) 2024 matrixer, MIT License
 #include "HdcScreencap.h"
 
+#include <atomic>
 #include <chrono>
 #include <utility>
 #include <vector>
@@ -17,6 +18,12 @@ MAA_CTRL_UNIT_NS_BEGIN
 
 namespace
 {
+uint64_t next_instance_id()
+{
+    static std::atomic_uint64_t counter = 0;
+    return counter.fetch_add(1, std::memory_order_relaxed);
+}
+
 bool is_orientation_flipped(const cv::Size& lhs, const cv::Size& rhs)
 {
     return orientation_flipped(lhs.width, lhs.height, rhs.width, rhs.height);
@@ -33,20 +40,28 @@ HdcScreencap::HdcScreencap(const HdcConnection& connection, HdcDeviceInfo& devic
     , device_info_(device_info)
     , methods_(methods)
     , files_(connection)
+    , instance_id_(next_instance_id())
 {
 }
 
 bool HdcScreencap::screencap(cv::Mat& image)
 {
+    std::lock_guard capture_lock(capture_mutex_);
+
     if (!connection_.connected()) {
         LogError << "cannot capture HarmonyOS screen while disconnected";
         return false;
     }
 
     if ((methods_ & MaaHarmonyOSScreencapMethod_SnapshotDisplayAndRecv) != 0) {
-        if (capture_and_normalize(true, image)) {
+        if (capture_snapshot(image)) {
             LogInfo << "HarmonyOS screencap captured with SnapshotDisplayAndRecv";
             return true;
+        }
+        // A monitor that died mid-capture must fail fast instead of falling
+        // through to another method and spawning more useless hdc commands.
+        if (!connection_.connected()) {
+            return false;
         }
         if ((methods_ & MaaHarmonyOSScreencapMethod_ScreenCap) != 0) {
             LogWarn << "HarmonyOS SnapshotDisplayAndRecv capture failed; falling back to ScreenCap";
@@ -54,7 +69,7 @@ bool HdcScreencap::screencap(cv::Mat& image)
     }
 
     if ((methods_ & MaaHarmonyOSScreencapMethod_ScreenCap) != 0) {
-        if (capture_and_normalize(false, image)) {
+        if (capture_screencap(image)) {
             LogInfo << "HarmonyOS screencap captured with ScreenCap";
             return true;
         }
@@ -66,12 +81,18 @@ bool HdcScreencap::screencap(cv::Mat& image)
 
 void HdcScreencap::cleanup_temp_files()
 {
+    std::lock_guard capture_lock(capture_mutex_);
     files_.cleanup();
 }
 
 void HdcScreencap::reset_session()
 {
-    cleanup_temp_files();
+    // cleanup_temp_files() takes capture_mutex_ too; calling it here would
+    // self-deadlock on the first connect(). Do the cleanup inline instead.
+    {
+        std::lock_guard capture_lock(capture_mutex_);
+        files_.cleanup();
+    }
     device_info_.reset();
 
     std::lock_guard lock(mutex_);
@@ -84,46 +105,73 @@ void HdcScreencap::reset_session()
 
 bool HdcScreencap::capture_snapshot(cv::Mat& image)
 {
-    auto file = files_.make_temp_file(".jpeg");
-    if (!file) {
+    cv::Mat captured;
+    const auto outcome = capture_snapshot_via_recv(captured);
+    if (outcome != CaptureOutcome::Success) {
         return false;
     }
-
-    std::string output;
-    const bool command_ok = connection_.run_shell("snapshot_display -f " + hdc_output::shell_quote(file->device_path), 20s, output);
-    if (!command_ok || !hdc_output::snapshot_ok(output)) {
-        LogWarn << "snapshot_display failed" << VAR(command_ok) << VAR(output);
-        files_.remove(*file);
-        return false;
-    }
-    return receive_and_decode(*file, image);
+    return normalize_captured(captured, image);
 }
 
 bool HdcScreencap::capture_screencap(cv::Mat& image)
 {
-    auto file = files_.make_temp_file(".png");
-    if (!file) {
+    cv::Mat captured;
+    if (capture_screencap_via_recv(captured) != CaptureOutcome::Success) {
         return false;
+    }
+    return normalize_captured(captured, image);
+}
+
+HdcScreencap::CaptureOutcome HdcScreencap::capture_snapshot_via_recv(cv::Mat& image)
+{
+    auto slot = files_.make_slot_file(instance_id_, "snap", ".jpeg");
+    if (!slot) {
+        return CaptureOutcome::TransportFailure;
     }
 
     std::string output;
-    const bool command_ok = connection_.run_shell("uitest screenCap -p " + hdc_output::shell_quote(file->device_path), 20s, output);
-    if (!command_ok || !hdc_output::screencap_ok(output)) {
-        LogWarn << "uitest screenCap failed" << VAR(command_ok) << VAR(output);
-        files_.remove(*file);
-        return false;
+    const bool command_ok = connection_.run_shell("snapshot_display -f " + hdc_output::shell_quote(slot->device_path), 20s, output);
+    if (!command_ok && !connection_.connected()) {
+        return CaptureOutcome::Disconnected;
     }
-    return receive_and_decode(*file, image);
+    if (!command_ok || !hdc_output::snapshot_ok(output)) {
+        LogWarn << "snapshot_display failed" << VAR(command_ok) << VAR(output);
+        files_.remove(*slot);
+        return CaptureOutcome::ToolFailure;
+    }
+
+    if (!receive_and_decode_keeping_device(*slot, image)) {
+        return connection_.connected() ? CaptureOutcome::TransportFailure : CaptureOutcome::Disconnected;
+    }
+    return CaptureOutcome::Success;
 }
 
-bool HdcScreencap::capture_and_normalize(bool snapshot, cv::Mat& image)
+HdcScreencap::CaptureOutcome HdcScreencap::capture_screencap_via_recv(cv::Mat& image)
 {
-    cv::Mat captured;
-    const bool captured_ok = snapshot ? capture_snapshot(captured) : capture_screencap(captured);
-    if (!captured_ok) {
-        return false;
+    auto slot = files_.make_slot_file(instance_id_, "cap", ".png");
+    if (!slot) {
+        return CaptureOutcome::TransportFailure;
     }
 
+    std::string output;
+    const bool command_ok = connection_.run_shell("uitest screenCap -p " + hdc_output::shell_quote(slot->device_path), 20s, output);
+    if (!command_ok && !connection_.connected()) {
+        return CaptureOutcome::Disconnected;
+    }
+    if (!command_ok || !hdc_output::screencap_ok(output)) {
+        LogWarn << "uitest screenCap failed" << VAR(command_ok) << VAR(output);
+        files_.remove(*slot);
+        return CaptureOutcome::ToolFailure;
+    }
+
+    if (!receive_and_decode_keeping_device(*slot, image)) {
+        return connection_.connected() ? CaptureOutcome::TransportFailure : CaptureOutcome::Disconnected;
+    }
+    return CaptureOutcome::Success;
+}
+
+bool HdcScreencap::normalize_captured(cv::Mat& captured, cv::Mat& image)
+{
     refresh_physical_size_if_needed(captured.size());
     if (!normalize_physical_size(captured)) {
         return false;
@@ -133,10 +181,10 @@ bool HdcScreencap::capture_and_normalize(bool snapshot, cv::Mat& image)
     return true;
 }
 
-bool HdcScreencap::receive_and_decode(const HdcTempFile& file, cv::Mat& image)
+bool HdcScreencap::receive_and_decode_keeping_device(const HdcTempFile& file, cv::Mat& image)
 {
     std::vector<uint8_t> content;
-    if (!files_.recv(file, content)) {
+    if (!files_.recv_keep_device(file, content)) {
         return false;
     }
 
@@ -146,10 +194,12 @@ bool HdcScreencap::receive_and_decode(const HdcTempFile& file, cv::Mat& image)
     }
     catch (const cv::Exception& e) {
         LogError << "OpenCV threw while decoding the HarmonyOS screenshot" << VAR(file.host_path) << e.what();
+        files_.remove(file);
         return false;
     }
     if (decoded.empty()) {
         LogError << "failed to decode the HarmonyOS screenshot" << VAR(file.host_path) << VAR(content.size());
+        files_.remove(file);
         return false;
     }
 
