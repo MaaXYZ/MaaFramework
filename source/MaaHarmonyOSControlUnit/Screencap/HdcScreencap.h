@@ -34,6 +34,7 @@ private:
 
     mutable std::mutex mutex_;
     std::optional<cv::Size> stable_raw_size_;
+    std::optional<cv::Size> pending_same_aspect_raw_size_;
     std::optional<cv::Size> backoff_raw_size_;
     int refresh_failures_ = 0;
     int frames_since_failure_ = 0;

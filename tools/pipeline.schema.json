@@ -3494,9 +3494,9 @@
             "properties": {
                 "cmd": {
                     "title": "Shell Command Property",
-                    "description": "要执行的 shell 命令。必选。仅对 ADB 控制器有效。",
+                    "description": "要执行的 shell 命令。必选。对 ADB、HarmonyOS 控制器以及实现了 shell 的自定义控制器有效。",
                     "type": "string",
-                    "markdownDescription": "*string*\n\n要执行的 shell 命令。必选。\n\n例如 `getprop ro.build.version.sdk` 或 `settings put global animator_duration_scale 0`。\n\n> 注意：此动作仅对 ADB 控制器有效。"
+                    "markdownDescription": "*string*\n\n要执行的 shell 命令。必选。\n\n例如 `getprop ro.build.version.sdk` 或 `settings put global animator_duration_scale 0`。\n\n> 注意：此动作对 ADB、HarmonyOS 控制器以及实现了 `shell` 的自定义控制器有效。"
                 },
                 "shell_timeout": {
                     "title": "Shell Timeout Property",

@@ -23,7 +23,6 @@ public:
     bool connected() const;
     void disconnect() noexcept;
 
-    std::string effective_serial() const;
     bool run(const std::vector<std::string>& argv, std::chrono::milliseconds timeout, std::string& output) const;
     bool run_shell(const std::string& command, std::chrono::milliseconds timeout, std::string& output) const;
     bool request_uuid(std::string& uuid) const;
@@ -32,6 +31,10 @@ public:
     static std::vector<std::string> parse_targets(std::string_view output);
 
 private:
+    // Returns the serial only while the monitor child process is alive; empty
+    // means the caller must fail fast instead of spawning a dead hdc command.
+    std::string active_serial_or_empty() const;
+
     HdcProcess process_;
     std::string requested_serial_;
 
