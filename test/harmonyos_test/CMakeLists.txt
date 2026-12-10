@@ -35,6 +35,11 @@ set_tests_properties(
     MaaHarmonyOSToolkitTesting
     PROPERTIES TIMEOUT 30
                RUN_SERIAL TRUE
+               # PATH keeps the fake-hdc build dir so the copied fake hdc can load
+               # its DLLs on Windows; the test itself keeps that dir on the PATH it
+               # builds internally (it contains no hdc executable, so discovery is
+               # still isolated).
+               ENVIRONMENT "MAA_TOOLKIT_TEST_DLL_PATH=$<TARGET_FILE_DIR:MaaHarmonyOSFakeHdc>"
                ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:MaaHarmonyOSFakeHdc>")
 
 add_executable(MaaHarmonyOSPipelineTesting main_pipeline.cpp)

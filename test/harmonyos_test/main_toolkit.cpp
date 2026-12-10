@@ -37,6 +37,13 @@ constexpr const char* kFakeHdcName = "hdc";
 constexpr std::string_view kFreshDeviceName = "Fake Model (fake-alpha)";
 constexpr std::string_view kSecondDeviceName = "Fake Model (fake-beta)";
 
+constexpr char kPathSeparator =
+#ifdef _WIN32
+    ';';
+#else
+    ':';
+#endif
+
 std::string environment(const char* name)
 {
 #ifdef _WIN32
@@ -53,6 +60,23 @@ std::string environment(const char* name)
     const char* value = std::getenv(name);
     return value ? std::string(value) : std::string {};
 #endif
+}
+
+// The fake hdc is copied into sandbox dirs on Windows, where the DLLs only load
+// if their build directory stays on PATH. CMake passes it via
+// MAA_TOOLKIT_TEST_DLL_PATH (that directory contains no `hdc` executable, so
+// keeping it on PATH cannot leak a discovery candidate).
+std::string with_fake_hdc_dll_path(std::string path)
+{
+    const std::string dll_dir = environment("MAA_TOOLKIT_TEST_DLL_PATH");
+    if (dll_dir.empty()) {
+        return path;
+    }
+    if (!path.empty()) {
+        path += kPathSeparator;
+    }
+    path += dll_dir;
+    return path;
 }
 
 void set_environment(const char* name, const std::string& value)
@@ -169,7 +193,36 @@ public:
         HARMONYOS_CHECK(!error);
         std::filesystem::copy_file(fake_hdc, path_sdk / kFakeHdcName, std::filesystem::copy_options::overwrite_existing, error);
         HARMONYOS_CHECK(!error);
-        set_environment("PATH", MAA_NS::path_to_utf8_string(path_sdk));
+        set_environment("PATH", with_fake_hdc_dll_path(MAA_NS::path_to_utf8_string(path_sdk)));
+    }
+
+    // Creates an executable `hdc` shell script on PATH that reports one extra,
+    // distinct device. Used on POSIX to prove Find() aggregates candidates
+    // (a first-candidate-only implementation would return 2 instead of 3).
+    void prepare_path_script()
+    {
+        const auto path_sdk = base_ / "path-sdk";
+        std::error_code error;
+        std::filesystem::create_directories(path_sdk, error);
+        HARMONYOS_CHECK(!error);
+        const auto script = path_sdk / "hdc";
+        {
+            std::ofstream out(script, std::ios::binary | std::ios::trunc);
+            out << "#!/bin/sh\n";
+            out << "case \"$*\" in\n";
+            out << "  \"list targets\") echo fake-gamma ;;\n";
+            out << "  *\"param get const.product.model\"*) echo Gamma Model ;;\n";
+            out << "esac\n";
+            out << "exit 0\n";
+            HARMONYOS_CHECK(out.good());
+        }
+        std::filesystem::permissions(
+            script,
+            std::filesystem::perms::owner_exec | std::filesystem::perms::group_exec | std::filesystem::perms::others_exec,
+            std::filesystem::perm_options::add,
+            error);
+        HARMONYOS_CHECK(!error);
+        set_environment("PATH", with_fake_hdc_dll_path(MAA_NS::path_to_utf8_string(path_sdk)));
     }
 
     // Neutralizes every search location except the sandbox itself: SDK env vars
@@ -188,7 +241,7 @@ public:
         set_environment("DEVECO_SDK_HOME", empty_sdk_text);
         set_environment("HARMONYOS_SDK_HOME", empty_sdk_text);
         set_environment("HDC_HOME", empty_sdk_text);
-        set_environment("PATH", MAA_NS::path_to_utf8_string(empty_path));
+        set_environment("PATH", with_fake_hdc_dll_path(MAA_NS::path_to_utf8_string(empty_path)));
         set_environment("HOME", MAA_NS::path_to_utf8_string(empty_home));
     }
 
@@ -417,7 +470,7 @@ void test_cold_start_retries(Sandbox& sandbox, const std::filesystem::path& fake
     }
 }
 
-void test_auto_find_aggregates_and_dedupes(Sandbox& sandbox, const std::filesystem::path& fake_hdc)
+void test_auto_find_dedupes(Sandbox& sandbox, const std::filesystem::path& fake_hdc)
 {
     sandbox.prepare_scenario("find_device");
     sandbox.prepare_auto_sdk(fake_hdc);
@@ -428,13 +481,39 @@ void test_auto_find_aggregates_and_dedupes(Sandbox& sandbox, const std::filesyst
     if (!list) {
         return;
     }
-    // Two working hdc candidates report the same two serials: aggregation must
-    // keep both devices but de-duplicate each serial.
+    // Two working hdc copy candidates report the same two serials: aggregation
+    // must keep both devices but de-duplicate each serial.
     HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceFind(list));
     HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceListSize(list) == 2);
     check_device(MaaToolkitHarmonyOSDeviceListAt(list, 0), kFreshDeviceName, "fake-alpha", kFakeHdcName);
     check_device(MaaToolkitHarmonyOSDeviceListAt(list, 1), kSecondDeviceName, "fake-beta", kFakeHdcName);
     MaaToolkitHarmonyOSDeviceListDestroy(list);
+}
+
+void test_auto_find_aggregates_distinct_serials(Sandbox& sandbox, const std::filesystem::path& fake_hdc)
+{
+#ifndef _WIN32
+    // Candidate 1 (OHOS_SDK_HOME fake hdc) lists alpha+beta; candidate 2 (a PATH
+    // shell script) lists a different serial. A correct aggregate yields 3.
+    sandbox.prepare_scenario("find_device");
+    sandbox.prepare_auto_sdk(fake_hdc);
+    sandbox.prepare_path_script();
+
+    auto* list = MaaToolkitHarmonyOSDeviceListCreate();
+    HARMONYOS_CHECK(list != nullptr);
+    if (!list) {
+        return;
+    }
+    HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceFind(list));
+    HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceListSize(list) == 3);
+    check_device(MaaToolkitHarmonyOSDeviceListAt(list, 0), kFreshDeviceName, "fake-alpha", kFakeHdcName);
+    check_device(MaaToolkitHarmonyOSDeviceListAt(list, 1), kSecondDeviceName, "fake-beta", kFakeHdcName);
+    check_device(MaaToolkitHarmonyOSDeviceListAt(list, 2), "Gamma Model (fake-gamma)", "fake-gamma", "hdc");
+    MaaToolkitHarmonyOSDeviceListDestroy(list);
+#else
+    static_cast<void>(sandbox);
+    static_cast<void>(fake_hdc);
+#endif
 }
 
 void test_no_hdc_available(Sandbox& sandbox)
@@ -496,7 +575,8 @@ int run(const std::filesystem::path& fake_hdc_arg)
     test_model_read_fallback(sandbox, fake_hdc);
     test_cold_start_retries(sandbox, fake_hdc);
     test_no_hdc_available(sandbox);
-    test_auto_find_aggregates_and_dedupes(sandbox, fake_hdc);
+    test_auto_find_dedupes(sandbox, fake_hdc);
+    test_auto_find_aggregates_distinct_serials(sandbox, fake_hdc);
     test_auto_find_via_environment(sandbox, fake_hdc);
 
     if (harmonyos_test_failures == 0) {
