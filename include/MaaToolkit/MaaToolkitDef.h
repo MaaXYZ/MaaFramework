@@ -8,6 +8,9 @@ typedef struct MaaToolkitIOSDeviceList MaaToolkitIOSDeviceList;
 typedef struct MaaToolkitAdbDevice MaaToolkitAdbDevice;
 typedef struct MaaToolkitAdbDeviceList MaaToolkitAdbDeviceList;
 
+typedef struct MaaToolkitHarmonyOSDevice MaaToolkitHarmonyOSDevice;
+typedef struct MaaToolkitHarmonyOSDeviceList MaaToolkitHarmonyOSDeviceList;
+
 typedef struct MaaToolkitDesktopWindow MaaToolkitDesktopWindow;
 typedef struct MaaToolkitDesktopWindowList MaaToolkitDesktopWindowList;
 
