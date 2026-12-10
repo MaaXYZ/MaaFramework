@@ -529,7 +529,7 @@ typedef uint64_t MaaMacOSScreencapMethod;
  * |-----------------|------------------------------------------------|
  * | GlobalEvent     | Injects into the global HID event stream via CGEventPost(kCGHIDEventTap), dispatched by the OS to the front window |
  * | PostToPid       | Directly send to target process using CGEventPostToPid |
- * | Gesture         | Enable gesture swipe, which can send gesture to IOS app at background |
+ * | Gesture         | Posts SkyLight gesture events to native iOS apps in the background (experimental, contact 0 only) |
  */
 typedef uint64_t MaaMacOSInputMethod;
 #define MaaMacOSInputMethod_None 0ULL

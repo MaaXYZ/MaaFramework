@@ -26,6 +26,13 @@ public: // from InputBase
     virtual bool scroll(int dx, int dy) override;
 
 private:
+    enum class State
+    {
+        Idle,
+        Active,
+        ReleasePending,
+    };
+
     struct GestureRoute
     {
         using PostToPid = void (*)(pid_t, CGEventRef);
@@ -40,18 +47,12 @@ private:
 
     virtual bool post_gesture(CGScrollPhase phase, double x, double y, double dx, double dy);
     bool end_gesture();
-    enum class State
-    {
-        Idle,
-        Active,
-        ReleasePending,
-    };
+    uint64_t event_timestamp_ns() const;
+    bool post_event(CGEventRef event, CGPoint local, CGPoint screen) const;
+
     std::mutex gesture_mutex_;
     State state_ = State::Idle;
     bool seed_pending_ = false;
-
-    uint64_t event_timestamp_ns() const;
-    bool post_event(CGEventRef event, CGPoint local, CGPoint screen) const;
 };
 
 MAA_CTRL_UNIT_NS_END

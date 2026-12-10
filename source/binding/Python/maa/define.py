@@ -598,10 +598,10 @@ class MaaMacOSInputMethodEnum(IntEnum):
 
     No default value. Client should choose one as default.
 
-    | Method      | Compatibility | Background Support | Notes                      |
-    |-------------|---------------|--------------------|----------------------------|
-    | GlobalEvent | High          | No                 | Global event injection     |
-    | PostToPid   | Medium        | Yes                | Post event to specific PID |
+    | Method      | Compatibility | Background Support | Notes                                   |
+    |-------------|---------------|--------------------|-----------------------------------------|
+    | GlobalEvent | High          | No                 | Global event injection                  |
+    | PostToPid   | Medium        | Yes                | Post event to specific PID              |
     | Gesture     | Experimental  | Yes                | Native iOS app gestures; contact 0 only |
     """
 

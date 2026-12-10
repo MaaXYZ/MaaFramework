@@ -22,22 +22,36 @@ class EventOwner
 {
 public:
     explicit EventOwner(CGEventRef event = nullptr)
-        : m_event(event)
+        : event_(event)
     {
     }
     ~EventOwner()
     {
-        if (m_event) {
-            CFRelease(m_event);
+        if (event_) {
+            CFRelease(event_);
         }
     }
     EventOwner(const EventOwner&) = delete;
     EventOwner& operator=(const EventOwner&) = delete;
-    CGEventRef get() const { return m_event; }
+    CGEventRef get() const { return event_; }
 
 private:
-    CGEventRef m_event = nullptr;
+    CGEventRef event_ = nullptr;
 };
+
+// Empirical window-point to ScrollDrag gain for native iOS apps on Mac.
+constexpr double GestureScaleX = 620.0 / 463.0;
+constexpr double GestureScaleY = 292.0 / 232.0;
+
+// The private event layout; may change with macOS.
+constexpr CGEventType GestureType = static_cast<CGEventType>(29);
+constexpr CGEventField GestureSubtype = static_cast<CGEventField>(110);
+constexpr CGEventField GesturePhase = static_cast<CGEventField>(132);
+constexpr CGEventField GestureTranslationFlag = static_cast<CGEventField>(135);
+constexpr CGEventField GestureDeltaX = static_cast<CGEventField>(118);
+constexpr CGEventField GestureDeltaY = static_cast<CGEventField>(119);
+constexpr CGEventField TargetWindow = static_cast<CGEventField>(51);
+constexpr int64_t SyntheticTag = 0x4D41414745535452LL;
 }
 
 GestureInput::~GestureInput()
@@ -69,10 +83,6 @@ bool GestureInput::touch_down(int contact, int x, int y, int pressure)
     seed_pending_ = true;
     return true;
 }
-
-// Empirical window-point to ScrollDrag gain for native iOS apps on Mac.
-static constexpr double GestureScaleX = 620.0 / 463.0;
-static constexpr double GestureScaleY = 292.0 / 232.0;
 
 bool GestureInput::touch_move(int contact, int x, int y, int pressure)
 {
@@ -143,22 +153,8 @@ GestureInput::GestureRoute& GestureInput::GestureRoute::get_instance()
     return route;
 }
 
-namespace GestureEventFields
-{
-// The private event layout; may change with macOS.
-constexpr CGEventType GestureType = static_cast<CGEventType>(29);
-constexpr CGEventField GestureSubtype = static_cast<CGEventField>(110);
-constexpr CGEventField GesturePhase = static_cast<CGEventField>(132);
-constexpr CGEventField GestureTranslationFlag = static_cast<CGEventField>(135);
-constexpr CGEventField GestureDeltaX = static_cast<CGEventField>(118);
-constexpr CGEventField GestureDeltaY = static_cast<CGEventField>(119);
-constexpr CGEventField TargetWindow = static_cast<CGEventField>(51);
-constexpr int64_t SyntheticTag = 0x4D41414745535452LL;
-}
-
 bool GestureInput::post_gesture(CGScrollPhase phase, double x, double y, double dx, double dy)
 {
-    using namespace GestureEventFields;
     auto& route = GestureRoute::get_instance();
     if (!route.post || !route.set_window_location) {
         LogError << "SkyLight gesture delivery is unavailable on this macOS system";
@@ -213,12 +209,7 @@ uint64_t GestureInput::event_timestamp_ns() const
 
 bool GestureInput::post_event(CGEventRef event, CGPoint local, CGPoint screen) const
 {
-    using namespace GestureEventFields;
     auto& route = GestureRoute::get_instance();
-    if (!event || !route.post || !route.set_window_location) {
-        LogError << "SkyLight gesture delivery is unavailable on this macOS system.";
-        return false;
-    }
     CGEventSetLocation(event, screen);
     route.set_window_location(event, local);
     CGEventSetIntegerValueField(event, kCGEventTargetUnixProcessID, pid_);
