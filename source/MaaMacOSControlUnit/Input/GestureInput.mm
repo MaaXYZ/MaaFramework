@@ -16,6 +16,30 @@
 
 MAA_CTRL_UNIT_NS_BEGIN
 
+namespace
+{
+class EventOwner
+{
+public:
+    explicit EventOwner(CGEventRef event = nullptr)
+        : m_event(event)
+    {
+    }
+    ~EventOwner()
+    {
+        if (m_event) {
+            CFRelease(m_event);
+        }
+    }
+    EventOwner(const EventOwner&) = delete;
+    EventOwner& operator=(const EventOwner&) = delete;
+    CGEventRef get() const { return m_event; }
+
+private:
+    CGEventRef m_event = nullptr;
+};
+}
+
 GestureInput::~GestureInput()
 {
     touch_up(0);
