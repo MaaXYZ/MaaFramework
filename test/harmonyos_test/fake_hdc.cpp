@@ -35,8 +35,11 @@ namespace
 {
 constexpr std::string_view kDeviceTempDir = "/data/local/tmp/";
 constexpr std::string_view kBundle = "com.example.app";
+constexpr std::string_view kInlineMarker = "__MAA_SNAP_BEGIN__";
+constexpr std::string_view kInlineBeginOutput = "__MAA_SNAP_BEGIN__\n";
+constexpr std::string_view kInlineEndOutput = "__MAA_SNAP_END__\n";
 
-constexpr std::array<std::string_view, 36> kScenarios = {
+constexpr std::array<std::string_view, 41> kScenarios = {
     "connect",
     "auto_single",
     "auto_empty",
@@ -73,6 +76,11 @@ constexpr std::array<std::string_view, 36> kScenarios = {
     "geometry_same_aspect_stale_transition",
     "geometry_runtime_smart_resolution_toggle",
     "pipeline",
+    "screencap_inline_success",
+    "screencap_inline_corrupt_fallback_and_trip",
+    "screencap_inline_transient_both_fail_no_trip",
+    "screencap_slot_reuse_and_cleanup",
+    "screencap_slot_failure_no_stale_frame",
 };
 
 // The "pipeline" scenario renders a deterministic 1128x2444 physical frame with
@@ -211,6 +219,25 @@ bool control_flag(const std::filesystem::path& root, std::string_view name)
     return std::filesystem::exists(root / MAA_NS::path(std::string(name)), error) && !error;
 }
 
+int remove_device_path(const std::filesystem::path& root, const std::filesystem::path& path)
+{
+    // One-shot device-side removal failure: the file stays on the device so the
+    // control unit keeps it registered and inactive()/connect() must retry it.
+    if (control_flag(root, "rm-fail-once")) {
+        std::error_code flag_error;
+        std::filesystem::remove(root / "rm-fail-once", flag_error);
+        std::cout << "[Fail]Error removing file\n";
+        return 0;
+    }
+    std::error_code error;
+    std::filesystem::remove(path, error);
+    if (error) {
+        std::cerr << "fake hdc could not remove the requested file\n";
+        return 65;
+    }
+    return 0;
+}
+
 void close_stdout()
 {
     std::cout.flush();
@@ -258,6 +285,15 @@ int receive_file(const std::filesystem::path& root, std::string_view scenario, c
         std::cout << "[Fail]Error opening file\n";
         return 0;
     }
+    // One-shot receive failure used by the transient inline-fallback case: the
+    // inline path is already broken this frame, so both capture paths fail once
+    // without disabling the fast path for the session.
+    if (control_flag(root, "recv-fail-once")) {
+        std::error_code flag_error;
+        std::filesystem::remove(root / "recv-fail-once", flag_error);
+        std::cout << "[Fail]Error opening file\n";
+        return 0;
+    }
 
     std::error_code error;
     if (!std::filesystem::is_regular_file(*remote, error) || error) {
@@ -270,6 +306,57 @@ int receive_file(const std::filesystem::path& root, std::string_view scenario, c
     }
     std::cout << "File transfer finished\n";
     return 0;
+}
+
+std::optional<std::string> inline_snapshot_path(const std::string& command)
+{
+    constexpr std::string_view prefix = "snapshot_display -f '";
+    if (!command.starts_with(prefix)) {
+        return std::nullopt;
+    }
+    const auto end = command.find('\'', prefix.size());
+    if (end == std::string::npos || end <= prefix.size()) {
+        return std::nullopt;
+    }
+    return command.substr(prefix.size(), end - prefix.size());
+}
+
+int run_inline_snapshot(const std::filesystem::path& root, std::string_view scenario, const std::string& command)
+{
+    const auto remote = inline_snapshot_path(command);
+    const auto path = remote ? map_device_path(root, *remote) : std::nullopt;
+    if (!path || path->extension() != ".jpeg") {
+        std::cerr << "fake hdc could not parse the inline snapshot command\n";
+        return 64;
+    }
+
+    if (scenario == "fallback" || control_flag(root, "snapshot-fail")) {
+        std::cout << "[Fail]snapshot unavailable\n";
+        return remove_device_path(root, *path);
+    }
+
+    const cv::Size default_size = scenario == "pipeline" ? cv::Size(kPipelineWidth, kPipelineHeight) : cv::Size(10, 20);
+    const cv::Size size = read_size_control(root, "snapshot-size").value_or(default_size);
+    if (!write_capture_image(*path, size, scenario)) {
+        return 65;
+    }
+
+    std::cout << "success: snapshot display 0 width: 10, height: 20\n";
+    std::cout << kInlineBeginOutput;
+    if (scenario == "recv_failure" || control_flag(root, "inline-corrupt")) {
+        std::cout << "corrupt payload";
+    }
+    else {
+        std::ifstream input(*path, std::ios::binary);
+        const std::vector<char> bytes { std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>() };
+        if (!input.good() && !input.eof()) {
+            std::cerr << "fake hdc could not read the snapshot file back\n";
+            return 65;
+        }
+        std::cout.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+    }
+    std::cout << kInlineEndOutput << std::flush;
+    return remove_device_path(root, *path);
 }
 
 int run_shell(const std::filesystem::path& root, std::string_view scenario, const std::string& command)
@@ -364,6 +451,9 @@ int run_shell(const std::filesystem::path& root, std::string_view scenario, cons
         std::cout << "DumpLayout saved to:" << *remote << '\n';
         return 0;
     }
+    if (command.find(kInlineMarker) != std::string::npos) {
+        return run_inline_snapshot(root, scenario, command);
+    }
     if (const auto remote = quoted_argument(command, "snapshot_display -f '")) {
         if (scenario == "fallback") {
             std::cout << "[Fail]snapshot unavailable\n";
@@ -383,9 +473,14 @@ int run_shell(const std::filesystem::path& root, std::string_view scenario, cons
         if (!path || path->extension() != ".png") {
             return 65;
         }
+        if (control_flag(root, "screencap-fail")) {
+            std::cout << "[Fail]ScreenCap error\n";
+            return 0;
+        }
         const cv::Size default_size = scenario == "pipeline" ? cv::Size(kPipelineWidth, kPipelineHeight) : cv::Size(10, 20);
         const cv::Size size = read_size_control(root, "snapshot-size").value_or(default_size);
-        const bool written = scenario == "decode_failure" ? write_bytes(*path, "not an image") : write_capture_image(*path, size, scenario);
+        const bool decode_corrupt = scenario == "decode_failure" || control_flag(root, "decode-corrupt");
+        const bool written = decode_corrupt ? write_bytes(*path, "not an image") : write_capture_image(*path, size, scenario);
         if (!written) {
             return 65;
         }
@@ -447,21 +542,7 @@ int run_shell(const std::filesystem::path& root, std::string_view scenario, cons
         if (!path) {
             return 64;
         }
-        // One-shot device-side removal failure: the file stays on the device so
-        // the control unit keeps it registered and inactive() must retry it.
-        if (control_flag(root, "rm-fail-once")) {
-            std::error_code flag_error;
-            std::filesystem::remove(root / "rm-fail-once", flag_error);
-            std::cout << "[Fail]Error removing file\n";
-            return 0;
-        }
-        std::error_code error;
-        std::filesystem::remove(*path, error);
-        if (error) {
-            std::cerr << "fake hdc could not remove the requested file\n";
-            return 65;
-        }
-        return 0;
+        return remove_device_path(root, *path);
     }
 
     std::cerr << "fake hdc received an unknown shell command\n";
