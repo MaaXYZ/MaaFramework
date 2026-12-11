@@ -103,8 +103,13 @@ std::optional<std::string>
         if (!exited) {
             // hdc exit codes are unreliable (a failure can still exit 0 and a
             // successful shell can propagate a nonzero command status), so the
-            // caller judges success by the output text. Keep the output either
-            // way; only a missing stdout is a hard failure here.
+            // caller judges success by the output text. A nonzero exit with no
+            // output at all is the one unambiguous failure: report the hdc as
+            // unusable instead of mistaking it for an empty device list.
+            if (output.empty()) {
+                LogWarn << "hdc command exited unsuccessfully without output" << VAR(hdc_path) << VAR(args);
+                return std::nullopt;
+            }
             LogWarn << "hdc command exited unsuccessfully; judging by its output" << VAR(hdc_path) << VAR(args);
         }
         return output;

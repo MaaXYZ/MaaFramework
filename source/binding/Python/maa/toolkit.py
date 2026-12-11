@@ -265,7 +265,7 @@ class Toolkit:
 
         list_handle = Library.toolkit().MaaToolkitHarmonyOSDeviceListCreate()
 
-        if specified_hdc:
+        if specified_hdc is not None:
             Library.toolkit().MaaToolkitHarmonyOSDeviceFindSpecified(str(specified_hdc).encode(), list_handle)
         else:
             Library.toolkit().MaaToolkitHarmonyOSDeviceFind(list_handle)

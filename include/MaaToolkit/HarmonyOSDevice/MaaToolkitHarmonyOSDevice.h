@@ -51,6 +51,10 @@ extern "C"
     /**
      * @brief Read a discovered device's display name ("<model> (<serial>)" or the
      *        bare serial when the model query failed).
+     *
+     * The returned string is borrowed from the list: it stays valid until the
+     * owning MaaToolkitHarmonyOSDeviceList is destroyed, and the caller must not
+     * free it. The same lifetime applies to GetHdcPath / GetHdcSerial / GetConfig.
      */
     MAA_TOOLKIT_API const char* MaaToolkitHarmonyOSDeviceGetName(const MaaToolkitHarmonyOSDevice* device);
     MAA_TOOLKIT_API const char* MaaToolkitHarmonyOSDeviceGetHdcPath(const MaaToolkitHarmonyOSDevice* device);

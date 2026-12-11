@@ -22,7 +22,8 @@ public:
     };
 
     // Searches the local machine for hdc executables (env vars, PATH, known SDK
-    // install locations) and enumerates online devices through the first usable one.
+    // install locations), aggregates every usable candidate and de-duplicates the
+    // devices by serial; a failing candidate falls through to the next one.
     static Discovery find();
 
     // Enumerates online devices through one explicit hdc executable.
