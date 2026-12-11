@@ -41,7 +41,7 @@ constexpr std::string_view kInlineMarker = "__MAA_SNAP_BEGIN__";
 constexpr std::string_view kInlineBeginOutput = "__MAA_SNAP_BEGIN__\n";
 constexpr std::string_view kInlineEndOutput = "__MAA_SNAP_END__\n";
 
-constexpr std::array<std::string_view, 43> kScenarios = {
+constexpr std::array<std::string_view, 44> kScenarios = {
     "connect",
     "connect_none_method",
     "auto_single",
@@ -68,6 +68,7 @@ constexpr std::array<std::string_view, 43> kScenarios = {
     "activity_recovery",
     "find_device_failure",
     "find_device_exit_empty",
+    "find_device_help_output",
     "framework_sequential_tasks",
     "geometry_aspect_change",
     "geometry_runtime_resolution",
@@ -279,6 +280,12 @@ int list_targets(const std::filesystem::path& root, std::string_view scenario)
         std::error_code flag_error;
         std::filesystem::remove(root / "list-empty-once", flag_error);
         return 0;
+    }
+    if (scenario == "find_device_help_output") {
+        // A failing/incompatible hdc printing usage text: no recognized error
+        // marker, and the first word must not be mistaken for a device serial.
+        std::cout << "Usage: hdc [options] command\n  -t <serial>  target device\n";
+        return 65;
     }
     if (scenario == "find_device_exit_empty") {
         // A hard failure without any stdout: the finder must report "hdc

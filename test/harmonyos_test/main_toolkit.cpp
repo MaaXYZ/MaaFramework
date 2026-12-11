@@ -44,6 +44,21 @@ constexpr char kPathSeparator =
     ':';
 #endif
 
+// On a macOS host with DevEco Studio installed, the finder probes its fixed
+// /Applications/.../hdc path explicitly; no environment override can hide it, so
+// the "exactly these fake devices" expectations cannot hold there. Skip those
+// cases instead of producing a false red (matching the Windows handling).
+[[maybe_unused]] bool host_has_fixed_macos_hdc()
+{
+#if defined(__APPLE__)
+    std::error_code error;
+    return std::filesystem::is_regular_file("/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/toolchains/hdc", error)
+           && !error;
+#else
+    return false;
+#endif
+}
+
 std::string environment(const char* name)
 {
 #ifdef _WIN32
@@ -476,6 +491,13 @@ void test_cold_start_retries(Sandbox& sandbox, const std::filesystem::path& fake
 
 void test_auto_find_dedupes(Sandbox& sandbox, const std::filesystem::path& fake_hdc)
 {
+#ifdef __APPLE__
+    if (host_has_fixed_macos_hdc()) {
+        std::cout << "[" << "test_auto_find_dedupes" << "] skipped: DevEco Studio hdc is installed\n";
+        return;
+    }
+#endif
+
     sandbox.prepare_scenario("find_device");
     sandbox.prepare_auto_sdk(fake_hdc);
     sandbox.prepare_path_sdk(fake_hdc);
@@ -496,6 +518,13 @@ void test_auto_find_dedupes(Sandbox& sandbox, const std::filesystem::path& fake_
 
 void test_auto_find_aggregates_distinct_serials(Sandbox& sandbox, const std::filesystem::path& fake_hdc)
 {
+#ifdef __APPLE__
+    if (host_has_fixed_macos_hdc()) {
+        std::cout << "[" << "test_auto_find_aggregates_distinct_serials" << "] skipped: DevEco Studio hdc is installed\n";
+        return;
+    }
+#endif
+
 #ifndef _WIN32
     // Candidate 1 (OHOS_SDK_HOME fake hdc) lists alpha+beta; candidate 2 (a PATH
     // shell script) lists a different serial. A correct aggregate yields 3.
@@ -522,6 +551,13 @@ void test_auto_find_aggregates_distinct_serials(Sandbox& sandbox, const std::fil
 
 void test_no_hdc_available(Sandbox& sandbox)
 {
+#ifdef __APPLE__
+    if (host_has_fixed_macos_hdc()) {
+        std::cout << "[" << "test_no_hdc_available" << "] skipped: DevEco Studio hdc is installed\n";
+        return;
+    }
+#endif
+
 #ifndef _WIN32
     // All search locations (SDK env vars, PATH, HOME) point at empty sandbox
     // dirs, so Find() must report "hdc unavailable" rather than an empty list.
@@ -543,6 +579,13 @@ void test_no_hdc_available(Sandbox& sandbox)
 
 void test_auto_find_via_environment(Sandbox& sandbox, const std::filesystem::path& fake_hdc)
 {
+#ifdef __APPLE__
+    if (host_has_fixed_macos_hdc()) {
+        std::cout << "[" << "test_auto_find_via_environment" << "] skipped: DevEco Studio hdc is installed\n";
+        return;
+    }
+#endif
+
     sandbox.prepare_scenario("find_device");
     sandbox.prepare_auto_sdk(fake_hdc);
 

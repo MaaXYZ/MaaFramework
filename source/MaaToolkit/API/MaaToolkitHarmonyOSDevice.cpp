@@ -2,6 +2,8 @@
 
 #include "HarmonyOSDevice/HarmonyOSDeviceBuffer.hpp"
 #include "HarmonyOSDevice/HarmonyOSDeviceFinder.h"
+#include <new>
+
 #include "MaaUtils/Logger.h"
 
 namespace
@@ -23,7 +25,12 @@ const char* kEmptyCStr = "";
 
 MaaToolkitHarmonyOSDeviceList* MaaToolkitHarmonyOSDeviceListCreate()
 {
-    return new MaaToolkitHarmonyOSDeviceList;
+    // A C API must never let bad_alloc escape: the header promises NULL.
+    auto* handle = new (std::nothrow) MaaToolkitHarmonyOSDeviceList;
+    if (!handle) {
+        LogError << "failed to allocate a HarmonyOS device list";
+    }
+    return handle;
 }
 
 void MaaToolkitHarmonyOSDeviceListDestroy(MaaToolkitHarmonyOSDeviceList* handle)
@@ -40,7 +47,20 @@ MaaBool MaaToolkitHarmonyOSDeviceFind(MaaToolkitHarmonyOSDeviceList* buffer)
         return false;
     }
 
-    return append_discovery(buffer, MAA_TOOLKIT_NS::HarmonyOSDeviceFinder::find());
+    // Clear before discovery: a filesystem/Boost exception must not leave stale
+    // devices from a previous call in the caller-visible list.
+    buffer->clear();
+    try {
+        return append_discovery(buffer, MAA_TOOLKIT_NS::HarmonyOSDeviceFinder::find());
+    }
+    catch (const std::exception& e) {
+        LogError << "HarmonyOS device discovery threw" << e.what();
+    }
+    catch (...) {
+        LogError << "HarmonyOS device discovery threw an unknown exception";
+    }
+    buffer->clear();
+    return false;
 }
 
 MaaBool MaaToolkitHarmonyOSDeviceFindSpecified(const char* hdc_path, MaaToolkitHarmonyOSDeviceList* buffer)
@@ -55,7 +75,18 @@ MaaBool MaaToolkitHarmonyOSDeviceFindSpecified(const char* hdc_path, MaaToolkitH
         return false;
     }
 
-    return append_discovery(buffer, MAA_TOOLKIT_NS::HarmonyOSDeviceFinder::find_specified(MAA_NS::path(hdc_path)));
+    buffer->clear();
+    try {
+        return append_discovery(buffer, MAA_TOOLKIT_NS::HarmonyOSDeviceFinder::find_specified(MAA_NS::path(hdc_path)));
+    }
+    catch (const std::exception& e) {
+        LogError << "HarmonyOS device discovery threw" << e.what();
+    }
+    catch (...) {
+        LogError << "HarmonyOS device discovery threw an unknown exception";
+    }
+    buffer->clear();
+    return false;
 }
 
 MaaSize MaaToolkitHarmonyOSDeviceListSize(const MaaToolkitHarmonyOSDeviceList* list)

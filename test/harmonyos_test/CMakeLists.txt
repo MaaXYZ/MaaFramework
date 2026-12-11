@@ -69,6 +69,7 @@ set(fake_hdc_cases
     find_device
     find_device_failure
     find_device_exit_empty
+    find_device_help_output
     snapshot
     screencap
     fallback

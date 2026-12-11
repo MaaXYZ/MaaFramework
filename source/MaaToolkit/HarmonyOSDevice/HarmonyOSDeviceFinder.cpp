@@ -57,6 +57,14 @@ bool looks_like_error(std::string_view output)
     return std::ranges::any_of(kMarkers, [&](std::string_view marker) { return lower.find(marker) != std::string::npos; });
 }
 
+bool looks_like_help(std::string_view output)
+{
+    std::string lower(output);
+    std::ranges::transform(lower, lower.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+    constexpr std::string_view kMarkers[] = { "usage", "help", "options:", "command line" };
+    return std::ranges::any_of(kMarkers, [&](std::string_view marker) { return lower.find(marker) != std::string::npos; });
+}
+
 std::vector<std::string> parse_targets(std::string_view output)
 {
     std::vector<std::string> targets;
@@ -77,9 +85,24 @@ std::vector<std::string> parse_targets(std::string_view output)
     return targets;
 }
 
-// Runs one bounded hdc command and returns its stdout on a clean exit.
-std::optional<std::string>
-    run_hdc(const std::filesystem::path& hdc_path, const std::vector<std::string>& args, std::chrono::milliseconds timeout)
+enum class HdcRunStatus
+{
+    ok,
+    exited_nonzero,
+    timed_out,
+    failed,
+};
+
+struct HdcRunResult
+{
+    HdcRunStatus status = HdcRunStatus::failed;
+    std::string output;
+};
+
+// Runs one bounded hdc command. The caller needs to distinguish a timeout (do
+// not retry: the budget would double) from a fast, clean empty answer (the cold
+// server case that is worth one retry).
+HdcRunResult run_hdc(const std::filesystem::path& hdc_path, const std::vector<std::string>& args, std::chrono::milliseconds timeout)
 {
     using namespace std::chrono_literals;
     try {
@@ -91,28 +114,20 @@ std::optional<std::string>
         if (stream.running()) {
             LogWarn << "hdc command did not exit before its timeout" << VAR(hdc_path) << VAR(args) << VAR(timeout);
             std::ignore = stream.release();
-            return std::nullopt;
+            return { HdcRunStatus::timed_out, {} };
         }
         std::string output = stream.read(1s);
         const bool complete = stream.eof();
         const bool exited = stream.release();
         if (!complete) {
             LogWarn << "hdc command output was incomplete" << VAR(hdc_path) << VAR(args);
-            return std::nullopt;
+            return { HdcRunStatus::failed, std::move(output) };
         }
-        if (!exited) {
-            // hdc exit codes are unreliable (a failure can still exit 0 and a
-            // successful shell can propagate a nonzero command status), so the
-            // caller judges success by the output text. A nonzero exit with no
-            // output at all is the one unambiguous failure: report the hdc as
-            // unusable instead of mistaking it for an empty device list.
-            if (output.empty()) {
-                LogWarn << "hdc command exited unsuccessfully without output" << VAR(hdc_path) << VAR(args);
-                return std::nullopt;
-            }
-            LogWarn << "hdc command exited unsuccessfully; judging by its output" << VAR(hdc_path) << VAR(args);
-        }
-        return output;
+        // hdc exit codes are unreliable (a failure can still exit 0 and a
+        // successful shell can propagate a nonzero command status), so most
+        // judgement is left to the output text; the caller still inspects the
+        // status to distinguish timeouts from fast failures.
+        return { exited ? HdcRunStatus::ok : HdcRunStatus::exited_nonzero, std::move(output) };
     }
     catch (const std::exception& e) {
         LogError << "failed to run hdc" << VAR(hdc_path) << VAR(args) << e.what();
@@ -120,7 +135,7 @@ std::optional<std::string>
     catch (...) {
         LogError << "failed to run hdc" << VAR(hdc_path) << VAR(args);
     }
-    return std::nullopt;
+    return { HdcRunStatus::failed, {} };
 }
 
 std::optional<std::filesystem::path> environment_path(const char* name)
@@ -177,10 +192,12 @@ void append_versioned_sdk_candidates(
     if (error) {
         return;
     }
-    for (const auto& entry : iterator) {
-        if (entry.is_directory(error) && !error) {
-            append_candidate(candidates, seen, entry.path() / "toolchains" / hdc_executable_name());
+    const std::filesystem::directory_iterator end;
+    while (!error && iterator != end) {
+        if (iterator->is_directory(error) && !error) {
+            append_candidate(candidates, seen, iterator->path() / "toolchains" / hdc_executable_name());
         }
+        iterator.increment(error);
     }
 }
 
@@ -247,32 +264,38 @@ std::optional<std::vector<std::string>> HarmonyOSDeviceFinder::list_targets(cons
 {
     // hdc 3.2.0f may answer the very first command of a freshly restarted server
     // with rc=0 and empty stdout; one bounded retry keeps discovery usable on a
-    // cold server without hiding a genuinely broken hdc.
+    // cold server. A timeout is NOT retried: that would double the blocking
+    // budget, and an exited-uncleanly-with-empty-output hdc is unavailable.
     bool saw_clean_output = false;
     for (int attempt = 0; attempt < 2; ++attempt) {
-        const auto output = run_hdc(hdc_path, { "list", "targets" }, std::chrono::milliseconds(20000));
-        if (!output) {
+        auto result = run_hdc(hdc_path, { "list", "targets" }, std::chrono::milliseconds(20000));
+        if (result.status == HdcRunStatus::timed_out) {
+            LogWarn << "hdc list targets timed out; not retrying" << VAR(hdc_path);
+            return std::nullopt;
+        }
+        if (result.status == HdcRunStatus::failed) {
             continue;
         }
-        if (looks_like_error(*output)) {
-            LogWarn << "hdc list targets returned an error" << VAR(hdc_path) << VAR(attempt);
+        if (result.status == HdcRunStatus::exited_nonzero && trim(result.output).empty()) {
+            LogWarn << "hdc list targets exited unsuccessfully without output" << VAR(hdc_path) << VAR(attempt);
+            return std::nullopt;
+        }
+        if (looks_like_error(result.output) || looks_like_help(result.output)) {
+            LogWarn << "hdc list targets returned an error/help text" << VAR(hdc_path) << VAR(attempt);
             continue;
         }
-        if (trim(*output).empty()) {
-            // A cold hdc server may answer the first command with rc=0 and empty
-            // stdout; retry once before concluding that no device is online.
+        if (trim(result.output).empty()) {
             LogWarn << "hdc list targets returned no output" << VAR(hdc_path) << VAR(attempt);
             saw_clean_output = true;
             continue;
         }
-        return parse_targets(*output);
+        return parse_targets(result.output);
     }
     if (saw_clean_output) {
         // The command ran cleanly but never reported a target: "hdc works, no
         // device online" rather than "hdc unavailable".
         return std::vector<std::string> {};
     }
-    // Every attempt was a hard failure (or hdc never executed): unavailable.
     return std::nullopt;
 }
 
@@ -291,12 +314,16 @@ HarmonyOSDevice HarmonyOSDeviceFinder::probe_device(const std::filesystem::path&
     // discovery never grabs the device-side uitest service nor pays a connection
     // handshake. An empty or failed read keeps the bare serial as the name.
     for (int attempt = 0; attempt < 2; ++attempt) {
-        const auto output = run_hdc(hdc_path, { "-t", serial, "shell", "param get const.product.model" }, std::chrono::milliseconds(20000));
-        if (!output || looks_like_error(*output)) {
+        auto result = run_hdc(hdc_path, { "-t", serial, "shell", "param get const.product.model" }, std::chrono::milliseconds(20000));
+        if (result.status == HdcRunStatus::timed_out) {
+            LogWarn << "HarmonyOS device model query timed out; keeping the serial as name" << VAR(hdc_path) << VAR(serial);
+            return device;
+        }
+        if (result.status == HdcRunStatus::failed || looks_like_error(result.output) || looks_like_help(result.output)) {
             LogWarn << "failed to read the HarmonyOS device model" << VAR(hdc_path) << VAR(serial) << VAR(attempt);
             continue;
         }
-        const std::string model = trim(*output);
+        const std::string model = trim(result.output);
         if (!model.empty()) {
             device.name = std::format("{} ({})", model, serial);
             return device;

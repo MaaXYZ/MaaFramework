@@ -639,6 +639,17 @@ void test_find_device_exit_empty(Fixture& fixture)
     HARMONYOS_CHECK(devices == std::vector<std::string> { "unchanged" });
 }
 
+void test_find_device_help_output(Fixture& fixture)
+{
+    Unit unit(fixture);
+    if (!unit) {
+        return;
+    }
+    std::vector<std::string> devices { "unchanged" };
+    HARMONYOS_CHECK(!unit->find_device(devices));
+    HARMONYOS_CHECK(devices == std::vector<std::string> { "unchanged" });
+}
+
 void test_capture(Fixture& fixture, bool snapshot)
 {
     const auto method = snapshot ? MaaHarmonyOSScreencapMethod_SnapshotDisplayAndRecv : MaaHarmonyOSScreencapMethod_ScreenCap;
@@ -1469,6 +1480,9 @@ int main(int argc, char** argv)
     }
     else if (scenario == "find_device_exit_empty") {
         test_find_device_exit_empty(fixture);
+    }
+    else if (scenario == "find_device_help_output") {
+        test_find_device_help_output(fixture);
     }
     else if (scenario == "snapshot" || scenario == "screencap") {
         test_capture(fixture, scenario == "snapshot");
