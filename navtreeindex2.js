@@ -1,5 +1,6 @@
 var NAVTREEINDEX2 =
 {
+"MaaResource_8h.html#a686b581740db7d280be58316abe59267":[4,0,0,3,1,3,6],
 "MaaResource_8h.html#a6f8112725945067b40e05956d86388de":[4,0,0,3,1,3,13],
 "MaaResource_8h.html#a8585514c308fa0e9004e26ccd9ec240a":[4,0,0,3,1,3,15],
 "MaaResource_8h.html#a85923050e7b1f1b2106fe40e86f01171":[4,0,0,3,1,3,23],
@@ -248,6 +249,5 @@ var NAVTREEINDEX2 =
 "classLinuxControlUnitAPI.html#a4f49411b32a419853bbdaf0a4cfa95bd":[3,0,12,0],
 "classMacOSControlUnitAPI.html":[3,0,15],
 "classMacOSControlUnitAPI.html#a62a0ebb041578bd19ed911bab5f6f9fe":[3,0,15,0],
-"classRelativeMovableUnit.html":[3,0,29],
-"classRelativeMovableUnit.html#a10e75b7e6c9ee64ea6686dee3440239d":[3,0,29,0]
+"classRelativeMovableUnit.html":[3,0,29]
 };

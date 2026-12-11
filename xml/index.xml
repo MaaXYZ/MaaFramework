@@ -576,6 +576,7 @@
     <member refid="MaaDef_8h_1af14dd44b20e4b0ce26c8e48c611236b4" kind="define"><name>MaaMacOSInputMethod_None</name></member>
     <member refid="MaaDef_8h_1aeeb5f700b6826581d1d3ec7b2271561d" kind="define"><name>MaaMacOSInputMethod_GlobalEvent</name></member>
     <member refid="MaaDef_8h_1a54494f426182d7a0b0d7ac5caca2620d" kind="define"><name>MaaMacOSInputMethod_PostToPid</name></member>
+    <member refid="MaaDef_8h_1a26e753609088ddec71cf726541c18b54" kind="define"><name>MaaMacOSInputMethod_Gesture</name></member>
     <member refid="MaaDef_8h_1af49a21cfe80eab54b93056ffc81a9471" kind="define"><name>MaaLinuxScreencapMethod_None</name></member>
     <member refid="MaaDef_8h_1a66d3f4a7bd2ee6634fd6dbab8ed450f9" kind="define"><name>MaaLinuxScreencapMethod_Wlr</name></member>
     <member refid="MaaDef_8h_1adaf08624f6301a0596c34d9f6dbb5509" kind="define"><name>MaaLinuxScreencapMethod_ExtImage</name></member>

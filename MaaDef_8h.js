@@ -61,6 +61,7 @@ var MaaDef_8h =
     [ "MaaMacOSInputMethod_None", "MaaDef_8h.html#af14dd44b20e4b0ce26c8e48c611236b4", null ],
     [ "MaaMacOSInputMethod_GlobalEvent", "MaaDef_8h.html#aeeb5f700b6826581d1d3ec7b2271561d", null ],
     [ "MaaMacOSInputMethod_PostToPid", "MaaDef_8h.html#a54494f426182d7a0b0d7ac5caca2620d", null ],
+    [ "MaaMacOSInputMethod_Gesture", "MaaDef_8h.html#a26e753609088ddec71cf726541c18b54", null ],
     [ "MaaLinuxScreencapMethod_None", "MaaDef_8h.html#af49a21cfe80eab54b93056ffc81a9471", null ],
     [ "MaaLinuxScreencapMethod_Wlr", "MaaDef_8h.html#a66d3f4a7bd2ee6634fd6dbab8ed450f9", null ],
     [ "MaaLinuxScreencapMethod_ExtImage", "MaaDef_8h.html#adaf08624f6301a0596c34d9f6dbb5509", null ],

@@ -241,6 +241,8 @@ Macros</h2></td></tr>
 <tr class="separator:aeeb5f700b6826581d1d3ec7b2271561d"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a54494f426182d7a0b0d7ac5caca2620d" id="r_a54494f426182d7a0b0d7ac5caca2620d"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a54494f426182d7a0b0d7ac5caca2620d">MaaMacOSInputMethod_PostToPid</a>&#160;&#160;&#160;(1ULL &lt;&lt; 1)</td></tr>
 <tr class="separator:a54494f426182d7a0b0d7ac5caca2620d"><td class="memSeparator" colspan="2">&#160;</td></tr>
+<tr class="memitem:a26e753609088ddec71cf726541c18b54" id="r_a26e753609088ddec71cf726541c18b54"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a26e753609088ddec71cf726541c18b54">MaaMacOSInputMethod_Gesture</a>&#160;&#160;&#160;(1ULL &lt;&lt; 2)</td></tr>
+<tr class="separator:a26e753609088ddec71cf726541c18b54"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:af49a21cfe80eab54b93056ffc81a9471" id="r_af49a21cfe80eab54b93056ffc81a9471"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af49a21cfe80eab54b93056ffc81a9471">MaaLinuxScreencapMethod_None</a>&#160;&#160;&#160;0ULL</td></tr>
 <tr class="separator:af49a21cfe80eab54b93056ffc81a9471"><td class="memSeparator" colspan="2">&#160;</td></tr>
 <tr class="memitem:a66d3f4a7bd2ee6634fd6dbab8ed450f9" id="r_a66d3f4a7bd2ee6634fd6dbab8ed450f9"><td class="memItemLeft" align="right" valign="top">#define&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a66d3f4a7bd2ee6634fd6dbab8ed450f9">MaaLinuxScreencapMethod_Wlr</a>&#160;&#160;&#160;1ULL</td></tr>
@@ -1431,6 +1433,20 @@ Enumerations</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">#define MaaMacOSInputMethod_PostToPid&#160;&#160;&#160;(1ULL &lt;&lt; 1)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+</div>
+</div>
+<a id="a26e753609088ddec71cf726541c18b54" name="a26e753609088ddec71cf726541c18b54"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a26e753609088ddec71cf726541c18b54">&#9670;&#160;</a></span>MaaMacOSInputMethod_Gesture</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">#define MaaMacOSInputMethod_Gesture&#160;&#160;&#160;(1ULL &lt;&lt; 2)</td>
         </tr>
       </table>
 </div><div class="memdoc">
@@ -2750,7 +2766,9 @@ Enumerations</h2></td></tr>
 <tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone">GlobalEvent   </td><td class="markdownTableBodyNone">Injects into the global HID event stream via CGEventPost(kCGHIDEventTap), dispatched by the OS to the front window    </td></tr>
 <tr class="markdownTableRowEven">
-<td class="markdownTableBodyNone">PostToPid   </td><td class="markdownTableBodyNone">Directly send to target process using CGEventPostToPid   </td></tr>
+<td class="markdownTableBodyNone">PostToPid   </td><td class="markdownTableBodyNone">Directly send to target process using CGEventPostToPid    </td></tr>
+<tr class="markdownTableRowOdd">
+<td class="markdownTableBodyNone">Gesture   </td><td class="markdownTableBodyNone">Posts SkyLight gesture events to native iOS apps in the background (experimental, contact 0 only)   </td></tr>
 </table>
 
 </div>
@@ -3290,7 +3308,7 @@ Enumerations</h2></td></tr>
 <div id="nav-path" class="navpath"><!-- id is needed for treeview function! -->
   <ul>
     <li class="navelem"><a class="el" href="dir_d44c64559bbebec7f509842c48db8b23.html">include</a></li><li class="navelem"><a class="el" href="dir_370cd1367c21b1a87c5c9c6803b8d0b9.html">MaaFramework</a></li><li class="navelem"><a class="el" href="MaaDef_8h.html">MaaDef.h</a></li>
-    <li class="footer">Generated on Wed Dec 9 2026 for MaaFramework by <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.12.0 </li>
+    <li class="footer">Generated on Fri Dec 11 2026 for MaaFramework by <a href="https://www.doxygen.org/index.html"><img class="footer" src="doxygen.svg" width="104" height="31" alt="doxygen"/></a> 1.12.0 </li>
   </ul>
 </div>
 </body>
