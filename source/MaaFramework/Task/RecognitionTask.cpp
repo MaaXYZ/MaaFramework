@@ -66,7 +66,7 @@ MaaRecoId RecognitionTask::run_impl()
     node_cb_detail["node_details"] = result;
     node_cb_detail["reco_details"] = reco;
     node_cb_detail["action_details"] = nullptr;
-    const bool cancelled = context_->need_to_stop();
+    const bool cancelled = externally_stopped();
     node_cb_detail["reason"] = cancelled ? "cancelled" : (hit ? "completed" : "unknown");
     notify(
         cancelled ? MaaMsg_Node_RecognitionNode_Cancelled

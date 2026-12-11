@@ -1,6 +1,6 @@
 declare global {
     namespace maa {
-        const Status: Record<'Invalid' | 'Pending' | 'Running' | 'Succeeded' | 'Failed', Status>
+        const Status: Record<'Invalid' | 'Pending' | 'Running' | 'Succeeded' | 'Failed' | 'Cancelled', Status>
 
         /**
          * Adb screencap method flags.
@@ -57,6 +57,15 @@ declare global {
             'AdbShell' | 'MinitouchAndAdbKey' | 'Maatouch' | 'EmulatorExtras' | 'All' | 'Default',
             ScreencapOrInputMethods
         >
+
+        /** HarmonyOS HDC capture flags. SnapshotDisplayAndRecv is preferred before ScreenCap. */
+        const HarmonyOSScreencapMethod: Record<
+            'SnapshotDisplayAndRecv' | 'ScreenCap' | 'All' | 'Default',
+            ScreencapOrInputMethods
+        >
+
+        /** HarmonyOS HDC Shell input flags. Independent down/up primitives are unsupported. */
+        const HarmonyOSInputMethod: Record<'HdcShell' | 'All' | 'Default', ScreencapOrInputMethods>
 
         const IOSConnectionMethod: Record<'Auto' | 'USB' | 'WiFi', number>
 

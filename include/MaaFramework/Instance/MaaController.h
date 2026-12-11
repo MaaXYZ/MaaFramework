@@ -30,6 +30,21 @@ extern "C"
         const char* agent_path);
 
     /**
+     * Create a HarmonyOS controller using an HDC executable supplied by the integrator.
+     * An empty hdc_serial requires exactly one device in `hdc list targets`.
+     * config must be a JSON object and is currently reserved rather than consumed.
+     * agent_path is reserved for a future device-side agent and may be empty.
+     * Independent touch down/move/up and key down/up fail explicitly.
+     */
+    MAA_FRAMEWORK_API MaaController* MaaHarmonyOSControllerCreate(
+        const char* hdc_path,
+        const char* hdc_serial,
+        MaaHarmonyOSScreencapMethod screencap_methods,
+        MaaHarmonyOSInputMethod input_methods,
+        const char* config,
+        const char* agent_path);
+
+    /**
      * Create an iOS controller using a running XDeviceBridge server.
      * udid is required; transport and capture selections use their iOS enums.
      * config_json: optional server_port (XDB_PORT or 17423), wifi_address, wifi_port (49152),
@@ -88,6 +103,14 @@ extern "C"
      *       library's TouchArgs must carry contact.
      */
     MAA_FRAMEWORK_API MaaController* MaaAndroidNativeControllerCreate(const char* config_json);
+
+    /**
+     * @brief Create a controller for a listening IPC Controller Provider.
+     * @param connection UTF-8 JSON containing a loopback TCP endpoint and a nonempty token.
+     * @return A controller that owns a copy of the connection details, or NULL for an invalid connection string.
+     * @note MaaControllerPostConnection performs the handshake. Treat the connection string as a credential.
+     */
+    MAA_FRAMEWORK_API MaaController* MaaIpcControllerCreate(const char* connection);
 
     /// Borrows the frozen callback table, its functions and controller_arg until the last control unit reference is released.
     MAA_FRAMEWORK_API MaaController* MaaCustomControllerCreate(MaaCustomControllerCallbacks* controller, void* controller_arg);
@@ -339,6 +362,8 @@ extern "C"
      * @return The control id of the inactive action.
      *
      * @note For Win32 controllers, this restores window position (removes topmost) and unblocks user input.
+     * @note For HarmonyOS controllers, this attempts temporary-file cleanup while keeping the device connection and monitor alive
+     * (the monitor is stopped on destruction or explicit reconnect).
      * @note For other controllers, this is a no-op that always succeeds.
      */
     MAA_FRAMEWORK_API MaaCtrlId MaaControllerPostInactive(MaaController* ctrl);
@@ -351,7 +376,8 @@ extern "C"
      * @param timeout Timeout in milliseconds. Default is 20000 (20 seconds).
      * @return The control id of the shell action.
      *
-     * @note Supported by ADB controllers and custom controllers that implement the shell callback.
+     * @note Supported by ADB, HarmonyOS and custom controllers that implement the shell callback.
+     *       HarmonyOS success reports transport completion, not the device-side exit status.
      * @see MaaControllerGetShellOutput
      */
     MAA_FRAMEWORK_API MaaCtrlId MaaControllerPostShell(MaaController* ctrl, const char* cmd, int64_t timeout);

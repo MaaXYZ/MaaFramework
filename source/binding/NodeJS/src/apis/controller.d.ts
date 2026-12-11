@@ -270,6 +270,18 @@ declare global {
             static find(adb?: string): Promise<AdbDevice[] | null>
         }
 
+        /** Minimal HarmonyOS HDC controller. An empty serial requires exactly one device. */
+        class HarmonyOSController extends Controller {
+            constructor(
+                hdc_path: string,
+                hdc_serial: string,
+                screencap_methods?: ScreencapOrInputMethods,
+                input_methods?: ScreencapOrInputMethods,
+                config?: string,
+                agent_path?: string,
+            )
+        }
+
         type IOSDevice = [name: string, udid: string, screencap_methods: ScreencapOrInputMethods, connections_json: string, state: string]
 
         /** Uses xdb Server. Credentials remain in xdb. Controller config accepts
@@ -280,6 +292,17 @@ declare global {
             static find(timeout_ms?: number, config?: string, connection_method?: number): Promise<IOSDevice[] | null>
             constructor(udid: string, screencap_method?: ScreencapOrInputMethods,
                 connection_method?: number, config?: string)
+        }
+
+        /** Connect using the connection string supplied by a Controller Provider. */
+        class IpcController extends Controller {
+            constructor(connection: string)
+        }
+
+        interface Win32ChildSession {
+            readonly connection: string
+            /** Release the bound tasker and controller before destroying this session. */
+            destroy(): void
         }
 
         type DesktopDevice = [handle: DesktopHandle, class_name: string, window_name: string]
@@ -293,6 +316,7 @@ declare global {
             )
 
             static find(): Promise<DesktopDevice[] | null>
+            static start_child_session_provider(): Promise<Win32ChildSession | null>
         }
 
         class MacOSController extends Controller {

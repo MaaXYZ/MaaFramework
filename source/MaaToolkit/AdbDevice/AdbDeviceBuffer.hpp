@@ -11,6 +11,10 @@
 #include "MaaUtils/Logger.h"
 #include "MaaUtils/Platform.h"
 
+MAA_CTRL_UNIT_NS_BEGIN
+class AdbControlUnitAPI;
+MAA_CTRL_UNIT_NS_END
+
 MAA_TOOLKIT_NS_BEGIN
 
 struct AdbDevice
@@ -22,7 +26,15 @@ struct AdbDevice
     MaaAdbInputMethod input_methods = MaaAdbInputMethod_None;
     json::object config;
 
+    bool detect_config(MAA_CTRL_UNIT_NS::AdbControlUnitAPI& control_unit);
+
     MEO_TOJSON(name, adb_path, serial, screencap_methods, input_methods, config);
+
+private:
+    bool request_waydroid_config(MAA_CTRL_UNIT_NS::AdbControlUnitAPI& control_unit);
+    bool request_androws_config(MAA_CTRL_UNIT_NS::AdbControlUnitAPI& control_unit);
+    bool request_avd_config(MAA_CTRL_UNIT_NS::AdbControlUnitAPI& control_unit);
+    bool request_vivo_orientation_config(MAA_CTRL_UNIT_NS::AdbControlUnitAPI& control_unit);
 };
 
 class AdbDeviceBuffer : public MaaToolkitAdbDevice

@@ -39,6 +39,23 @@ struct WeChatOCRSession::Impl
     abi::Destroy destroy = nullptr;
     uint32_t request_timeout_ms = 10000;
 
+    template <typename T>
+    bool resolve(const char* name, T& function) const
+    {
+#ifdef _WIN32
+        function = reinterpret_cast<T>(GetProcAddress(module, name));
+#elif defined(__linux__) && !defined(__ANDROID__)
+        function = reinterpret_cast<T>(dlsym(module, name));
+#else
+        function = nullptr;
+#endif
+        if (!function) {
+            LogError << "Missing WeChatOCR SDK symbol" << VAR(name);
+            return false;
+        }
+        return true;
+    }
+
     ~Impl()
     {
         if (engine && destroy) {
@@ -144,24 +161,6 @@ bool uint_option(const json::value& config, const char* key, uint32_t& output)
     output = static_cast<uint32_t>(*value);
     return true;
 }
-
-template <typename Module, typename T>
-bool resolve(Module module, const char* name, T& function)
-{
-#ifdef _WIN32
-    function = reinterpret_cast<T>(GetProcAddress(module, name));
-#elif defined(__linux__) && !defined(__ANDROID__)
-    function = reinterpret_cast<T>(dlsym(module, name));
-#else
-    (void)module;
-    function = nullptr;
-#endif
-    if (!function) {
-        LogError << "Missing WeChatOCR SDK symbol" << VAR(name);
-        return false;
-    }
-    return true;
-}
 }
 
 std::shared_ptr<WeChatOCRSession> WeChatOCRSession::create(const json::value& config)
@@ -253,12 +252,11 @@ std::shared_ptr<WeChatOCRSession> WeChatOCRSession::create(const json::value& co
     }
 #endif
     abi::Version version = nullptr;
-    if (!resolve(impl->module, "wco_version", version) || !resolve(impl->module, "wco_last_error", impl->last_error)
-        || !resolve(impl->module, "wco_create", impl->create) || !resolve(impl->module, "wco_recognize", impl->recognize)
-        || !resolve(impl->module, "wco_get_capabilities", impl->capabilities)
-        || !resolve(impl->module, "wco_result_line_count", impl->line_count)
-        || !resolve(impl->module, "wco_result_get_info", impl->get_info) || !resolve(impl->module, "wco_result_get_line", impl->get_line)
-        || !resolve(impl->module, "wco_result_destroy", impl->result_destroy) || !resolve(impl->module, "wco_destroy", impl->destroy)) {
+    if (!impl->resolve("wco_version", version) || !impl->resolve("wco_last_error", impl->last_error)
+        || !impl->resolve("wco_create", impl->create) || !impl->resolve("wco_recognize", impl->recognize)
+        || !impl->resolve("wco_get_capabilities", impl->capabilities) || !impl->resolve("wco_result_line_count", impl->line_count)
+        || !impl->resolve("wco_result_get_info", impl->get_info) || !impl->resolve("wco_result_get_line", impl->get_line)
+        || !impl->resolve("wco_result_destroy", impl->result_destroy) || !impl->resolve("wco_destroy", impl->destroy)) {
         return nullptr;
     }
     const char* sdk_version = version();
@@ -267,7 +265,7 @@ std::shared_ptr<WeChatOCRSession> WeChatOCRSession::create(const json::value& co
         return nullptr;
     }
     const bool use_auto = runtime_dir.empty() || !search_roots.empty();
-    if (use_auto && !resolve(impl->module, "wco_create_auto", impl->create_auto)) {
+    if (use_auto && !impl->resolve("wco_create_auto", impl->create_auto)) {
         LogError << "WeChatOCR auto discovery requires SDK 0.2.0 or newer";
         return nullptr;
     }

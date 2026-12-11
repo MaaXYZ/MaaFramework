@@ -71,7 +71,7 @@
 
 /**
  * @{
- * @brief Message for the task.
+ * @brief Message for the task. Terminal messages also include status (MaaStatus) and reason (string).
  *
  * details_json: {
  *     task_id: number,
@@ -83,6 +83,7 @@
 #define MaaMsg_Tasker_Task_Starting ("Tasker.Task.Starting")
 #define MaaMsg_Tasker_Task_Succeeded ("Tasker.Task.Succeeded")
 #define MaaMsg_Tasker_Task_Failed ("Tasker.Task.Failed")
+#define MaaMsg_Tasker_Task_Cancelled ("Tasker.Task.Cancelled")
 /// @}
 
 /**

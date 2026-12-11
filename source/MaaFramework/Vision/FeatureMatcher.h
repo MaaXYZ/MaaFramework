@@ -43,6 +43,7 @@ private:
     void cherry_pick();
 
 private:
+    cv::Mat create_roi_mask() const;
     cv::Ptr<cv::Feature2D> create_detector() const;
     std::pair<std::vector<cv::KeyPoint>, cv::Mat> detect(const cv::Mat& image, const cv::Mat& mask) const;
 

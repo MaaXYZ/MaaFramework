@@ -4,6 +4,7 @@
 #include <string>
 
 struct DBusConnection;
+struct DBusMessage;
 
 struct MaaToolkitPortalHelper
 {
@@ -22,7 +23,15 @@ public:
     void set_restore_token(const char* token);
 
 private:
-    bool dbus_open_pipewire_remote(DBusConnection* conn);
+    void dbus_close_object(const std::string& path, const char* interface);
+    bool dbus_wait_for_signal(
+        const std::string& request_path,
+        uint32_t& response,
+        const char* extract_key,
+        std::string& out_value,
+        const std::string& session_path = { });
+    DBusMessage* dbus_call_pending(const char* method_name, DBusMessage* msg);
+    bool dbus_open_pipewire_remote();
 
     DBusConnection* dbus_connection_ = nullptr;
     std::string dbus_session_handle_;

@@ -11,6 +11,7 @@
 MAA_CTRL_UNIT_NS_BEGIN
 class ControlUnitAPI;
 class AdbControlUnitAPI;
+class HarmonyOSControlUnitAPI;
 class IOSControlUnitAPI;
 class IOSDeviceAPI;
 class Win32ControlUnitAPI;
@@ -44,6 +45,24 @@ private:
     inline static const std::string destroy_func_name_ = "MaaAdbControlUnitDestroy";
 };
 
+class HarmonyOSControlUnitLibraryHolder : public LibraryHolder<HarmonyOSControlUnitLibraryHolder>
+{
+public:
+    static std::shared_ptr<MAA_CTRL_UNIT_NS::HarmonyOSControlUnitAPI> create_control_unit(
+        const char* hdc_path,
+        const char* hdc_serial,
+        MaaHarmonyOSScreencapMethod screencap_methods,
+        MaaHarmonyOSInputMethod input_methods,
+        const char* config,
+        const char* agent_path);
+
+private:
+    inline static const std::filesystem::path libname_ = MAA_NS::path("MaaHarmonyOSControlUnit");
+    inline static const std::string version_func_name_ = "MaaHarmonyOSControlUnitGetVersion";
+    inline static const std::string create_func_name_ = "MaaHarmonyOSControlUnitCreate";
+    inline static const std::string destroy_func_name_ = "MaaHarmonyOSControlUnitDestroy";
+};
+
 class IOSControlUnitLibraryHolder : public LibraryHolder<IOSControlUnitLibraryHolder>
 {
 public:
@@ -62,6 +81,18 @@ private:
     inline static const std::string version_func_name_ = "MaaIOSControlUnitGetVersion";
     inline static const std::string create_func_name_ = "MaaIOSControlUnitCreate";
     inline static const std::string destroy_func_name_ = "MaaIOSControlUnitDestroy";
+};
+
+class IpcControlUnitLibraryHolder : public LibraryHolder<IpcControlUnitLibraryHolder>
+{
+public:
+    static std::shared_ptr<MAA_CTRL_UNIT_NS::ControlUnitAPI> create_control_unit(const char* connection);
+
+private:
+    inline static const std::filesystem::path libname_ = MAA_NS::path("MaaIpcControlUnit");
+    inline static const std::string version_func_name_ = "MaaIpcControlUnitGetVersion";
+    inline static const std::string create_func_name_ = "MaaIpcControlUnitCreate";
+    inline static const std::string destroy_func_name_ = "MaaIpcControlUnitDestroy";
 };
 
 class Win32ControlUnitLibraryHolder : public LibraryHolder<Win32ControlUnitLibraryHolder>

@@ -90,7 +90,7 @@ bool WestonScreencap::init()
     capture_height_ = 0;
 
     const bool v2 = source_is_v2(source_.get());
-    if (!wait_until(*client_, kConstraintsTimeoutSec, [this, v2] {
+    if (!client_->wait_until(kConstraintsTimeoutSec, [this, v2] {
             return capture_width_ > 0 && capture_height_ > 0 && !capture_formats_.empty() && (!v2 || formats_done_);
         })) {
         LogError << "Weston did not advertise a capture buffer layout";
@@ -182,7 +182,7 @@ bool WestonScreencap::screencap(cv::Mat& image)
         }
         result_ = CaptureResult::pending;
         weston_capture_source_v1_capture(source_.get(), buffer_obj_.get());
-        if (!wait_until(*client_, kFrameTimeoutSec, [this] { return result_ != CaptureResult::pending; })) {
+        if (!client_->wait_until(kFrameTimeoutSec, [this] { return result_ != CaptureResult::pending; })) {
             LogError << "Weston capture did not complete";
             reset();
             return false;

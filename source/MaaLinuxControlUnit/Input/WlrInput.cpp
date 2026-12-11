@@ -14,18 +14,14 @@
 
 MAA_CTRL_UNIT_NS_BEGIN
 
-namespace
-{
-
 // Convert a screenshot-space point (the output's logical orientation) to the
 // output's untransformed mode space. wlroots applies the output transform to
 // absolute virtual-pointer coordinates before mapping them to the layout, so
 // it expects mode-space coordinates here.
-std::pair<int, int> logical_to_mode(int x, int y, uint32_t transform, const std::pair<int, int>& mode_size)
+std::pair<int, int> WlrInput::logical_to_mode(int x, int y) const
 {
-    const int width = mode_size.first;
-    const int height = mode_size.second;
-    switch (transform) {
+    const auto [width, height] = screen_size_;
+    switch (output_transform_) {
     case WL_OUTPUT_TRANSFORM_90:
         return { y, height - x };
     case WL_OUTPUT_TRANSFORM_180:
@@ -45,8 +41,6 @@ std::pair<int, int> logical_to_mode(int x, int y, uint32_t transform, const std:
         return { x, y };
     }
 }
-
-} // namespace
 
 WlrInput::WlrInput(std::shared_ptr<WaylandClient> client)
     : client_(std::move(client))
@@ -176,7 +170,7 @@ bool WlrInput::pointer(EventPhase phase, int x, int y, int contact)
 {
     const uint32_t event_time = WaylandHelper::get_ms();
 
-    auto [mode_x, mode_y] = logical_to_mode(x, y, output_transform_, screen_size_);
+    auto [mode_x, mode_y] = logical_to_mode(x, y);
     mode_x = std::clamp(mode_x, 0, std::max(screen_size_.first, 1));
     mode_y = std::clamp(mode_y, 0, std::max(screen_size_.second, 1));
 

@@ -3,7 +3,10 @@
 #include "Base/ForegroundUtils.h"
 #include "Common/Conf.h"
 #include "MaaControlUnit/ControlUnitAPI.h"
+#include "MaaUtils/Logger.h"
 #include "MaaUtils/SafeWindows.hpp"
+
+#include <atomic>
 
 MAA_CTRL_UNIT_NS_BEGIN
 
@@ -24,6 +27,60 @@ inline void send_activate_message(HWND hwnd, bool use_post = false)
 
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
 }
+
+// 在作用域内把当前线程切换到目标窗口的 DPI 感知上下文，离开作用域时恢复。
+// 发送线程与目标窗口 DPI 感知不一致时（如 System Aware 窗口所在显示器缩放与系统 DPI 不同），
+// Windows 会改写鼠标消息中的坐标，ClientToScreen / SetCursorPos 也会按另一套坐标换算，导致点击偏移。
+class WindowDpiContextGuard
+{
+public:
+    explicit WindowDpiContextGuard([[maybe_unused]] HWND hwnd)
+    {
+#ifndef MAA_WIN32_COMPATIBLE
+        if (!hwnd) {
+            return;
+        }
+
+        auto prev_ctx = SetThreadDpiAwarenessContext(GetWindowDpiAwarenessContext(hwnd));
+        if (!prev_ctx) {
+            warn_switch_failed(hwnd);
+            return;
+        }
+
+        prev_ctx_ = prev_ctx;
+#endif
+    }
+
+    ~WindowDpiContextGuard()
+    {
+#ifndef MAA_WIN32_COMPATIBLE
+        if (!prev_ctx_) {
+            return;
+        }
+        SetThreadDpiAwarenessContext(prev_ctx_);
+#endif
+    }
+
+    WindowDpiContextGuard(const WindowDpiContextGuard&) = delete;
+    WindowDpiContextGuard& operator=(const WindowDpiContextGuard&) = delete;
+
+private:
+#ifndef MAA_WIN32_COMPATIBLE
+    // 目标进程的系统 DPI 与本进程不同时，其 System Aware 上下文无法用于本线程，切换会失败
+    // 同一窗口只告警一次，避免每条鼠标消息都刷日志
+    static void warn_switch_failed(HWND hwnd)
+    {
+        DWORD error = GetLastError();
+        static std::atomic<HWND> s_last_failed_hwnd = nullptr;
+        if (s_last_failed_hwnd.exchange(hwnd) == hwnd) {
+            return;
+        }
+        LogWarn << "Failed to switch to window DPI awareness context, input coordinates may be offset" << VAR_VOIDP(hwnd) << VAR(error);
+    }
+
+    DPI_AWARENESS_CONTEXT prev_ctx_ = nullptr;
+#endif
+};
 
 // 检查鼠标左右按键是否被交换
 inline bool IsMouseButtonSwapped()

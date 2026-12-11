@@ -1,5 +1,7 @@
 #include "MaaFramework/MaaAPI.h"
 
+#include <meojson/json.hpp>
+
 #include "Controller/ControllerAgent.h"
 #include "Global/OptionMgr.h"
 #include "Global/PluginMgr.h"
@@ -39,6 +41,48 @@ MaaController* MaaAdbControllerCreate(
 
     if (!control_unit) {
         LogError << "Failed to create control unit";
+        return nullptr;
+    }
+
+    return new MAA_CTRL_NS::ControllerAgent(std::move(control_unit));
+}
+
+MaaController* MaaHarmonyOSControllerCreate(
+    const char* hdc_path,
+    const char* hdc_serial,
+    MaaHarmonyOSScreencapMethod screencap_methods,
+    MaaHarmonyOSInputMethod input_methods,
+    const char* config,
+    const char* agent_path)
+{
+    if (!hdc_path || !hdc_serial || !config || !agent_path) {
+        LogError << "hdc_path, hdc_serial, config and agent_path must not be null";
+        return nullptr;
+    }
+
+    if ((screencap_methods & ~MaaHarmonyOSScreencapMethod_All) != MaaHarmonyOSScreencapMethod_None
+        || (input_methods & ~MaaHarmonyOSInputMethod_All) != MaaHarmonyOSInputMethod_None) {
+        LogError << "Unknown HarmonyOS method flags";
+        return nullptr;
+    }
+
+    auto config_json = json::parse(config);
+    if (!config_json || !config_json->is_object()) {
+        LogError << "HarmonyOS config must be a JSON object";
+        return nullptr;
+    }
+
+    LogFunc << VAR(hdc_path) << VAR(hdc_serial) << VAR(screencap_methods) << VAR(input_methods) << VAR(config) << VAR(agent_path);
+
+    auto control_unit = MAA_NS::HarmonyOSControlUnitLibraryHolder::create_control_unit(
+        hdc_path,
+        hdc_serial,
+        screencap_methods,
+        input_methods,
+        config,
+        agent_path);
+    if (!control_unit) {
+        LogError << "Failed to create HarmonyOS control unit";
         return nullptr;
     }
 
@@ -141,6 +185,18 @@ MaaController* MaaAndroidNativeControllerCreate(const char* config_json)
     }
 
     return new MAA_CTRL_NS::ControllerAgent(std::move(control_unit));
+#endif
+}
+
+MaaController* MaaIpcControllerCreate(const char* connection)
+{
+#ifdef MAA_WITH_IPC_CONTROLLER
+    auto unit = MAA_NS::IpcControlUnitLibraryHolder::create_control_unit(connection);
+    return unit ? new MAA_CTRL_NS::ControllerAgent(std::move(unit)) : nullptr;
+#else
+    std::ignore = connection;
+    LogError << "IPC controller support is disabled in this build";
+    return nullptr;
 #endif
 }
 

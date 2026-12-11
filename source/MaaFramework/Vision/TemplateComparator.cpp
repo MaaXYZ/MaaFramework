@@ -6,21 +6,6 @@
 
 MAA_VISION_NS_BEGIN
 
-namespace
-{
-
-bool roi_in_image(const cv::Rect& roi, const cv::Mat& image)
-{
-    if (image.empty() || roi.empty() || roi.x < 0 || roi.y < 0 || roi.x > image.cols || roi.y > image.rows) {
-        return false;
-    }
-
-    // 用减法而不是 x + width，避免和 cv::Mat::operator() 一样在相加时溢出后误判。
-    return roi.width <= image.cols - roi.x && roi.height <= image.rows - roi.y;
-}
-
-} // namespace
-
 TemplateComparator::TemplateComparator(
     cv::Mat lhs,
     cv::Mat rhs,
@@ -46,7 +31,7 @@ void TemplateComparator::analyze()
 
     while (next_roi()) {
         // Mat::operator() 在 ROI 越界时会断言并中断进程，比较前先拦住。
-        if (!roi_in_image(roi_, image_) || !roi_in_image(roi_, rhs_image_)) {
+        if (!roi_in_image(image_) || !roi_in_image(rhs_image_)) {
             LogError << "roi is out of range" << VAR(roi_) << VAR(image_.size()) << VAR(rhs_image_.size());
             continue;
         }
@@ -68,6 +53,16 @@ void TemplateComparator::analyze()
 
     LogDebug << name_ << VAR(all_results_) << VAR(filtered_results_) << VAR(best_result_) << VAR(cost) << VAR(param_.threshold)
              << VAR(param_.method);
+}
+
+bool TemplateComparator::roi_in_image(const cv::Mat& image) const
+{
+    if (image.empty() || roi_.empty() || roi_.x < 0 || roi_.y < 0 || roi_.x > image.cols || roi_.y > image.rows) {
+        return false;
+    }
+
+    // 用减法而不是 x + width，避免和 cv::Mat::operator() 一样在相加时溢出后误判。
+    return roi_.width <= image.cols - roi_.x && roi_.height <= image.rows - roi_.y;
 }
 
 void TemplateComparator::add_results(ResultsVec results, double threshold)

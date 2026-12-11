@@ -1592,8 +1592,7 @@ bool PipelineParser::parse_bind_target(
     const Action::BindTargetParam& default_value)
 {
     const auto win32 = input.find("win32").value_or(json::object { });
-    return input.is_object() && win32.is_object()
-           && get_and_check_value(win32, "method", output.win32.method, default_value.win32.method)
+    return input.is_object() && win32.is_object() && get_and_check_value(win32, "method", output.win32.method, default_value.win32.method)
            && (output.win32.method == "Window" || output.win32.method == "Desktop")
            && get_and_check_value(win32, "class_regex", output.win32.class_regex, default_value.win32.class_regex)
            && get_and_check_value(win32, "window_regex", output.win32.window_regex, default_value.win32.window_regex)

@@ -32,9 +32,9 @@ static constexpr int kStartResponseTimeoutSec = 30;
 /// D-Bus polling interval when waiting for signals (milliseconds).
 static constexpr int kDBusPollIntervalMs = 100;
 
-static void dbus_close_object(DBusConnection* conn, const std::string& path, const char* interface)
+void MaaToolkitPortalHelper::dbus_close_object(const std::string& path, const char* interface)
 {
-    if (!conn || path.empty() || !dbus_connection_get_is_connected(conn)) {
+    if (!dbus_connection_ || path.empty() || !dbus_connection_get_is_connected(dbus_connection_)) {
         return;
     }
 
@@ -47,41 +47,39 @@ static void dbus_close_object(DBusConnection* conn, const std::string& path, con
     // Cleanup must not wait for a reply from a portal that may already have
     // closed the object or stopped responding to the original request.
     dbus_message_set_no_reply(msg, true);
-    if (!dbus_connection_send(conn, msg, nullptr)) {
+    if (!dbus_connection_send(dbus_connection_, msg, nullptr)) {
         LogError << "Failed to send Close for" << path;
     }
     dbus_message_unref(msg);
-    dbus_connection_flush(conn);
+    dbus_connection_flush(dbus_connection_);
 }
 
 // ---------------------------------------------------------------------------
 // Helper: wait for a D-Bus Response signal on a given request path.
 //
-// Polls up to @p timeout_sec seconds, draining messages from the connection.
+// Polls up to kStartResponseTimeoutSec seconds, draining messages from the connection.
 // Returns true if the Response signal was received, storing the response code
 // in @p response. If @p extract_key is non-null, extracts the corresponding
 // string value from the results dict into @p out_value.
 // ---------------------------------------------------------------------------
-static bool dbus_wait_for_signal(
-    DBusConnection* conn,
+bool MaaToolkitPortalHelper::dbus_wait_for_signal(
     const std::string& request_path,
     uint32_t& response,
     const char* extract_key,
     std::string& out_value,
-    const std::string& session_path = { },
-    int timeout_sec = kStartResponseTimeoutSec)
+    const std::string& session_path)
 {
-    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(timeout_sec);
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(kStartResponseTimeoutSec);
 
     while (std::chrono::steady_clock::now() < deadline) {
-        dbus_connection_flush(conn);
+        dbus_connection_flush(dbus_connection_);
 
         // Non-blocking read with short timeout to allow deadline expiry
-        if (!dbus_connection_read_write(conn, kDBusPollIntervalMs)) {
+        if (!dbus_connection_read_write(dbus_connection_, kDBusPollIntervalMs)) {
             break;
         }
 
-        DBusMessage* msg = dbus_connection_pop_message(conn);
+        DBusMessage* msg = dbus_connection_pop_message(dbus_connection_);
         if (!msg) {
             continue;
         }
@@ -144,7 +142,7 @@ static bool dbus_wait_for_signal(
             dbus_message_is_signal(msg, kSessionInterface, "Closed") && !session_path.empty()
             && session_path == dbus_message_get_path(msg)) {
             dbus_message_unref(msg);
-            dbus_close_object(conn, request_path, kPortalRequestInterface);
+            dbus_close_object(request_path, kPortalRequestInterface);
             return false;
         }
 
@@ -152,7 +150,7 @@ static bool dbus_wait_for_signal(
     }
 
     LogError << "Timeout waiting for D-Bus Response signal on" << request_path;
-    dbus_close_object(conn, request_path, kPortalRequestInterface);
+    dbus_close_object(request_path, kPortalRequestInterface);
     return false;
 }
 
@@ -162,14 +160,14 @@ static bool dbus_wait_for_signal(
 // Uses DBusPendingCall (not send_with_reply_and_block) to avoid consuming
 // unrelated messages during the internal read loop.
 // ---------------------------------------------------------------------------
-static DBusMessage* dbus_call_pending(DBusConnection* conn, const char* method_name, DBusMessage* msg, int timeout_ms = kDBusCallTimeoutMs)
+DBusMessage* MaaToolkitPortalHelper::dbus_call_pending(const char* method_name, DBusMessage* msg)
 {
     DBusPendingCall* pending = nullptr;
-    if (!dbus_connection_send_with_reply(conn, msg, &pending, timeout_ms)) {
+    if (!dbus_connection_send_with_reply(dbus_connection_, msg, &pending, kDBusCallTimeoutMs)) {
         LogError << "D-Bus call" << method_name << ": send_with_reply failed (OOM)";
         return nullptr;
     }
-    dbus_connection_flush(conn);
+    dbus_connection_flush(dbus_connection_);
 
     if (!pending) {
         LogError << "D-Bus call" << method_name << ": pending is null (disconnected)";
@@ -259,7 +257,6 @@ bool MaaToolkitPortalHelper::dbus_create_session()
             return false;
         }
     }
-    DBusConnection* conn = dbus_connection_;
 
     DBusMessage* msg = dbus_message_new_method_call(kPortalBusName, kPortalPath, kPortalInterface, "CreateSession");
     if (!msg) {
@@ -274,7 +271,7 @@ bool MaaToolkitPortalHelper::dbus_create_session()
     dbus_append_dict_entry_string(&dict, "session_handle_token", "maa_session");
     dbus_message_iter_close_container(&iter, &dict);
 
-    DBusMessage* reply = dbus_call_pending(conn, "CreateSession", msg);
+    DBusMessage* reply = dbus_call_pending("CreateSession", msg);
     dbus_message_unref(msg);
     if (!reply) {
         return false;
@@ -300,7 +297,7 @@ bool MaaToolkitPortalHelper::dbus_create_session()
     // Wait for Response signal with session_handle
     uint32_t response_code = 0;
     std::string session_handle;
-    if (!dbus_wait_for_signal(conn, create_request_path, response_code, "session_handle", session_handle)) {
+    if (!dbus_wait_for_signal(create_request_path, response_code, "session_handle", session_handle)) {
         LogError << "CreateSession: no response signal";
         dbus_message_unref(reply);
         return false;
@@ -332,7 +329,6 @@ bool MaaToolkitPortalHelper::dbus_select_sources()
         LogError << "D-Bus connection not established (CreateSession must be called first)";
         return false;
     }
-    DBusConnection* conn = dbus_connection_;
 
     DBusMessage* msg = dbus_message_new_method_call(kPortalBusName, kPortalPath, kPortalInterface, "SelectSources");
     if (!msg) {
@@ -358,7 +354,7 @@ bool MaaToolkitPortalHelper::dbus_select_sources()
     }
     dbus_message_iter_close_container(&iter, &dict);
 
-    DBusMessage* reply = dbus_call_pending(conn, "SelectSources", msg);
+    DBusMessage* reply = dbus_call_pending("SelectSources", msg);
     dbus_message_unref(msg);
     if (!reply) {
         return false;
@@ -382,7 +378,7 @@ bool MaaToolkitPortalHelper::dbus_select_sources()
 
     uint32_t select_response = 0;
     std::string unused;
-    if (!dbus_wait_for_signal(conn, select_request_path, select_response, nullptr, unused, dbus_session_handle_)) {
+    if (!dbus_wait_for_signal(select_request_path, select_response, nullptr, unused, dbus_session_handle_)) {
         LogError << "SelectSources: no response signal";
         dbus_message_unref(reply);
         return false;
@@ -408,7 +404,6 @@ bool MaaToolkitPortalHelper::dbus_start_stream()
         LogError << "D-Bus connection not established (CreateSession must be called first)";
         return false;
     }
-    DBusConnection* conn = dbus_connection_;
 
     DBusMessage* msg = dbus_message_new_method_call(kPortalBusName, kPortalPath, kPortalInterface, "Start");
     if (!msg) {
@@ -429,7 +424,7 @@ bool MaaToolkitPortalHelper::dbus_start_stream()
     dbus_append_dict_entry_string(&dict, "handle_token", "maa_start");
     dbus_message_iter_close_container(&iter, &dict);
 
-    DBusMessage* reply = dbus_call_pending(conn, "Start", msg);
+    DBusMessage* reply = dbus_call_pending("Start", msg);
     dbus_message_unref(msg);
     if (!reply) {
         return false;
@@ -455,7 +450,7 @@ bool MaaToolkitPortalHelper::dbus_start_stream()
     DBusError err;
     dbus_error_init(&err);
     std::string match_rule = "type='signal',interface='" + std::string(kPortalRequestInterface) + "',path='" + start_request_path + "'";
-    dbus_bus_add_match(conn, match_rule.c_str(), &err);
+    dbus_bus_add_match(dbus_connection_, match_rule.c_str(), &err);
     if (dbus_error_is_set(&err)) {
         dbus_error_free(&err);
     }
@@ -469,12 +464,12 @@ bool MaaToolkitPortalHelper::dbus_start_stream()
         auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(kStartResponseTimeoutSec);
 
         while (!got_start_response && std::chrono::steady_clock::now() < deadline) {
-            if (!dbus_connection_read_write(conn, kDBusPollIntervalMs)) {
+            if (!dbus_connection_read_write(dbus_connection_, kDBusPollIntervalMs)) {
                 break;
             }
 
             DBusMessage* sig_msg = nullptr;
-            while ((sig_msg = dbus_connection_pop_message(conn)) != nullptr) {
+            while ((sig_msg = dbus_connection_pop_message(dbus_connection_)) != nullptr) {
                 if (dbus_message_is_signal(sig_msg, kPortalRequestInterface, "Response")
                     && start_request_path == dbus_message_get_path(sig_msg)) {
                     DBusMessageIter sig_args;
@@ -539,8 +534,8 @@ bool MaaToolkitPortalHelper::dbus_start_stream()
                     dbus_message_is_signal(sig_msg, kSessionInterface, "Closed")
                     && dbus_session_handle_ == dbus_message_get_path(sig_msg)) {
                     dbus_message_unref(sig_msg);
-                    dbus_close_object(conn, start_request_path, kPortalRequestInterface);
-                    dbus_bus_remove_match(conn, match_rule.c_str(), nullptr);
+                    dbus_close_object(start_request_path, kPortalRequestInterface);
+                    dbus_bus_remove_match(dbus_connection_, match_rule.c_str(), nullptr);
                     dbus_message_unref(reply);
                     return false;
                 }
@@ -550,11 +545,11 @@ bool MaaToolkitPortalHelper::dbus_start_stream()
         }
     }
 
-    dbus_bus_remove_match(conn, match_rule.c_str(), nullptr);
+    dbus_bus_remove_match(dbus_connection_, match_rule.c_str(), nullptr);
 
     if (!got_start_response) {
         LogError << "Start timed out after" << kStartResponseTimeoutSec << "s (auth dialog not accepted?)";
-        dbus_close_object(conn, start_request_path, kPortalRequestInterface);
+        dbus_close_object(start_request_path, kPortalRequestInterface);
         dbus_message_unref(reply);
         return false;
     }
@@ -574,7 +569,7 @@ bool MaaToolkitPortalHelper::dbus_start_stream()
     dbus_message_unref(reply);
 
     // ---- OpenPipeWireRemote after Start succeeded ----
-    if (!dbus_open_pipewire_remote(conn)) {
+    if (!dbus_open_pipewire_remote()) {
         LogError << "OpenPipeWireRemote failed";
         return false;
     }
@@ -587,7 +582,7 @@ void MaaToolkitPortalHelper::close_internal()
     // Existing callers may destroy the helper before connecting the exported
     // FD. Only the untransferred stream is still ours to close.
     if (!pipewire_fd_exported_) {
-        dbus_close_object(dbus_connection_, dbus_session_handle_, kSessionInterface);
+        dbus_close_object(dbus_session_handle_, kSessionInterface);
         if (pipewire_fd_ >= 0) {
             close(pipewire_fd_);
         }
@@ -635,7 +630,7 @@ void MaaToolkitPortalHelper::set_restore_token(const char* token)
     restore_token_ = std::string(token);
 }
 
-bool MaaToolkitPortalHelper::dbus_open_pipewire_remote(DBusConnection* conn)
+bool MaaToolkitPortalHelper::dbus_open_pipewire_remote()
 {
     // OpenPipeWireRemote(session_handle, a{sv}) -> (h)
     DBusMessage* msg = dbus_message_new_method_call(kPortalBusName, kPortalPath, kPortalInterface, "OpenPipeWireRemote");
@@ -654,12 +649,12 @@ bool MaaToolkitPortalHelper::dbus_open_pipewire_remote(DBusConnection* conn)
     dbus_message_iter_close_container(&iter, &dict);
 
     DBusPendingCall* pending = nullptr;
-    if (!dbus_connection_send_with_reply(conn, msg, &pending, kOpenPipeWireTimeoutMs)) {
+    if (!dbus_connection_send_with_reply(dbus_connection_, msg, &pending, kOpenPipeWireTimeoutMs)) {
         LogError << "OpenPipeWireRemote: send_with_reply failed (OOM)";
         dbus_message_unref(msg);
         return false;
     }
-    dbus_connection_flush(conn);
+    dbus_connection_flush(dbus_connection_);
     dbus_message_unref(msg);
 
     if (!pending) {

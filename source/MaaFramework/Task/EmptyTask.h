@@ -14,6 +14,8 @@ public:
 
     virtual bool run() override { return true; }
 
+    virtual bool is_stop_request() const override { return true; }
+
     virtual void post_stop() override { }
 };
 

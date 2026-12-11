@@ -114,7 +114,7 @@ MaaFramework/
 | `InputText` | 输入文本 | `input_text` |
 | `StartApp` / `StopApp` | 启动/停止应用 | `package` |
 | `Command` | 执行外部命令 | `exec`, `args` |
-| `Shell` | 执行 ADB Shell | `cmd` |
+| `Shell` | 执行 Shell 命令（ADB / HarmonyOS / 实现了 `shell` 的自定义控制器） | `cmd` |
 | `Custom` | 自定义动作 | `custom_action` |
 
 ### 节点属性
@@ -128,6 +128,11 @@ MaaFramework/
 - 优先使用 C++20 特性，如 `std::format`、`std::ranges`、`std::views` 等
 - 当 Boost 提供比标准库显著更优的实现，且不引入额外依赖时，考虑使用 Boost（如 `boost::wregex` 优于 `std::regex`）
 - 主要遵循 Google C++ 代码风格
+
+#### 成员方法与自由函数
+
+- 当一项操作依赖某个对象持有的状态或资源时，优先把它写成该对象的成员方法。若调用方总是把同一组成员传给辅助函数，可以考虑将它移回对象内部。例如，识别缓存条目可用 `size_bytes() const` 计算自身占用，调用方只需读取结果。
+- 只在类内调用的方法优先设为 `private`。独立算法、通用格式转换等仅依赖显式输入的逻辑，适合保留为自由函数。
 
 #### 函数拆分与 lambda 使用
 

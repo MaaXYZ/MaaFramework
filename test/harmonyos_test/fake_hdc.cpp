@@ -1,0 +1,616 @@
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <iostream>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <thread>
+#include <vector>
+
+#include <meojson/json.hpp>
+#include <opencv2/imgproc.hpp>
+
+#include "MaaUtils/Encoding.h"
+#include "MaaUtils/ImageIo.h"
+#include "MaaUtils/Platform.h"
+
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
+
+using namespace std::chrono_literals;
+
+namespace
+{
+constexpr std::string_view kDeviceTempDir = "/data/local/tmp/";
+constexpr std::string_view kBundle = "com.example.app";
+constexpr std::string_view kInlineMarker = "__MAA_SNAP_BEGIN__";
+constexpr std::string_view kInlineBeginOutput = "__MAA_SNAP_BEGIN__\n";
+constexpr std::string_view kInlineEndOutput = "__MAA_SNAP_END__\n";
+
+constexpr std::array<std::string_view, 41> kScenarios = {
+    "connect",
+    "auto_single",
+    "auto_empty",
+    "auto_multiple",
+    "offline",
+    "connect_timeout",
+    "monitor_exit",
+    "disconnect_monitor_exit_fail_fast",
+    "find_device",
+    "snapshot",
+    "screencap",
+    "fallback",
+    "recv_failure",
+    "decode_failure",
+    "input",
+    "unmapped_key",
+    "activity",
+    "activity_failure",
+    "shell_errors",
+    "shell_timeout",
+    "missing_path",
+    "path_with_spaces",
+    "activity_recovery",
+    "find_device_failure",
+    "framework_sequential_tasks",
+    "geometry_aspect_change",
+    "geometry_runtime_resolution",
+    "geometry_smart_resolution",
+    "geometry_transient_failure",
+    "geometry_persistent_failure",
+    "geometry_late_physical_size",
+    "geometry_stale_layout_transition",
+    "geometry_orientation_flip",
+    "geometry_same_aspect_stale_transition",
+    "geometry_runtime_smart_resolution_toggle",
+    "pipeline",
+    "screencap_inline_success",
+    "screencap_inline_corrupt_fallback_and_trip",
+    "screencap_inline_transient_both_fail_no_trip",
+    "screencap_slot_reuse_and_cleanup",
+    "screencap_slot_failure_no_stale_frame",
+};
+
+// The "pipeline" scenario renders a deterministic 1128x2444 physical frame with
+// a white block at [508, 1166, 112, 112] (black dot centered inside). After the
+// framework scales it to a 720x1560 target, the block sits at [324, 744, 72, 72]
+// and its center (360, 780) maps back to the physical center (564, 1222).
+constexpr int kPipelineWidth = 1128;
+constexpr int kPipelineHeight = 2444;
+constexpr int kPipelineBlockX = 508;
+constexpr int kPipelineBlockY = 1166;
+constexpr int kPipelineBlockSize = 112;
+constexpr int kPipelineDotOffset = 44;
+constexpr int kPipelineDotSize = 25;
+
+long long current_process_id()
+{
+#ifdef _WIN32
+    return static_cast<long long>(_getpid());
+#else
+    return static_cast<long long>(::getpid());
+#endif
+}
+
+std::string environment(const char* name)
+{
+#ifdef _WIN32
+    const auto wide_name = MAA_NS::to_u16(name);
+    wchar_t* buffer = nullptr;
+    size_t size = 0;
+    if (::_wdupenv_s(&buffer, &size, wide_name.c_str()) != 0 || buffer == nullptr) {
+        return { };
+    }
+    std::string value = MAA_NS::from_u16(buffer);
+    std::free(buffer);
+    return value;
+#else
+    const char* value = std::getenv(name);
+    return value ? std::string(value) : std::string { };
+#endif
+}
+
+bool log_argv(const std::filesystem::path& root, const std::vector<std::string>& argv)
+{
+    json::array args;
+    for (size_t index = 1; index < argv.size(); ++index) {
+        args.emplace_back(argv[index]);
+    }
+    const json::object record { { "argv", std::move(args) } };
+    std::ofstream log(root / "argv.jsonl", std::ios::binary | std::ios::app);
+    const std::string line = json::value(record).dumps() + '\n';
+    log.write(line.data(), static_cast<std::streamsize>(line.size()));
+    log.flush();
+    return log.good();
+}
+
+std::optional<std::string> quoted_argument(std::string_view command, std::string_view prefix)
+{
+    if (!command.starts_with(prefix) || command.size() <= prefix.size() + 1 || command.back() != '\'') {
+        return std::nullopt;
+    }
+    return std::string(command.substr(prefix.size(), command.size() - prefix.size() - 1));
+}
+
+std::optional<std::filesystem::path> map_device_path(const std::filesystem::path& root, std::string_view remote)
+{
+    if (!remote.starts_with(kDeviceTempDir)) {
+        return std::nullopt;
+    }
+    const auto basename = remote.substr(kDeviceTempDir.size());
+    if (basename.empty() || basename == "." || basename == ".." || basename.find_first_of("/\\:") != std::string_view::npos) {
+        return std::nullopt;
+    }
+    return root / "device" / MAA_NS::path(std::string(basename));
+}
+
+bool write_bytes(const std::filesystem::path& path, std::string_view bytes)
+{
+    std::ofstream output(path, std::ios::binary | std::ios::trunc);
+    output.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+    output.close();
+    return !output.fail();
+}
+
+bool write_image(const std::filesystem::path& path, const cv::Size& size)
+{
+    const cv::Mat image(size.height, size.width, CV_8UC3, cv::Scalar(17, 42, 93));
+    return MAA_NS::imwrite(path, image);
+}
+
+bool write_pipeline_image(const std::filesystem::path& path)
+{
+    cv::Mat image(kPipelineHeight, kPipelineWidth, CV_8UC3, cv::Scalar(0, 0, 0));
+    cv::rectangle(
+        image,
+        cv::Rect(kPipelineBlockX, kPipelineBlockY, kPipelineBlockSize, kPipelineBlockSize),
+        cv::Scalar(255, 255, 255),
+        cv::FILLED);
+    cv::rectangle(
+        image,
+        cv::Rect(kPipelineBlockX + kPipelineDotOffset, kPipelineBlockY + kPipelineDotOffset, kPipelineDotSize, kPipelineDotSize),
+        cv::Scalar(0, 0, 0),
+        cv::FILLED);
+    return MAA_NS::imwrite(path, image);
+}
+
+bool write_capture_image(const std::filesystem::path& path, const cv::Size& size, std::string_view scenario)
+{
+    if (scenario == "pipeline") {
+        return write_pipeline_image(path);
+    }
+    return write_image(path, size);
+}
+
+// Geometry scenarios drive the fake device through control files in the
+// sandbox: when absent, the original fixed 10x20 raw and 20x40 physical sizes
+// keep every existing case deterministic.
+std::optional<cv::Size> read_size_control(const std::filesystem::path& root, std::string_view name)
+{
+    std::ifstream input(root / MAA_NS::path(std::string(name)));
+    if (!input) {
+        return std::nullopt;
+    }
+    int width = 0;
+    int height = 0;
+    char separator = 0;
+    input >> width >> separator >> height;
+    if (!input || separator != 'x' || width <= 0 || height <= 0 || width > 8192 || height > 8192) {
+        return std::nullopt;
+    }
+    return cv::Size(width, height);
+}
+
+bool control_flag(const std::filesystem::path& root, std::string_view name)
+{
+    std::error_code error;
+    return std::filesystem::exists(root / MAA_NS::path(std::string(name)), error) && !error;
+}
+
+int remove_device_path(const std::filesystem::path& root, const std::filesystem::path& path)
+{
+    // One-shot device-side removal failure: the file stays on the device so the
+    // control unit keeps it registered and inactive()/connect() must retry it.
+    if (control_flag(root, "rm-fail-once")) {
+        std::error_code flag_error;
+        std::filesystem::remove(root / "rm-fail-once", flag_error);
+        std::cout << "[Fail]Error removing file\n";
+        return 0;
+    }
+    std::error_code error;
+    std::filesystem::remove(path, error);
+    if (error) {
+        std::cerr << "fake hdc could not remove the requested file\n";
+        return 65;
+    }
+    return 0;
+}
+
+void close_stdout()
+{
+    std::cout.flush();
+#ifdef _WIN32
+    _close(_fileno(stdout));
+#else
+    ::close(STDOUT_FILENO);
+#endif
+}
+
+int list_targets(std::string_view scenario)
+{
+    if (scenario == "find_device_failure") {
+        std::cout << "[Fail]Error listing targets\n";
+    }
+    else if (scenario == "auto_empty") {
+        std::cout << "[Empty]\n";
+    }
+    else if (scenario == "auto_multiple") {
+        std::cout << "fake-a\nfake-b\n";
+    }
+    else if (scenario == "auto_single") {
+        std::cout << "fake-auto\n";
+    }
+    else if (scenario == "find_device") {
+        std::cout << "fake-alpha\n\nfake-beta extra\n[Empty]\n";
+    }
+    else {
+        std::cout << "fake-device\n";
+    }
+    return 0;
+}
+
+int receive_file(const std::filesystem::path& root, std::string_view scenario, const std::vector<std::string>& args)
+{
+    if (args.size() != 4 || args[0] != "file" || args[1] != "recv") {
+        return 64;
+    }
+    const auto remote = map_device_path(root, args[2]);
+    const auto host = MAA_NS::path(args[3]);
+    if (!remote || !host.is_absolute() || host.filename() != remote->filename()) {
+        return 64;
+    }
+    if (scenario == "recv_failure") {
+        std::cout << "[Fail]Error opening file\n";
+        return 0;
+    }
+    // One-shot receive failure used by the transient inline-fallback case: the
+    // inline path is already broken this frame, so both capture paths fail once
+    // without disabling the fast path for the session.
+    if (control_flag(root, "recv-fail-once")) {
+        std::error_code flag_error;
+        std::filesystem::remove(root / "recv-fail-once", flag_error);
+        std::cout << "[Fail]Error opening file\n";
+        return 0;
+    }
+
+    std::error_code error;
+    if (!std::filesystem::is_regular_file(*remote, error) || error) {
+        std::cout << "[Fail]Error opening file\n";
+        return 0;
+    }
+    if (!std::filesystem::copy_file(*remote, host, std::filesystem::copy_options::overwrite_existing, error) || error) {
+        std::cerr << "fake hdc could not copy the requested file\n";
+        return 65;
+    }
+    std::cout << "File transfer finished\n";
+    return 0;
+}
+
+std::optional<std::string> inline_snapshot_path(const std::string& command)
+{
+    constexpr std::string_view prefix = "snapshot_display -f '";
+    if (!command.starts_with(prefix)) {
+        return std::nullopt;
+    }
+    const auto end = command.find('\'', prefix.size());
+    if (end == std::string::npos || end <= prefix.size()) {
+        return std::nullopt;
+    }
+    return command.substr(prefix.size(), end - prefix.size());
+}
+
+int run_inline_snapshot(const std::filesystem::path& root, std::string_view scenario, const std::string& command)
+{
+    // Validate the full production command shape: an incomplete inline command
+    // (missing cat/end sentinel/rm or the trailing `; true`) must not be able to
+    // pass the tests that only count markers.
+    const std::string shape = command;
+    const bool complete = shape.find("cat '") != std::string::npos && shape.find("__MAA_SNAP_END__") != std::string::npos
+                          && shape.find("rm -f '") != std::string::npos && shape.ends_with("; true");
+    if (!complete) {
+        std::cerr << "fake hdc received an incomplete inline snapshot command\n";
+        return 64;
+    }
+    const auto remote = inline_snapshot_path(command);
+    const auto path = remote ? map_device_path(root, *remote) : std::nullopt;
+    if (!path || path->extension() != ".jpeg") {
+        std::cerr << "fake hdc could not parse the inline snapshot command\n";
+        return 64;
+    }
+
+    if (scenario == "fallback" || control_flag(root, "snapshot-fail")) {
+        std::cout << "[Fail]snapshot unavailable\n";
+        return remove_device_path(root, *path);
+    }
+
+    const cv::Size default_size = scenario == "pipeline" ? cv::Size(kPipelineWidth, kPipelineHeight) : cv::Size(10, 20);
+    const cv::Size size = read_size_control(root, "snapshot-size").value_or(default_size);
+    if (!write_capture_image(*path, size, scenario)) {
+        return 65;
+    }
+
+    std::cout << "success: snapshot display 0 width: 10, height: 20\n";
+    std::cout << kInlineBeginOutput;
+    if (scenario == "recv_failure" || control_flag(root, "inline-corrupt")) {
+        std::cout << "corrupt payload";
+    }
+    else {
+        std::ifstream input(*path, std::ios::binary);
+        const std::vector<char> bytes { std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>() };
+        if (!input.good() && !input.eof()) {
+            std::cerr << "fake hdc could not read the snapshot file back\n";
+            return 65;
+        }
+        std::cout.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+    }
+    std::cout << kInlineEndOutput << std::flush;
+    return remove_device_path(root, *path);
+}
+
+int run_shell(const std::filesystem::path& root, std::string_view scenario, const std::string& command)
+{
+    if (command == "echo maa-ok") {
+        if (scenario == "offline") {
+            std::cout << "error: offline\n";
+            return 0;
+        }
+        std::cout << "maa-ok\n" << std::flush;
+        if (scenario == "connect_timeout") {
+            // The public connect timeout is 20s, longer than this CTest. Model a
+            // broken transport that reports success and closes stdout but refuses to exit.
+            close_stdout();
+            std::this_thread::sleep_for(2s);
+        }
+        return 0;
+    }
+    if (command == "cat") {
+        if (scenario == "monitor_exit") {
+            return 0;
+        }
+        // Report the monitor pid so the test can assert that releasing the
+        // controller really terminates the child process.
+        if (!write_bytes(root / "monitor.pid", std::to_string(current_process_id()))) {
+            return 65;
+        }
+        if (scenario == "disconnect_monitor_exit_fail_fast") {
+            // The mid-session disconnect test flips this control file to make the
+            // monitor exit on demand; a reconnect removes it so the new monitor
+            // stays alive.
+            const auto deadline = std::chrono::steady_clock::now() + 30s;
+            while (std::chrono::steady_clock::now() < deadline) {
+                if (control_flag(root, "monitor-exit")) {
+                    return 0;
+                }
+                std::this_thread::sleep_for(20ms);
+            }
+            return 0;
+        }
+        // The pipeline scenario runs many sequential tasks; keep the monitor
+        // alive for the whole CTest budget even on slow Windows Debug CI.
+        std::this_thread::sleep_for(scenario == "pipeline" ? 120s : 30s);
+        return 0;
+    }
+    if (command == "param get const.product.model") {
+        if (control_flag(root, "uuid-disconnect")) {
+            // Simulate the monitor dying while the model query is in flight: the
+            // monitor exits (it polls monitor-exit) and the query itself reports
+            // a failure after the link is already gone.
+            if (!write_bytes(root / "monitor-exit", "1")) {
+                return 65;
+            }
+            std::this_thread::sleep_for(150ms);
+            std::cout << "[Fail]model unavailable\n";
+            return 0;
+        }
+        std::cout << "Fake Model   \r\n";
+        return 0;
+    }
+    if (command == "echo hello") {
+        std::cout << "hello\n";
+        return 0;
+    }
+    if (command == "badcmd") {
+        std::cout << "/bin/sh: badcmd: not found\n";
+        return 0;
+    }
+    if (command == "fake_nonzero") {
+        std::cout << "transport failure\n";
+        return 42;
+    }
+    if (command == "fake_block") {
+        std::cout << "partial\n" << std::flush;
+        std::this_thread::sleep_for(2s);
+        std::cout << "late\n";
+        return 0;
+    }
+
+    if (const auto remote = quoted_argument(command, "uitest dumpLayout -p '")) {
+        if (control_flag(root, "dump-layout-fail")) {
+            std::cout << "[Fail]Error opening file\n";
+            return 0;
+        }
+        const auto path = map_device_path(root, *remote);
+        const cv::Size default_size = scenario == "pipeline" ? cv::Size(kPipelineWidth, kPipelineHeight) : cv::Size(20, 40);
+        const cv::Size size = read_size_control(root, "dump-layout-size").value_or(default_size);
+        const std::string bounds = std::format(R"({{"attributes":{{"bounds":"[0,0][{},{}]"}},"children":[]}})", size.width, size.height);
+        if (!path || !write_bytes(*path, bounds)) {
+            return 65;
+        }
+        std::cout << "DumpLayout saved to:" << *remote << '\n';
+        return 0;
+    }
+    if (command.find(kInlineMarker) != std::string::npos) {
+        return run_inline_snapshot(root, scenario, command);
+    }
+    if (const auto remote = quoted_argument(command, "snapshot_display -f '")) {
+        if (scenario == "fallback") {
+            std::cout << "[Fail]snapshot unavailable\n";
+            return 0;
+        }
+        const auto path = map_device_path(root, *remote);
+        const cv::Size default_size = scenario == "pipeline" ? cv::Size(kPipelineWidth, kPipelineHeight) : cv::Size(10, 20);
+        const cv::Size size = read_size_control(root, "snapshot-size").value_or(default_size);
+        if (!path || path->extension() != ".jpeg" || !write_capture_image(*path, size, scenario)) {
+            return 65;
+        }
+        std::cout << "success: snapshot display 0 width: 10, height: 20\n";
+        return 0;
+    }
+    if (const auto remote = quoted_argument(command, "uitest screenCap -p '")) {
+        const auto path = map_device_path(root, *remote);
+        if (!path || path->extension() != ".png") {
+            return 65;
+        }
+        if (control_flag(root, "screencap-fail")) {
+            std::cout << "[Fail]ScreenCap error\n";
+            return 0;
+        }
+        const cv::Size default_size = scenario == "pipeline" ? cv::Size(kPipelineWidth, kPipelineHeight) : cv::Size(10, 20);
+        const cv::Size size = read_size_control(root, "snapshot-size").value_or(default_size);
+        const bool decode_corrupt = scenario == "decode_failure" || control_flag(root, "decode-corrupt");
+        const bool written = decode_corrupt ? write_bytes(*path, "not an image") : write_capture_image(*path, size, scenario);
+        if (!written) {
+            return 65;
+        }
+        std::cout << "ScreenCap saved to " << *remote << '\n';
+        return 0;
+    }
+    if (command.starts_with("uitest uiInput ")) {
+        std::cout << "No Error\n";
+        return 0;
+    }
+
+    if (command == "bm dump -n 'com.example.app'") {
+        std::cout
+            << "bundle: " << kBundle << '\n'
+            << R"({"wrapper":{"mainAbility":"com.example.app.MainAbility"},"errorCode":0,"description":"error and not found are valid JSON text"})"
+            << '\n';
+        return 0;
+    }
+    if (command.starts_with("aa start ")) {
+        if (scenario == "activity_failure") {
+            std::cout << "error: failed to start ability.\nError Code: 1\n";
+            return 0;
+        }
+        if (scenario == "activity_recovery" && command == "aa start -a 'com.example.app.MainAbility' -b 'com.example.app'") {
+            const auto counter_path = root / "aa-start-count";
+            int count = 1;
+            if (std::ifstream counter(counter_path); counter) {
+                counter >> count;
+                ++count;
+            }
+            if (!write_bytes(counter_path, std::to_string(count))) {
+                return 65;
+            }
+            if (count == 2) {
+                std::cout << "error: failed to start cached ability.\n";
+                return 0;
+            }
+        }
+        if (command == "aa start -a 'com.example.app.MainAbility' -b 'com.example.app'") {
+            std::cout << "start ability successfully.\n";
+            return 0;
+        }
+        return 64;
+    }
+    if (command.starts_with("aa force-stop ")) {
+        if (scenario == "activity_failure") {
+            std::cout << "error: failed to stop ability.\nError Code: 1\n";
+            return 0;
+        }
+        if ((scenario == "activity" || scenario == "pipeline" || scenario == "disconnect_monitor_exit_fail_fast")
+            && command == "aa force-stop 'com.example.app'") {
+            std::cout << "force stop process successfully.\n";
+            return 0;
+        }
+        return 64;
+    }
+    if (const auto remote = quoted_argument(command, "rm -f '")) {
+        const auto path = map_device_path(root, *remote);
+        if (!path) {
+            return 64;
+        }
+        return remove_device_path(root, *path);
+    }
+
+    std::cerr << "fake hdc received an unknown shell command\n";
+    return 64;
+}
+
+int fake_main(const std::vector<std::string>& argv)
+{
+#ifdef _WIN32
+    if (_setmode(_fileno(stdout), _O_BINARY) == -1) {
+        return 65;
+    }
+#endif
+    const std::string scenario = environment("MAA_FAKE_HDC_SCENARIO");
+    const auto root = MAA_NS::path(environment("MAA_FAKE_HDC_ROOT"));
+    if (scenario.empty() || std::ranges::find(kScenarios, scenario) == kScenarios.end() || root.empty() || !root.is_absolute()
+        || root.filename() != MAA_NS::path(scenario)) {
+        std::cerr << "fake hdc requires a known scenario and its absolute sandbox\n";
+        return 64;
+    }
+
+    std::error_code error;
+    std::filesystem::create_directories(root / "device", error);
+    if (error || !log_argv(root, argv)) {
+        std::cerr << "fake hdc could not initialize its sandbox or argv log\n";
+        return 65;
+    }
+
+    const std::vector<std::string> args(argv.begin() + 1, argv.end());
+    if (args == std::vector<std::string> { "list", "targets" }) {
+        return list_targets(scenario);
+    }
+    if (args.size() < 3 || args[0] != "-t" || args[1].empty()) {
+        std::cerr << "fake hdc requires -t and a nonempty serial\n";
+        return 64;
+    }
+
+    const std::vector<std::string> command(args.begin() + 2, args.end());
+    if (command.size() == 2 && command[0] == "shell") {
+        return run_shell(root, scenario, command[1]);
+    }
+    return receive_file(root, scenario, command);
+}
+} // namespace
+
+#ifdef _WIN32
+int wmain(int argc, wchar_t** argv)
+{
+    std::vector<std::string> args;
+    args.reserve(static_cast<size_t>(argc));
+    for (int index = 0; index < argc; ++index) {
+        args.emplace_back(MAA_NS::from_u16(argv[index]));
+    }
+    return fake_main(args);
+}
+#else
+int main(int argc, char** argv)
+{
+    return fake_main(std::vector<std::string>(argv, argv + argc));
+}
+#endif

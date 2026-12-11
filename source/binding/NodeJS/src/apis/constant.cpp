@@ -16,6 +16,7 @@ static maajs::ValueType load_status(maajs::EnvType env)
     DE(MaaStatus, Running);
     DE(MaaStatus, Succeeded);
     DE(MaaStatus, Failed);
+    DE(MaaStatus, Cancelled);
 
     return obj;
 }
@@ -47,6 +48,29 @@ static maajs::ValueType load_adb_input_method(maajs::EnvType env)
     DEM(MaaAdbInputMethod, EmulatorExtras);
     DEM(MaaAdbInputMethod, All);
     DEM(MaaAdbInputMethod, Default);
+
+    return obj;
+}
+
+static maajs::ValueType load_harmonyos_screencap_method(maajs::EnvType env)
+{
+    auto obj = maajs::ObjectType::New(env);
+
+    DEM(MaaHarmonyOSScreencapMethod, SnapshotDisplayAndRecv);
+    DEM(MaaHarmonyOSScreencapMethod, ScreenCap);
+    DEM(MaaHarmonyOSScreencapMethod, All);
+    DEM(MaaHarmonyOSScreencapMethod, Default);
+
+    return obj;
+}
+
+static maajs::ValueType load_harmonyos_input_method(maajs::EnvType env)
+{
+    auto obj = maajs::ObjectType::New(env);
+
+    DEM(MaaHarmonyOSInputMethod, HdcShell);
+    DEM(MaaHarmonyOSInputMethod, All);
+    DEM(MaaHarmonyOSInputMethod, Default);
 
     return obj;
 }
@@ -219,6 +243,8 @@ std::map<std::string, maajs::ValueType> load_constant(maajs::EnvType env)
         { "Status", load_status(env) },
         { "AdbScreencapMethod", load_adb_screencap_method(env) },
         { "AdbInputMethod", load_adb_input_method(env) },
+        { "HarmonyOSScreencapMethod", load_harmonyos_screencap_method(env) },
+        { "HarmonyOSInputMethod", load_harmonyos_input_method(env) },
         { "IOSScreencapMethod", load_ios_screencap_method(env) },
         { "IOSConnectionMethod", load_ios_connection_method(env) },
         { "Win32ScreencapMethod", load_win32_screencap_method(env) },

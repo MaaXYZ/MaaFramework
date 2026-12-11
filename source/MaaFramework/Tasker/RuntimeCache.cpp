@@ -73,10 +73,10 @@ std::string RuntimeCache::set_reco_detail(MaaRecoId uid, MAA_TASK_NS::RecoResult
     const MaaSize count = option.reco_image_cache_limit();
     const MaaSize bytes = option.reco_image_cache_bytes();
     RecoImageCache images { std::move(detail.raw), std::move(detail.draws) };
-    const MaaSize size = image_bytes(images);
+    const MaaSize size = images.size_bytes();
 
     if (auto existing = reco_image_cache_.find(uid); existing != reco_image_cache_.end()) {
-        reco_image_bytes_ -= image_bytes(existing->second);
+        reco_image_bytes_ -= existing->second.size_bytes();
         reco_image_cache_.erase(existing);
         std::erase(reco_image_order_, uid);
     }
@@ -105,10 +105,10 @@ std::string RuntimeCache::set_reco_detail(MaaRecoId uid, MAA_TASK_NS::RecoResult
     return status;
 }
 
-MaaSize RuntimeCache::image_bytes(const RecoImageCache& images)
+MaaSize RuntimeCache::RecoImageCache::size_bytes() const
 {
-    MaaSize size = images.raw.size();
-    for (const auto& draw : images.draws) {
+    MaaSize size = raw.size();
+    for (const auto& draw : draws) {
         size += draw.size();
     }
     return size;
@@ -123,7 +123,7 @@ void RuntimeCache::evict_reco_image_cache_if_needed(MaaSize count, MaaSize bytes
         if (it == reco_image_cache_.end()) {
             continue;
         }
-        reco_image_bytes_ -= image_bytes(it->second);
+        reco_image_bytes_ -= it->second.size_bytes();
         reco_image_cache_.erase(it);
         if (auto detail = reco_details_.find(oldest); detail != reco_details_.end()) {
             detail->second.image_status = "evicted";
@@ -229,6 +229,13 @@ std::optional<MAA_TASK_NS::TaskDetail> RuntimeCache::get_task_detail(MaaTaskId u
         return std::nullopt;
     }
     return it->second;
+}
+
+MaaStatus RuntimeCache::get_task_status(MaaTaskId uid) const
+{
+    std::shared_lock lock(task_details_mutex_);
+    auto it = task_details_.find(uid);
+    return it == task_details_.end() ? MaaStatus_Invalid : it->second.status;
 }
 
 void RuntimeCache::set_task_status(MaaTaskId uid, const std::string& entry, MaaStatus status)

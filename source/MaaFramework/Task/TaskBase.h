@@ -30,7 +30,9 @@ public:
 public:
     virtual bool run() { return true; }
 
-    virtual void post_stop() { }
+    virtual bool is_stop_request() const { return false; }
+
+    virtual void post_stop() { context_->need_to_stop() = true; }
 
 public:
     bool override_pipeline(const json::value& pipeline_override);
@@ -62,6 +64,8 @@ protected:
         std::string_view phase,
         const json::value& focus);
     void sleep(std::chrono::milliseconds ms) const;
+
+    bool externally_stopped() const { return context_->need_to_stop() && tasker_->stopping(); }
 
     bool debug_mode() const;
     void notify(std::string_view msg, const json::value detail);

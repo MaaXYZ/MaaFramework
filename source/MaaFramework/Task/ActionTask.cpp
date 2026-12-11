@@ -78,7 +78,7 @@ MaaActId ActionTask::run_impl()
     node_cb_detail["node_details"] = result;
     node_cb_detail["reco_details"] = fake_reco;
     node_cb_detail["action_details"] = act;
-    const bool cancelled = context_->need_to_stop();
+    const bool cancelled = externally_stopped();
     node_cb_detail["reason"] = cancelled ? "cancelled" : (act.success ? "completed" : "unknown");
     notify(
         cancelled ? MaaMsg_Node_ActionNode_Cancelled : (act.success ? MaaMsg_Node_ActionNode_Succeeded : MaaMsg_Node_ActionNode_Failed),
