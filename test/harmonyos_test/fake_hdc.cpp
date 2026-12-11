@@ -41,7 +41,7 @@ constexpr std::string_view kInlineMarker = "__MAA_SNAP_BEGIN__";
 constexpr std::string_view kInlineBeginOutput = "__MAA_SNAP_BEGIN__\n";
 constexpr std::string_view kInlineEndOutput = "__MAA_SNAP_END__\n";
 
-constexpr std::array<std::string_view, 42> kScenarios = {
+constexpr std::array<std::string_view, 43> kScenarios = {
     "connect",
     "connect_none_method",
     "auto_single",
@@ -67,6 +67,7 @@ constexpr std::array<std::string_view, 42> kScenarios = {
     "path_with_spaces",
     "activity_recovery",
     "find_device_failure",
+    "find_device_exit_empty",
     "framework_sequential_tasks",
     "geometry_aspect_change",
     "geometry_runtime_resolution",
@@ -114,14 +115,14 @@ std::string environment(const char* name)
     wchar_t* buffer = nullptr;
     size_t size = 0;
     if (::_wdupenv_s(&buffer, &size, wide_name.c_str()) != 0 || buffer == nullptr) {
-        return { };
+        return {};
     }
     std::string value = MAA_NS::from_u16(buffer);
     std::free(buffer);
     return value;
 #else
     const char* value = std::getenv(name);
-    return value ? std::string(value) : std::string { };
+    return value ? std::string(value) : std::string {};
 #endif
 }
 
@@ -278,6 +279,11 @@ int list_targets(const std::filesystem::path& root, std::string_view scenario)
         std::error_code flag_error;
         std::filesystem::remove(root / "list-empty-once", flag_error);
         return 0;
+    }
+    if (scenario == "find_device_exit_empty") {
+        // A hard failure without any stdout: the finder must report "hdc
+        // unavailable" (false) instead of an empty online list.
+        return 65;
     }
     if (scenario == "find_device_failure") {
         std::cout << "[Fail]Error listing targets\n";

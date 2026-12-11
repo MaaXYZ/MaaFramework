@@ -103,7 +103,7 @@ cv::Size capture_size(Unit& unit)
     cv::Mat image;
     HARMONYOS_CHECK(unit->screencap(image));
     HARMONYOS_CHECK(!image.empty());
-    return image.empty() ? cv::Size { } : image.size();
+    return image.empty() ? cv::Size {} : image.size();
 }
 
 bool process_alive(long long pid)
@@ -618,6 +618,17 @@ void test_find_device(Fixture& fixture)
 }
 
 void test_find_device_failure(Fixture& fixture)
+{
+    Unit unit(fixture);
+    if (!unit) {
+        return;
+    }
+    std::vector<std::string> devices { "unchanged" };
+    HARMONYOS_CHECK(!unit->find_device(devices));
+    HARMONYOS_CHECK(devices == std::vector<std::string> { "unchanged" });
+}
+
+void test_find_device_exit_empty(Fixture& fixture)
 {
     Unit unit(fixture);
     if (!unit) {
@@ -1455,6 +1466,9 @@ int main(int argc, char** argv)
     }
     else if (scenario == "find_device_failure") {
         test_find_device_failure(fixture);
+    }
+    else if (scenario == "find_device_exit_empty") {
+        test_find_device_exit_empty(fixture);
     }
     else if (scenario == "snapshot" || scenario == "screencap") {
         test_capture(fixture, scenario == "snapshot");

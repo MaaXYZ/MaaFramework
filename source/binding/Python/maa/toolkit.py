@@ -265,27 +265,28 @@ class Toolkit:
 
         list_handle = Library.toolkit().MaaToolkitHarmonyOSDeviceListCreate()
 
-        if specified_hdc is not None:
-            Library.toolkit().MaaToolkitHarmonyOSDeviceFindSpecified(str(specified_hdc).encode(), list_handle)
-        else:
-            Library.toolkit().MaaToolkitHarmonyOSDeviceFind(list_handle)
+        try:
+            if specified_hdc is not None:
+                Library.toolkit().MaaToolkitHarmonyOSDeviceFindSpecified(str(specified_hdc).encode(), list_handle)
+            else:
+                Library.toolkit().MaaToolkitHarmonyOSDeviceFind(list_handle)
 
-        count = Library.toolkit().MaaToolkitHarmonyOSDeviceListSize(list_handle)
+            count = Library.toolkit().MaaToolkitHarmonyOSDeviceListSize(list_handle)
 
-        devices: list[HarmonyOSDevice] = []
-        for i in range(count):
-            device_handle = Library.toolkit().MaaToolkitHarmonyOSDeviceListAt(list_handle, i)
+            devices: list[HarmonyOSDevice] = []
+            for i in range(count):
+                device_handle = Library.toolkit().MaaToolkitHarmonyOSDeviceListAt(list_handle, i)
 
-            name = Library.toolkit().MaaToolkitHarmonyOSDeviceGetName(device_handle).decode()
-            hdc_path = Path(Library.toolkit().MaaToolkitHarmonyOSDeviceGetHdcPath(device_handle).decode())
-            hdc_serial = Library.toolkit().MaaToolkitHarmonyOSDeviceGetHdcSerial(device_handle).decode()
-            screencap_methods = int(Library.toolkit().MaaToolkitHarmonyOSDeviceGetScreencapMethods(device_handle))
-            input_methods = int(Library.toolkit().MaaToolkitHarmonyOSDeviceGetInputMethods(device_handle))
-            config = json.loads(Library.toolkit().MaaToolkitHarmonyOSDeviceGetConfig(device_handle).decode())
+                name = Library.toolkit().MaaToolkitHarmonyOSDeviceGetName(device_handle).decode()
+                hdc_path = Path(Library.toolkit().MaaToolkitHarmonyOSDeviceGetHdcPath(device_handle).decode())
+                hdc_serial = Library.toolkit().MaaToolkitHarmonyOSDeviceGetHdcSerial(device_handle).decode()
+                screencap_methods = int(Library.toolkit().MaaToolkitHarmonyOSDeviceGetScreencapMethods(device_handle))
+                input_methods = int(Library.toolkit().MaaToolkitHarmonyOSDeviceGetInputMethods(device_handle))
+                config = json.loads(Library.toolkit().MaaToolkitHarmonyOSDeviceGetConfig(device_handle).decode())
 
-            devices.append(HarmonyOSDevice(name, hdc_path, hdc_serial, screencap_methods, input_methods, config))
-
-        Library.toolkit().MaaToolkitHarmonyOSDeviceListDestroy(list_handle)
+                devices.append(HarmonyOSDevice(name, hdc_path, hdc_serial, screencap_methods, input_methods, config))
+        finally:
+            Library.toolkit().MaaToolkitHarmonyOSDeviceListDestroy(list_handle)
 
         return devices
 

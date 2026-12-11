@@ -68,6 +68,7 @@ set(fake_hdc_cases
     monitor_exit
     find_device
     find_device_failure
+    find_device_exit_empty
     snapshot
     screencap
     fallback
