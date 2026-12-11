@@ -137,7 +137,13 @@ bool log_argv(const std::filesystem::path& root, const std::vector<std::string>&
     // the kernel-selected EOF instead of seeking to EOF in the CRT.
     const auto path = root / "argv.jsonl";
     HANDLE log = ::CreateFileW(
-        path.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        path.c_str(),
+        FILE_APPEND_DATA,
+        FILE_SHARE_READ | FILE_SHARE_WRITE,
+        nullptr,
+        OPEN_ALWAYS,
+        FILE_ATTRIBUTE_NORMAL,
+        nullptr);
     if (log == INVALID_HANDLE_VALUE) {
         return false;
     }

@@ -22,7 +22,7 @@ inline std::string trim(std::string_view text)
     const auto begin = std::ranges::find_if_not(text, is_space);
     const auto end = std::find_if_not(text.rbegin(), text.rend(), is_space).base();
     if (begin >= end) {
-        return {};
+        return { };
     }
     return std::string(begin, end);
 }
