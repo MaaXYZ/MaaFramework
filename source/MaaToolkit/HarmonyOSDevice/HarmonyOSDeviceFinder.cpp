@@ -121,12 +121,20 @@ std::optional<std::string>
 std::optional<std::filesystem::path> environment_path(const char* name)
 {
 #ifdef _WIN32
+    // _wgetenv() is flagged as unsafe by MSVC (warnings are errors in this
+    // build), so use the _wdupenv_s variant and free the buffer ourselves.
     const auto wide_name = MAA_NS::to_u16(name);
-    const wchar_t* value = ::_wgetenv(wide_name.c_str());
-    if (!value || !*value) {
+    wchar_t* buffer = nullptr;
+    size_t size = 0;
+    if (::_wdupenv_s(&buffer, &size, wide_name.c_str()) != 0 || buffer == nullptr) {
         return std::nullopt;
     }
-    return std::filesystem::path(value);
+    std::filesystem::path value(buffer);
+    std::free(buffer);
+    if (value.empty()) {
+        return std::nullopt;
+    }
+    return value;
 #else
     const char* value = std::getenv(name);
     if (!value || !*value) {
