@@ -22,6 +22,8 @@
 #include "MaaUtils/Platform.h"
 
 #ifdef _WIN32
+#include "MaaUtils/SafeWindows.hpp"
+
 #include <fcntl.h>
 #include <io.h>
 #include <process.h>
@@ -129,11 +131,26 @@ bool log_argv(const std::filesystem::path& root, const std::vector<std::string>&
         args.emplace_back(argv[index]);
     }
     const json::object record { { "argv", std::move(args) } };
-    std::ofstream log(root / "argv.jsonl", std::ios::binary | std::ios::app);
     const std::string line = json::value(record).dumps() + '\n';
+#ifdef _WIN32
+    // Monitor and command processes can log concurrently. Append each record at
+    // the kernel-selected EOF instead of seeking to EOF in the CRT.
+    const auto path = root / "argv.jsonl";
+    HANDLE log = ::CreateFileW(
+        path.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (log == INVALID_HANDLE_VALUE) {
+        return false;
+    }
+    DWORD written = 0;
+    const BOOL ok = ::WriteFile(log, line.data(), static_cast<DWORD>(line.size()), &written, nullptr);
+    ::CloseHandle(log);
+    return ok && written == line.size();
+#else
+    std::ofstream log(root / "argv.jsonl", std::ios::binary | std::ios::app);
     log.write(line.data(), static_cast<std::streamsize>(line.size()));
     log.flush();
     return log.good();
+#endif
 }
 
 std::optional<std::string> quoted_argument(std::string_view command, std::string_view prefix)
