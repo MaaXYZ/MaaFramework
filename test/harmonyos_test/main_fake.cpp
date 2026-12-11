@@ -87,7 +87,7 @@ private:
     MaaHarmonyOSControlUnitHandle handle_ = nullptr;
 };
 
-std::vector<std::string> shell_commands(const std::vector<Call>& calls, std::string_view prefix = { })
+std::vector<std::string> shell_commands(const std::vector<Call>& calls, std::string_view prefix = {})
 {
     std::vector<std::string> result;
     for (const auto& call : calls) {
@@ -218,25 +218,78 @@ void check_construction_info(
     HARMONYOS_CHECK(!info.contains("physical_size"));
 }
 
-std::optional<std::string> unique_remote(const std::vector<Call>& calls, std::string_view operation, std::string_view extension)
+std::vector<std::string> capture_remotes(const std::vector<Call>& calls, std::string_view operation, std::string_view extension)
 {
     const std::string prefix = std::string(operation) + "'";
     const std::string suffix = std::string(extension) + "'";
-    std::optional<std::string> result;
-    size_t count = 0;
+    std::vector<std::string> result;
     for (const auto& command : shell_commands(calls, operation)) {
+        // Skip the single-command inline form; it also starts with the capture
+        // prefix but is not a standalone `snapshot_display -f '<path>'` call.
+        if (command.find("__MAA_SNAP_BEGIN__") != std::string::npos) {
+            continue;
+        }
         if (!command.starts_with(prefix) || !command.ends_with(suffix) || command.size() <= prefix.size() + suffix.size()) {
             continue;
         }
-        result = command.substr(prefix.size(), command.size() - prefix.size() - 1);
-        ++count;
+        result.emplace_back(command.substr(prefix.size(), command.size() - prefix.size() - 1));
     }
-    HARMONYOS_CHECK(count == 1);
-    if (count != 1 || !result || !result->starts_with(kDeviceTempDir)) {
+    return result;
+}
+
+std::optional<std::string> unique_remote(const std::vector<Call>& calls, std::string_view operation, std::string_view extension)
+{
+    const auto remotes = capture_remotes(calls, operation, extension);
+    HARMONYOS_CHECK(remotes.size() == 1);
+    if (remotes.size() != 1 || !remotes.front().starts_with(kDeviceTempDir)) {
         HARMONYOS_CHECK(false);
         return std::nullopt;
     }
-    return result;
+    return remotes.front();
+}
+
+size_t count_inline_snapshot(const std::vector<Call>& calls)
+{
+    return static_cast<size_t>(std::ranges::count_if(shell_commands(calls), [](const std::string& command) {
+        return command.find("__MAA_SNAP_BEGIN__") != std::string::npos;
+    }));
+}
+
+size_t count_standalone_capture_commands(const std::vector<Call>& calls, std::string_view operation)
+{
+    size_t count = 0;
+    for (const auto& command : shell_commands(calls, operation)) {
+        if (command.find("__MAA_SNAP_BEGIN__") != std::string::npos) {
+            continue;
+        }
+        ++count;
+    }
+    return count;
+}
+
+size_t count_file_recv(const std::vector<Call>& calls, std::string_view remote = {})
+{
+    return static_cast<size_t>(std::ranges::count_if(calls, [&](const Call& call) {
+        return call.size() == 6 && call[0] == "-t" && call[2] == "file" && call[3] == "recv" && (remote.empty() || call[4] == remote);
+    }));
+}
+
+size_t count_capture_file_recv(const std::vector<Call>& calls, std::string_view extension)
+{
+    return static_cast<size_t>(std::ranges::count_if(calls, [&](const Call& call) {
+        return call.size() == 6 && call[0] == "-t" && call[2] == "file" && call[3] == "recv" && call[4].ends_with(extension);
+    }));
+}
+
+size_t device_file_count(const Fixture& fixture)
+{
+    std::error_code error;
+    size_t count = 0;
+    for ([[maybe_unused]] const auto& entry : std::filesystem::directory_iterator(fixture.device(), error)) {
+        ++count;
+    }
+    HARMONYOS_CHECK(!error);
+    return count;
 }
 
 void check_transfer_cleanup(const Fixture& fixture, const std::vector<Call>& calls, const std::string& remote)
@@ -302,12 +355,20 @@ void test_connect(Fixture& fixture)
         HARMONYOS_CHECK(unit->screencap(image));
         HARMONYOS_CHECK(!image.empty() && image.cols == 20 && image.rows == 40);
         HARMONYOS_CHECK(fixture.dump_layout_count() == dump_layout_after_connect);
+#ifdef _WIN32
+        // Gate T19-A: the Windows file-recv slot stays registered until cleanup.
+        HARMONYOS_CHECK(unit->inactive());
+        HARMONYOS_CHECK(unit->connected());
+#else
         HARMONYOS_CHECK(fixture.device_is_empty());
+#endif
 
         // P1: a failed device-side removal leaves the temporary file registered,
         // and the next inactive() must retry the cleanup. Without this the test
         // would only ever see an already-empty device directory.
+#ifndef _WIN32
         fixture.write_control_flag("rm-fail-once");
+#endif
         cv::Mat second(1, 1, CV_8UC3);
         HARMONYOS_CHECK(unit->screencap(second));
         HARMONYOS_CHECK(!second.empty() && second.cols == 20 && second.rows == 40);
@@ -421,7 +482,9 @@ void test_disconnect_monitor_exit_fail_fast(Fixture& fixture)
     // Leave one device-side temporary file registered before the link dies: the
     // one-shot rm failure stands in for an rm that could not run while
     // disconnected, so only the reconnect cleanup can remove it.
+#ifndef _WIN32
     fixture.write_control_flag("rm-fail-once");
+#endif
     HARMONYOS_CHECK(capture_size(unit) == cv::Size(20, 40));
     HARMONYOS_CHECK(!fixture.device_is_empty());
 
@@ -510,6 +573,9 @@ void test_disconnect_monitor_exit_fail_fast(Fixture& fixture)
     HARMONYOS_CHECK(count_shell(fixture.calls(), dump_command) == dumps_before + 1);
     HARMONYOS_CHECK(unit->stop_app("com.example.app"));
 
+    // Both platforms must leave no leftovers once the session cleans up.
+    HARMONYOS_CHECK(unit->inactive());
+    HARMONYOS_CHECK(unit->connected());
     HARMONYOS_CHECK(fixture.device_is_empty());
     HARMONYOS_CHECK(host_temp_file_count() == 0);
 }
@@ -551,11 +617,41 @@ void test_capture(Fixture& fixture, bool snapshot)
     check_construction_info(unit, kSerial, method);
 
     const auto calls = fixture.calls();
-    const auto remote = unique_remote(calls, snapshot ? "snapshot_display -f " : "uitest screenCap -p ", snapshot ? ".jpeg" : ".png");
-    if (remote) {
-        check_transfer_cleanup(fixture, calls, *remote);
-    }
     HARMONYOS_CHECK(shell_commands(calls, snapshot ? "uitest screenCap -p " : "snapshot_display -f ").empty());
+    HARMONYOS_CHECK(host_temp_file_count() == 0);
+
+#ifdef _WIN32
+    // Gate T19-A: Windows never streams inline, so even a snapshot-only unit
+    // reuses a file-recv slot. The frame itself must not spawn a standalone rm;
+    // inactive() is what drops the slot.
+    const bool via_recv = true;
+#else
+    const bool via_recv = !snapshot;
+#endif
+    if (via_recv) {
+        const auto remote = unique_remote(calls, snapshot ? "snapshot_display -f " : "uitest screenCap -p ", snapshot ? ".jpeg" : ".png");
+        HARMONYOS_CHECK(count_inline_snapshot(calls) == 0);
+        if (remote) {
+            HARMONYOS_CHECK(count_file_recv(calls, *remote) == 1);
+            HARMONYOS_CHECK(count_shell(calls, "rm -f '" + *remote + "'") == 0);
+            HARMONYOS_CHECK(!fixture.device_is_empty());
+        }
+        HARMONYOS_CHECK(unit->inactive());
+        const auto after = fixture.calls();
+        if (remote) {
+            check_transfer_cleanup(fixture, after, *remote);
+        }
+        HARMONYOS_CHECK(fixture.device_is_empty());
+        HARMONYOS_CHECK(host_temp_file_count() == 0);
+        return;
+    }
+
+    // POSIX inline path: one shell command, no file recv, and the command's own
+    // `; rm -f` keeps the device clean during the session.
+    HARMONYOS_CHECK(count_inline_snapshot(calls) == 1);
+    HARMONYOS_CHECK(count_capture_file_recv(calls, ".jpeg") == 0);
+    HARMONYOS_CHECK(fixture.device_is_empty());
+    HARMONYOS_CHECK(unit->inactive());
     HARMONYOS_CHECK(fixture.device_is_empty());
 }
 
@@ -571,16 +667,33 @@ void test_fallback(Fixture& fixture)
     check_construction_info(unit, kSerial);
 
     const auto calls = fixture.calls();
-    const auto failed = unique_remote(calls, "snapshot_display -f ", ".jpeg");
+#ifdef _WIN32
+    // Gate T19-A: without the inline path the failed snapshot attempt itself is
+    // the standalone `snapshot_display -f` command (exactly one), and the
+    // fallback must not retry it a second time for the same frame.
+    HARMONYOS_CHECK(count_standalone_capture_commands(calls, "snapshot_display -f ") == 1);
+#else
+    // snapshot_display itself reported failure: neither the inline path nor the
+    // file-recv retry may run a standalone snapshot command (that would waste a
+    // second ~500 ms failure for the same frame).
+    HARMONYOS_CHECK(count_standalone_capture_commands(calls, "snapshot_display -f ") == 0);
+#endif
+    HARMONYOS_CHECK(host_temp_file_count() == 0);
+
     const auto captured = unique_remote(calls, "uitest screenCap -p ", ".png");
-    if (failed) {
-        HARMONYOS_CHECK(count_shell(calls, "rm -f '" + *failed + "'") >= 1);
-    }
     HARMONYOS_CHECK(captured.has_value());
     if (captured) {
-        check_transfer_cleanup(fixture, calls, *captured);
+        HARMONYOS_CHECK(count_file_recv(calls, *captured) == 1);
+        HARMONYOS_CHECK(count_shell(calls, "rm -f '" + *captured + "'") == 0);
+        HARMONYOS_CHECK(!fixture.device_is_empty());
+    }
+    HARMONYOS_CHECK(unit->inactive());
+    const auto after = fixture.calls();
+    if (captured) {
+        check_transfer_cleanup(fixture, after, *captured);
     }
     HARMONYOS_CHECK(fixture.device_is_empty());
+    HARMONYOS_CHECK(host_temp_file_count() == 0);
 }
 
 void test_geometry_aspect_change(Fixture& fixture)
@@ -849,6 +962,212 @@ void test_capture_failure(Fixture& fixture, bool decode)
     HARMONYOS_CHECK(fixture.device_is_empty());
 }
 
+void test_screencap_inline_success(Fixture& fixture)
+{
+    Unit unit(fixture, std::string(kSerial), MaaHarmonyOSScreencapMethod_SnapshotDisplayAndRecv);
+    if (!unit || !connect_unit(fixture, unit)) {
+        return;
+    }
+
+    cv::Mat image;
+    HARMONYOS_CHECK(unit->screencap(image));
+    HARMONYOS_CHECK(!image.empty() && image.cols == 20 && image.rows == 40);
+    HARMONYOS_CHECK(fixture.dump_layout_count() == 1);
+
+    const auto calls = fixture.calls();
+    HARMONYOS_CHECK(host_temp_file_count() == 0);
+#ifdef _WIN32
+    // Gate T19-A: Windows never streams inline and reuses the file-recv slot.
+    HARMONYOS_CHECK(count_inline_snapshot(calls) == 0);
+    HARMONYOS_CHECK(count_standalone_capture_commands(calls, "snapshot_display -f ") == 1);
+    HARMONYOS_CHECK(count_capture_file_recv(calls, ".jpeg") == 1);
+    HARMONYOS_CHECK(device_file_count(fixture) == 1);
+#else
+    HARMONYOS_CHECK(count_inline_snapshot(calls) == 1);
+    HARMONYOS_CHECK(count_standalone_capture_commands(calls, "snapshot_display -f ") == 0);
+    HARMONYOS_CHECK(count_capture_file_recv(calls, ".jpeg") == 0);
+    HARMONYOS_CHECK(fixture.device_is_empty());
+#endif
+    HARMONYOS_CHECK(unit->inactive());
+    HARMONYOS_CHECK(fixture.device_is_empty());
+    HARMONYOS_CHECK(host_temp_file_count() == 0);
+}
+
+void test_screencap_inline_corrupt_fallback_and_trip(Fixture& fixture)
+{
+    Unit unit(fixture, std::string(kSerial), MaaHarmonyOSScreencapMethod_SnapshotDisplayAndRecv);
+    if (!unit || !connect_unit(fixture, unit)) {
+        return;
+    }
+
+#ifdef _WIN32
+    // Gate T19-A disables inline streaming on Windows, so there is nothing to
+    // trip; the slot path must still behave and recover across a reconnect.
+    cv::Mat image;
+    HARMONYOS_CHECK(unit->screencap(image));
+    HARMONYOS_CHECK(unit->screencap(image));
+    HARMONYOS_CHECK(count_inline_snapshot(fixture.calls()) == 0);
+    HARMONYOS_CHECK(count_capture_file_recv(fixture.calls(), ".jpeg") == 2);
+    HARMONYOS_CHECK(unit->connect());
+    HARMONYOS_CHECK(fixture.device_is_empty());
+    HARMONYOS_CHECK(unit->screencap(image));
+    HARMONYOS_CHECK(host_temp_file_count() == 0);
+    HARMONYOS_CHECK(unit->inactive());
+    HARMONYOS_CHECK(fixture.device_is_empty());
+    return;
+#else
+    fixture.write_control_flag("inline-corrupt");
+    cv::Mat image;
+    HARMONYOS_CHECK(unit->screencap(image));
+    HARMONYOS_CHECK(!image.empty() && image.cols == 20 && image.rows == 40);
+
+    auto calls = fixture.calls();
+    HARMONYOS_CHECK(count_inline_snapshot(calls) == 1);
+    HARMONYOS_CHECK(count_standalone_capture_commands(calls, "snapshot_display -f ") == 1);
+    HARMONYOS_CHECK(count_capture_file_recv(calls, ".jpeg") == 1);
+    HARMONYOS_CHECK(host_temp_file_count() == 0);
+
+    // The fast path stays tripped for the rest of this session: the next frame
+    // must go straight to file recv without another single-command attempt.
+    fixture.remove_control("inline-corrupt");
+    HARMONYOS_CHECK(unit->screencap(image));
+    calls = fixture.calls();
+    HARMONYOS_CHECK(count_inline_snapshot(calls) == 1);
+    HARMONYOS_CHECK(count_capture_file_recv(calls, ".jpeg") == 2);
+
+    // An explicit reconnect rebuilds the session state and re-enables the fast path.
+    HARMONYOS_CHECK(unit->connect());
+    HARMONYOS_CHECK(fixture.device_is_empty());
+    HARMONYOS_CHECK(unit->screencap(image));
+    calls = fixture.calls();
+    HARMONYOS_CHECK(count_inline_snapshot(calls) == 2);
+    HARMONYOS_CHECK(count_capture_file_recv(calls, ".jpeg") == 2);
+    HARMONYOS_CHECK(host_temp_file_count() == 0);
+    HARMONYOS_CHECK(unit->inactive());
+    HARMONYOS_CHECK(fixture.device_is_empty());
+#endif
+}
+
+void test_screencap_inline_transient_both_fail_no_trip(Fixture& fixture)
+{
+    Unit unit(fixture, std::string(kSerial), MaaHarmonyOSScreencapMethod_SnapshotDisplayAndRecv);
+    if (!unit || !connect_unit(fixture, unit)) {
+        return;
+    }
+
+#ifdef _WIN32
+    fixture.write_control_flag("recv-fail-once");
+    cv::Mat image(1, 1, CV_8UC3);
+    HARMONYOS_CHECK(!unit->screencap(image));
+    HARMONYOS_CHECK(unit->screencap(image));
+    HARMONYOS_CHECK(!image.empty() && image.cols == 20 && image.rows == 40);
+#else
+    // Both capture paths fail once in the same frame: this is a transient device
+    // fault, not a verdict, so the session must keep the inline fast path.
+    fixture.write_control_flag("inline-corrupt");
+    fixture.write_control_flag("recv-fail-once");
+    cv::Mat image(1, 1, CV_8UC3);
+    HARMONYOS_CHECK(!unit->screencap(image));
+    HARMONYOS_CHECK(host_temp_file_count() == 0);
+    auto calls = fixture.calls();
+    HARMONYOS_CHECK(count_inline_snapshot(calls) == 1);
+    HARMONYOS_CHECK(count_capture_file_recv(calls, ".jpeg") == 1);
+    HARMONYOS_CHECK(fixture.device_is_empty());
+
+    // The transient corruption is gone; only a false trip would keep the fast
+    // path disabled now.
+    fixture.remove_control("inline-corrupt");
+    HARMONYOS_CHECK(unit->screencap(image));
+    HARMONYOS_CHECK(!image.empty() && image.cols == 20 && image.rows == 40);
+    calls = fixture.calls();
+    HARMONYOS_CHECK(count_inline_snapshot(calls) == 2);
+    HARMONYOS_CHECK(count_capture_file_recv(calls, ".jpeg") == 1);
+#endif
+    HARMONYOS_CHECK(unit->inactive());
+    HARMONYOS_CHECK(fixture.device_is_empty());
+    HARMONYOS_CHECK(host_temp_file_count() == 0);
+}
+
+void test_screencap_slot_reuse_and_cleanup(Fixture& fixture)
+{
+    Unit unit(fixture, std::string(kSerial), MaaHarmonyOSScreencapMethod_ScreenCap);
+    if (!unit || !connect_unit(fixture, unit)) {
+        return;
+    }
+
+    for (int frame = 0; frame < 3; ++frame) {
+        cv::Mat image;
+        HARMONYOS_CHECK(unit->screencap(image));
+        HARMONYOS_CHECK(!image.empty() && image.cols == 20 && image.rows == 40);
+    }
+
+    const auto calls = fixture.calls();
+    const auto remotes = capture_remotes(calls, "uitest screenCap -p ", ".png");
+    HARMONYOS_CHECK(remotes.size() == 3);
+    if (remotes.size() == 3) {
+        HARMONYOS_CHECK(remotes[0] == remotes[1] && remotes[1] == remotes[2]);
+        HARMONYOS_CHECK(remotes.front().starts_with(kDeviceTempDir));
+        HARMONYOS_CHECK(count_file_recv(calls, remotes.front()) == 3);
+        HARMONYOS_CHECK(count_shell(calls, "rm -f '" + remotes.front() + "'") == 0);
+    }
+    HARMONYOS_CHECK(device_file_count(fixture) == 1);
+    HARMONYOS_CHECK(host_temp_file_count() == 0);
+
+    HARMONYOS_CHECK(unit->inactive());
+    const auto after = fixture.calls();
+    if (remotes.size() == 3) {
+        HARMONYOS_CHECK(count_shell(after, "rm -f '" + remotes.front() + "'") == 1);
+    }
+    HARMONYOS_CHECK(fixture.device_is_empty());
+    HARMONYOS_CHECK(host_temp_file_count() == 0);
+}
+
+void test_screencap_slot_failure_no_stale_frame(Fixture& fixture)
+{
+    Unit unit(fixture, std::string(kSerial), MaaHarmonyOSScreencapMethod_ScreenCap);
+    if (!unit || !connect_unit(fixture, unit)) {
+        return;
+    }
+
+    cv::Mat image(1, 1, CV_8UC3);
+    HARMONYOS_CHECK(unit->screencap(image));
+    HARMONYOS_CHECK(!image.empty() && image.cols == 20 && image.rows == 40);
+    HARMONYOS_CHECK(device_file_count(fixture) == 1);
+
+    // Device-side capture failure: the stale slot from the previous frame must
+    // be deleted immediately instead of being handed out again.
+    fixture.write_control_flag("screencap-fail");
+    cv::Mat stale(1, 1, CV_8UC3);
+    HARMONYOS_CHECK(!unit->screencap(stale));
+    HARMONYOS_CHECK(stale.cols == 1 && stale.rows == 1);
+    HARMONYOS_CHECK(fixture.device_is_empty());
+    fixture.remove_control("screencap-fail");
+
+    // Decode failure: a successfully received but corrupt frame must also drop
+    // the device-side slot.
+    fixture.write_control_flag("decode-corrupt");
+    cv::Mat corrupt(1, 1, CV_8UC3);
+    HARMONYOS_CHECK(!unit->screencap(corrupt));
+    HARMONYOS_CHECK(fixture.device_is_empty());
+    fixture.remove_control("decode-corrupt");
+
+    // Receive failure: the freshly written slot must be cleaned together with
+    // the device file instead of lingering into the next frame.
+    fixture.write_control_flag("recv-fail-once");
+    cv::Mat unreceived(1, 1, CV_8UC3);
+    HARMONYOS_CHECK(!unit->screencap(unreceived));
+    HARMONYOS_CHECK(fixture.device_is_empty());
+
+    // Recovery: the next frame captures through the reused slot again.
+    cv::Mat recovered;
+    HARMONYOS_CHECK(unit->screencap(recovered));
+    HARMONYOS_CHECK(!recovered.empty() && recovered.cols == 20 && recovered.rows == 40);
+    HARMONYOS_CHECK(device_file_count(fixture) == 1);
+    HARMONYOS_CHECK(unit->inactive());
+    HARMONYOS_CHECK(fixture.device_is_empty());
+    HARMONYOS_CHECK(host_temp_file_count() == 0);
+}
+
 void test_framework_sequential_tasks(Fixture& fixture)
 {
     const std::string hdc_path = MAA_NS::path_to_utf8_string(fixture.fake());
@@ -1114,6 +1433,21 @@ int main(int argc, char** argv)
     }
     else if (scenario == "fallback") {
         test_fallback(fixture);
+    }
+    else if (scenario == "screencap_inline_success") {
+        test_screencap_inline_success(fixture);
+    }
+    else if (scenario == "screencap_inline_corrupt_fallback_and_trip") {
+        test_screencap_inline_corrupt_fallback_and_trip(fixture);
+    }
+    else if (scenario == "screencap_inline_transient_both_fail_no_trip") {
+        test_screencap_inline_transient_both_fail_no_trip(fixture);
+    }
+    else if (scenario == "screencap_slot_reuse_and_cleanup") {
+        test_screencap_slot_reuse_and_cleanup(fixture);
+    }
+    else if (scenario == "screencap_slot_failure_no_stale_frame") {
+        test_screencap_slot_failure_no_stale_frame(fixture);
     }
     else if (scenario == "geometry_aspect_change") {
         test_geometry_aspect_change(fixture);

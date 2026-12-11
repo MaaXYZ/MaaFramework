@@ -1,7 +1,9 @@
 #pragma once
 
+#include <cstdint>
 #include <mutex>
 #include <optional>
+#include <string_view>
 
 #include "Base/HdcFileTransfer.h"
 #include "General/HdcDeviceInfo.h"
@@ -20,10 +22,22 @@ public:
     void reset_session();
 
 private:
+    enum class CaptureOutcome
+    {
+        Success,
+        ToolFailure,
+        TransportFailure,
+        Disconnected,
+    };
+
     bool capture_snapshot(cv::Mat& image);
     bool capture_screencap(cv::Mat& image);
-    bool capture_and_normalize(bool snapshot, cv::Mat& image);
-    bool receive_and_decode(const HdcTempFile& file, cv::Mat& image);
+    CaptureOutcome capture_snapshot_inline(cv::Mat& image);
+    CaptureOutcome capture_snapshot_via_recv(cv::Mat& image);
+    CaptureOutcome capture_screencap_via_recv(cv::Mat& image);
+    bool normalize_captured(cv::Mat& captured, cv::Mat& image);
+    bool receive_and_decode_keeping_device(const HdcTempFile& file, cv::Mat& image);
+    bool decode_payload(std::string_view payload, cv::Mat& image);
     void refresh_physical_size_if_needed(const cv::Size& image_size);
     bool normalize_physical_size(cv::Mat& image);
 
@@ -31,6 +45,13 @@ private:
     HdcDeviceInfo& device_info_;
     const MaaHarmonyOSScreencapMethod methods_;
     HdcFileTransfer files_;
+    const uint64_t instance_id_;
+
+    // Serializes whole captures and temporary-file cleanup; it is ordered before
+    // mutex_, device_info_, files_ and connection_ and must never be taken while
+    // one of them is held.
+    std::mutex capture_mutex_;
+    bool inline_snapshot_disabled_ = false;
 
     mutable std::mutex mutex_;
     std::optional<cv::Size> stable_raw_size_;

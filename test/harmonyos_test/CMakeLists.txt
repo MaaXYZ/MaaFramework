@@ -53,6 +53,11 @@ set(fake_hdc_cases
     snapshot
     screencap
     fallback
+    screencap_inline_success
+    screencap_inline_corrupt_fallback_and_trip
+    screencap_inline_transient_both_fail_no_trip
+    screencap_slot_reuse_and_cleanup
+    screencap_slot_failure_no_stale_frame
     geometry_aspect_change
     geometry_runtime_resolution
     geometry_smart_resolution
@@ -97,6 +102,16 @@ set_tests_properties(
     MaaHarmonyOSFakeHdc_geometry_same_aspect_stale_transition
     MaaHarmonyOSFakeHdc_geometry_runtime_smart_resolution_toggle
     PROPERTIES TIMEOUT 15)
+
+# The inline/slot cases capture several frames and (for the trip case) reconnect
+# once, so the default 8 s budget is too tight on slow Windows Debug CI.
+set_tests_properties(
+    MaaHarmonyOSFakeHdc_screencap_inline_success
+    MaaHarmonyOSFakeHdc_screencap_inline_corrupt_fallback_and_trip
+    MaaHarmonyOSFakeHdc_screencap_inline_transient_both_fail_no_trip
+    MaaHarmonyOSFakeHdc_screencap_slot_reuse_and_cleanup
+    MaaHarmonyOSFakeHdc_screencap_slot_failure_no_stale_frame
+    PROPERTIES TIMEOUT 20)
 
 # A copied executable on Windows still needs the DLLs beside the original target.
 set_tests_properties(
