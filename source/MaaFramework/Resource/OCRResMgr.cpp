@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <ranges>
 
+#include "BackendOCRSession.h"
 #include "FastDeployOCRSession.h"
 #include "InferenceContext.h"
 #include "MaaUtils/File.hpp"
@@ -28,6 +29,9 @@ bool OCRResMgr::use_cpu()
     LogInfo;
 
     use_ncnn_ = false;
+    use_external_backend_ = false;
+    external_backend_.reset();
+    external_device_id_.clear();
 
     det_option_.UseCpu();
     rec_option_.UseCpu();
@@ -42,6 +46,9 @@ bool OCRResMgr::use_cuda(int device_id)
     LogInfo << VAR(device_id);
 
     use_ncnn_ = false;
+    use_external_backend_ = false;
+    external_backend_.reset();
+    external_device_id_.clear();
 
     det_option_.UseCuda(device_id);
     rec_option_.UseCuda(device_id);
@@ -53,6 +60,9 @@ bool OCRResMgr::use_directml(int device_id)
     LogInfo << VAR(device_id);
 
     use_ncnn_ = false;
+    use_external_backend_ = false;
+    external_backend_.reset();
+    external_device_id_.clear();
 
     det_option_.UseDirectML(device_id);
     rec_option_.UseDirectML(device_id);
@@ -64,6 +74,9 @@ bool OCRResMgr::use_webgpu(int device_id)
     LogInfo << VAR(device_id);
 
     use_ncnn_ = false;
+    use_external_backend_ = false;
+    external_backend_.reset();
+    external_device_id_.clear();
 
     det_option_.UseWebGPU(device_id);
     rec_option_.UseWebGPU(device_id);
@@ -76,6 +89,9 @@ bool OCRResMgr::use_ncnn()
 
 #ifdef MAA_WITH_NCNN
     use_ncnn_ = true;
+    use_external_backend_ = false;
+    external_backend_.reset();
+    external_device_id_.clear();
     ncnn_threads_ = NcnnSession::default_num_threads();
     LogInfo << "Using NCNN CPU for OCR" << VAR(ncnn_threads_);
     return true;
@@ -83,6 +99,25 @@ bool OCRResMgr::use_ncnn()
     LogError << "MaaFW built without NCNN";
     return false;
 #endif
+}
+
+bool OCRResMgr::use_external_backend(std::shared_ptr<BackendPlugin> backend, std::string device_id)
+{
+    if (!backend || !backend->ready()) {
+        LogError << "External backend is not ready for OCR";
+        return false;
+    }
+    if (!sessions_.empty() && !use_external_backend_) {
+        LogError << "OCR sessions of another engine already loaded, ignore external backend switch";
+        return false;
+    }
+
+    use_ncnn_ = false;
+    use_external_backend_ = true;
+    external_backend_ = std::move(backend);
+    external_device_id_ = std::move(device_id);
+    LogInfo << "Using external OCR backend" << VAR(external_backend_->manifest().backend_id) << VAR(external_device_id_);
+    return true;
 }
 
 bool OCRResMgr::use_coreml(uint32_t coreml_flag)
@@ -138,6 +173,9 @@ void OCRResMgr::clear()
     ocrers_.clear();
     sessions_.clear();
     wechat_session_.reset();
+    use_external_backend_ = false;
+    external_backend_.reset();
+    external_device_id_.clear();
 }
 
 bool OCRResMgr::configure_wechat(const json::value& config)
@@ -187,6 +225,9 @@ MAA_VISION_NS::OCRSessionPtr OCRResMgr::load_session(const std::string& name)
         return load_ncnn_session(name);
     }
 #endif
+    if (use_external_backend_) {
+        return load_external_session(name);
+    }
 
     auto rec = recer(name);
     if (!rec) {
@@ -194,6 +235,39 @@ MAA_VISION_NS::OCRSessionPtr OCRResMgr::load_session(const std::string& name)
         return nullptr;
     }
     // det is optional (only_rec)
+    auto det = deter(name);
+    auto ocr = det ? ocrer(name) : nullptr;
+    return std::make_shared<FastDeployOCRSession>(std::move(det), std::move(rec), std::move(ocr));
+}
+
+MAA_VISION_NS::OCRSessionPtr OCRResMgr::load_external_session(const std::string& name)
+{
+    LogFunc << VAR(name) << VAR(roots_);
+
+    for (const auto& root : roots_ | std::views::reverse) {
+        const auto dir = root / MAA_NS::path(name);
+        if (!std::filesystem::exists(dir / kRecModelFilename) || !std::filesystem::exists(dir / kKeysFilename)) {
+            continue;
+        }
+        auto session = BackendOCRSession::create(external_backend_, dir, external_device_id_);
+        if (session) {
+            return session;
+        }
+        LogWarn << "External backend OCR failed, falling back to FastDeploy CPU" << VAR(dir);
+        break;
+    }
+
+    use_external_backend_ = false;
+    external_backend_.reset();
+    det_option_.UseCpu();
+    rec_option_.UseCpu();
+    det_option_.SetCpuThreadNum(4);
+    rec_option_.SetCpuThreadNum(4);
+
+    auto rec = recer(name);
+    if (!rec) {
+        return nullptr;
+    }
     auto det = deter(name);
     auto ocr = det ? ocrer(name) : nullptr;
     return std::make_shared<FastDeployOCRSession>(std::move(det), std::move(rec), std::move(ocr));

@@ -97,6 +97,11 @@ add_subdirectory(LibraryHolder)
 add_subdirectory(MaaFramework)
 add_subdirectory(MaaToolkit)
 
+option(WITH_OPENVINO_BACKEND "build MaaOpenVino extension when OpenVINO SDK is available" ON)
+if(WITH_OPENVINO_BACKEND)
+    add_subdirectory(MaaOpenVino)
+endif()
+
 install(DIRECTORY "${MAA_PUBLIC_INC}/MaaControlUnit" DESTINATION "include")
 
 if(WITH_MAA_AGENT)
