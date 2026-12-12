@@ -63,6 +63,28 @@ constexpr DWORD no_session = 0xffffffff;
 constexpr long desktop_width = 1920;
 constexpr long desktop_height = 1080;
 
+thread_local HWND logon_host = nullptr;
+
+void CALLBACK on_logon_window_shown(HWINEVENTHOOK, DWORD, HWND window, LONG object, LONG child, DWORD, DWORD)
+{
+    if (object != OBJID_WINDOW || child != CHILDID_SELF || !logon_host || GetWindow(window, GW_OWNER) != logon_host) {
+        return;
+    }
+
+    // The credential dialog inherits the z-order of this zero-sized proxy. Keep the RDP canvas hidden.
+    wchar_t name[32];
+    RECT rect;
+    if (!GetClassNameW(window, name, ARRAYSIZE(name)) || wcscmp(name, L"Static") != 0 || !GetWindowRect(window, &rect)
+        || rect.left != rect.right || rect.top != rect.bottom) {
+        return;
+    }
+    LogInfo << "Check Windows Security for an RDP sign-in prompt";
+    if (!SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)) {
+        const auto error = GetLastError();
+        LogWarn << "Could not raise the RDP sign-in prompt" << VAR(error);
+    }
+}
+
 bool invoke(IDispatch* client, const wchar_t* name, WORD flags, Variant* value = nullptr, Variant* result = nullptr)
 {
     DISPID member = 0;
@@ -494,6 +516,28 @@ bool ChildDesktop::wait_for_logon(HANDLE stop, DWORD parent, DWORD previous, LON
         return false;
     }
     OnScopeLeave([&] { events->Unadvise(cookie); });
+
+    // ActiveX can enter a modal loop during sign-in, suspending our connection-state polling.
+    logon_host = window_;
+    const auto hook = SetWinEventHook(
+        EVENT_OBJECT_SHOW,
+        EVENT_OBJECT_SHOW,
+        nullptr,
+        on_logon_window_shown,
+        GetCurrentProcessId(),
+        GetCurrentThreadId(),
+        WINEVENT_OUTOFCONTEXT);
+    if (!hook) {
+        const auto error = GetLastError();
+        LogWarn << "Could not monitor RDP sign-in prompts" << VAR(error);
+    }
+    OnScopeLeave([&] {
+        if (hook) {
+            UnhookWinEvent(hook);
+        }
+        logon_host = nullptr;
+    });
+
     LogInfo << "Connecting to RDP child desktop";
     FILETIME started;
     GetSystemTimeAsFileTime(&started);
