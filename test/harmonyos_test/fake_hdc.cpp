@@ -41,8 +41,9 @@ constexpr std::string_view kInlineMarker = "__MAA_SNAP_BEGIN__";
 constexpr std::string_view kInlineBeginOutput = "__MAA_SNAP_BEGIN__\n";
 constexpr std::string_view kInlineEndOutput = "__MAA_SNAP_END__\n";
 
-constexpr std::array<std::string_view, 41> kScenarios = {
+constexpr std::array<std::string_view, 44> kScenarios = {
     "connect",
+    "connect_none_method",
     "auto_single",
     "auto_empty",
     "auto_multiple",
@@ -66,6 +67,8 @@ constexpr std::array<std::string_view, 41> kScenarios = {
     "path_with_spaces",
     "activity_recovery",
     "find_device_failure",
+    "find_device_exit_empty",
+    "find_device_help_output",
     "framework_sequential_tasks",
     "geometry_aspect_change",
     "geometry_runtime_resolution",
@@ -113,14 +116,14 @@ std::string environment(const char* name)
     wchar_t* buffer = nullptr;
     size_t size = 0;
     if (::_wdupenv_s(&buffer, &size, wide_name.c_str()) != 0 || buffer == nullptr) {
-        return { };
+        return {};
     }
     std::string value = MAA_NS::from_u16(buffer);
     std::free(buffer);
     return value;
 #else
     const char* value = std::getenv(name);
-    return value ? std::string(value) : std::string { };
+    return value ? std::string(value) : std::string {};
 #endif
 }
 
@@ -271,8 +274,24 @@ void close_stdout()
 #endif
 }
 
-int list_targets(std::string_view scenario)
+int list_targets(const std::filesystem::path& root, std::string_view scenario)
 {
+    if (control_flag(root, "list-empty-once")) {
+        std::error_code flag_error;
+        std::filesystem::remove(root / "list-empty-once", flag_error);
+        return 0;
+    }
+    if (scenario == "find_device_help_output") {
+        // A failing/incompatible hdc printing usage text: no recognized error
+        // marker, and the first word must not be mistaken for a device serial.
+        std::cout << "Usage: hdc [options] command\n  -t <serial>  target device\n";
+        return 65;
+    }
+    if (scenario == "find_device_exit_empty") {
+        // A hard failure without any stdout: the finder must report "hdc
+        // unavailable" (false) instead of an empty online list.
+        return 65;
+    }
     if (scenario == "find_device_failure") {
         std::cout << "[Fail]Error listing targets\n";
     }
@@ -436,6 +455,14 @@ int run_shell(const std::filesystem::path& root, std::string_view scenario, cons
         return 0;
     }
     if (command == "param get const.product.model") {
+        if (control_flag(root, "model-empty")) {
+            return 0;
+        }
+        if (control_flag(root, "model-empty-once")) {
+            std::error_code flag_error;
+            std::filesystem::remove(root / "model-empty-once", flag_error);
+            return 0;
+        }
         if (control_flag(root, "uuid-disconnect")) {
             // Simulate the monitor dying while the model query is in flight: the
             // monitor exits (it polls monitor-exit) and the query itself reports
@@ -606,7 +633,7 @@ int fake_main(const std::vector<std::string>& argv)
 
     const std::vector<std::string> args(argv.begin() + 1, argv.end());
     if (args == std::vector<std::string> { "list", "targets" }) {
-        return list_targets(scenario);
+        return list_targets(root, scenario);
     }
     if (args.size() < 3 || args[0] != "-t" || args[1].empty()) {
         std::cerr << "fake hdc requires -t and a nonempty serial\n";

@@ -103,7 +103,7 @@ cv::Size capture_size(Unit& unit)
     cv::Mat image;
     HARMONYOS_CHECK(unit->screencap(image));
     HARMONYOS_CHECK(!image.empty());
-    return image.empty() ? cv::Size { } : image.size();
+    return image.empty() ? cv::Size {} : image.size();
 }
 
 bool process_alive(long long pid)
@@ -399,6 +399,31 @@ void test_connect(Fixture& fixture)
     }
 }
 
+void test_connect_none_method(Fixture& fixture)
+{
+    // A discovery-style handle (screencap method None) must connect without the
+    // connect-time uitest dumpLayout and without touching the device.
+    Unit unit(fixture, std::string(kSerial), MaaHarmonyOSScreencapMethod_None);
+    if (!unit) {
+        return;
+    }
+    HARMONYOS_CHECK(connect_unit(fixture, unit));
+    HARMONYOS_CHECK(fixture.dump_layout_count() == 0);
+    HARMONYOS_CHECK(host_temp_file_count() == 0);
+    HARMONYOS_CHECK(fixture.device_is_empty());
+
+    cv::Mat image;
+    HARMONYOS_CHECK(!unit->screencap(image));
+    HARMONYOS_CHECK(image.empty());
+    HARMONYOS_CHECK(fixture.dump_layout_count() == 0);
+
+    // An explicit reconnect keeps the same guarantee.
+    HARMONYOS_CHECK(unit->connect());
+    HARMONYOS_CHECK(unit->connected());
+    HARMONYOS_CHECK(fixture.dump_layout_count() == 0);
+    HARMONYOS_CHECK(fixture.device_is_empty());
+}
+
 void test_auto_single(Fixture& fixture)
 {
     Unit unit(fixture, "");
@@ -593,6 +618,28 @@ void test_find_device(Fixture& fixture)
 }
 
 void test_find_device_failure(Fixture& fixture)
+{
+    Unit unit(fixture);
+    if (!unit) {
+        return;
+    }
+    std::vector<std::string> devices { "unchanged" };
+    HARMONYOS_CHECK(!unit->find_device(devices));
+    HARMONYOS_CHECK(devices == std::vector<std::string> { "unchanged" });
+}
+
+void test_find_device_exit_empty(Fixture& fixture)
+{
+    Unit unit(fixture);
+    if (!unit) {
+        return;
+    }
+    std::vector<std::string> devices { "unchanged" };
+    HARMONYOS_CHECK(!unit->find_device(devices));
+    HARMONYOS_CHECK(devices == std::vector<std::string> { "unchanged" });
+}
+
+void test_find_device_help_output(Fixture& fixture)
 {
     Unit unit(fixture);
     if (!unit) {
@@ -1404,6 +1451,9 @@ int main(int argc, char** argv)
     if (scenario == "connect") {
         test_connect(fixture);
     }
+    else if (scenario == "connect_none_method") {
+        test_connect_none_method(fixture);
+    }
     else if (scenario == "auto_single") {
         test_auto_single(fixture);
     }
@@ -1427,6 +1477,12 @@ int main(int argc, char** argv)
     }
     else if (scenario == "find_device_failure") {
         test_find_device_failure(fixture);
+    }
+    else if (scenario == "find_device_exit_empty") {
+        test_find_device_exit_empty(fixture);
+    }
+    else if (scenario == "find_device_help_output") {
+        test_find_device_help_output(fixture);
     }
     else if (scenario == "snapshot" || scenario == "screencap") {
         test_capture(fixture, scenario == "snapshot");

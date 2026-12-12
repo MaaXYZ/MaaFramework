@@ -25,6 +25,23 @@ target_link_libraries(MaaHarmonyOSFakeTesting PRIVATE MaaHarmonyOSControlUnit Ma
 target_include_directories(MaaHarmonyOSFakeTesting PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 add_dependencies(MaaHarmonyOSFakeTesting MaaHarmonyOSFakeHdc)
 
+add_executable(MaaHarmonyOSToolkitTesting main_toolkit.cpp)
+target_compile_features(MaaHarmonyOSToolkitTesting PRIVATE cxx_std_20)
+target_link_libraries(MaaHarmonyOSToolkitTesting PRIVATE MaaToolkit MaaFramework MaaUtils)
+target_include_directories(MaaHarmonyOSToolkitTesting PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+add_dependencies(MaaHarmonyOSToolkitTesting MaaHarmonyOSFakeHdc)
+add_test(NAME MaaHarmonyOSToolkitTesting COMMAND MaaHarmonyOSToolkitTesting $<TARGET_FILE:MaaHarmonyOSFakeHdc>)
+set_tests_properties(
+    MaaHarmonyOSToolkitTesting
+    PROPERTIES TIMEOUT 30
+               RUN_SERIAL TRUE
+               # PATH keeps the fake-hdc build dir so the copied fake hdc can load
+               # its DLLs on Windows; the test itself keeps that dir on the PATH it
+               # builds internally (it contains no hdc executable, so discovery is
+               # still isolated).
+               ENVIRONMENT "MAA_TOOLKIT_TEST_DLL_PATH=$<TARGET_FILE_DIR:MaaHarmonyOSFakeHdc>"
+               ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:MaaHarmonyOSFakeHdc>")
+
 add_executable(MaaHarmonyOSPipelineTesting main_pipeline.cpp)
 target_compile_features(MaaHarmonyOSPipelineTesting PRIVATE cxx_std_20)
 target_link_libraries(MaaHarmonyOSPipelineTesting PRIVATE MaaHarmonyOSControlUnit MaaFramework MaaUtils ${OpenCV_LIBS})
@@ -42,6 +59,7 @@ set_tests_properties(
 
 set(fake_hdc_cases
     connect
+    connect_none_method
     auto_single
     auto_empty
     auto_multiple
@@ -50,6 +68,8 @@ set(fake_hdc_cases
     monitor_exit
     find_device
     find_device_failure
+    find_device_exit_empty
+    find_device_help_output
     snapshot
     screencap
     fallback
@@ -124,5 +144,6 @@ set_target_properties(
     MaaHarmonyOSPureTesting
     MaaHarmonyOSFakeHdc
     MaaHarmonyOSFakeTesting
+    MaaHarmonyOSToolkitTesting
     MaaHarmonyOSPipelineTesting
     PROPERTIES FOLDER Testing)

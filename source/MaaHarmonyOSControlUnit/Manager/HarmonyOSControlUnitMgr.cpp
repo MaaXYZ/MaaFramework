@@ -41,6 +41,13 @@ bool HarmonyOSControlUnitMgr::connect()
     device_info_.cleanup_temp_files();
 
     activity_.reset();
+    // A discovery-only handle (screencap method None) never captures, so the
+    // ~1.1 s uitest dumpLayout would be pure overhead and would fight an active
+    // session over the device-side uitest service. Lazy refresh in HdcScreencap
+    // still covers any later capture on a None-less handle.
+    if (screencap_methods_ == MaaHarmonyOSScreencapMethod_None) {
+        return true;
+    }
     if (!device_info_.refresh_physical_size()) {
         LogWarn << "connected without physical display size; screencap will retry lazily";
     }

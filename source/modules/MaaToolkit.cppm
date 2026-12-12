@@ -10,6 +10,8 @@ import maa.core;
 
 export using ::MaaToolkitAdbDevice;
 export using ::MaaToolkitAdbDeviceList;
+export using ::MaaToolkitHarmonyOSDevice;
+export using ::MaaToolkitHarmonyOSDeviceList;
 export using ::MaaToolkitDesktopWindow;
 export using ::MaaToolkitDesktopWindowList;
 export using ::MaaToolkitGamescopeInstance;
@@ -31,6 +33,21 @@ export using ::MaaToolkitAdbDeviceGetAddress;
 export using ::MaaToolkitAdbDeviceGetScreencapMethods;
 export using ::MaaToolkitAdbDeviceGetInputMethods;
 export using ::MaaToolkitAdbDeviceGetConfig;
+
+// HarmonyOSDevice/MaaToolkitHarmonyOSDevice.h
+
+export using ::MaaToolkitHarmonyOSDeviceListCreate;
+export using ::MaaToolkitHarmonyOSDeviceListDestroy;
+export using ::MaaToolkitHarmonyOSDeviceFind;
+export using ::MaaToolkitHarmonyOSDeviceFindSpecified;
+export using ::MaaToolkitHarmonyOSDeviceListSize;
+export using ::MaaToolkitHarmonyOSDeviceListAt;
+export using ::MaaToolkitHarmonyOSDeviceGetName;
+export using ::MaaToolkitHarmonyOSDeviceGetHdcPath;
+export using ::MaaToolkitHarmonyOSDeviceGetHdcSerial;
+export using ::MaaToolkitHarmonyOSDeviceGetScreencapMethods;
+export using ::MaaToolkitHarmonyOSDeviceGetInputMethods;
+export using ::MaaToolkitHarmonyOSDeviceGetConfig;
 
 // IOSDevice/MaaToolkitIOSDevice.h
 
