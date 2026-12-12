@@ -1,0 +1,168 @@
+import json
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+
+from maa.controller import BrowserController
+from maa.define import MaaBrowserConnectionModeEnum as Mode
+from maa.define import MaaBrowserInputMethodEnum as Input
+from websockets.sync.server import serve
+
+
+class BrowserControllerTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.config = {"user_data_dir": directory.name}
+        self.port_file = Path(directory.name, "DevToolsActivePort")
+        self.requests = []
+        self.paths = []
+        self.targets = [
+            {"type": "page", "targetId": "other", "url": "https://example.org/"},
+            {"type": "page", "targetId": "chosen", "url": "https://example.org/play", "title": "游戏"},
+            {"type": "page", "targetId": "internal", "url": "chrome://settings"},
+            {"type": "worker", "targetId": "worker", "url": "https://example.org/worker"},
+        ]
+        self.detach = False
+        self.hidden = False
+
+    def start_server(self):
+        server = serve(self.handle, "127.0.0.1", 0, close_timeout=2)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join, 5)
+        self.addCleanup(server.shutdown)
+        port = server.socket.getsockname()[1]
+        self.port_file.write_bytes(f"{port}\r\n/devtools/browser/abc-def".encode())
+
+    def handle(self, socket):
+        self.paths.append(socket.request.path)
+        for message in socket:
+            req = json.loads(message)
+            self.requests.append(req)
+            method = req["method"]
+            result = {}
+            if method == "Target.getTargets":
+                result = {"targetInfos": self.targets}
+            elif method == "Target.attachToTarget":
+                result = {"sessionId": "selected"}
+            elif method == "Runtime.evaluate":
+                result = {"result": {"type": "object", "value": {"ratio": 2, "hidden": self.hidden}}}
+            elif method == "Page.captureScreenshot":
+                # 8 by 6 pixels, RGB #f08040.
+                result = {"data": "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAEUlEQVR4nGP40OCAFTEMpAQA3e9RAVRKgsUAAAAASUVORK5CYII="}
+            if self.detach:
+                socket.send(json.dumps({"method": "Target.detachedFromTarget", "params": {"sessionId": "selected"}}))
+                return
+            if method.startswith("Target."):
+                socket.send(json.dumps({"method": "Target.targetInfoChanged", "params": {}}))
+            else:
+                socket.send(json.dumps({"id": req["id"], "sessionId": "unrelated", "error": {"code": -1}}))
+            reply = {"id": req["id"], "result": result}
+            if "sessionId" in req:
+                reply["sessionId"] = req["sessionId"]
+            socket.send(json.dumps(reply))
+
+    def test_invalid_config_and_port_file(self):
+        for mode in (Mode.Launch, Mode.Endpoint, 99):
+            with self.assertRaises(RuntimeError):
+                BrowserController(mode=mode)
+        for config in ([], {"user_data_dir": 1}, {"endpoint": "ws://example.org"}):
+            with self.assertRaises(RuntimeError):
+                BrowserController(config=config)
+        with self.assertRaises(RuntimeError):
+            BrowserController(input_method=99)
+        ctrl = BrowserController("chosen", config=self.config)
+        for data in (b"", b"65536\n/devtools/browser/abc", b"1\n/devtools/page/abc", b"1\n/devtools/browser/abc?x=1"):
+            self.port_file.write_bytes(data)
+            with self.assertRaises(RuntimeError):
+                ctrl.find_pages()
+            self.assertFalse(ctrl.connected)
+        self.assertTrue(ctrl.post_inactive().wait().succeeded)
+
+    def test_no_implicit_selection_or_fallback(self):
+        self.start_server()
+        ctrl = BrowserController(config=self.config)
+        self.assertFalse(ctrl.set_target(""))
+        self.assertTrue(ctrl.post_connection().wait().failed)
+        for target in ("worker", "internal", "missing"):
+            self.assertTrue(ctrl.set_target(target))
+            self.assertTrue(ctrl.post_connection().wait().failed)
+            self.assertFalse(ctrl.connected)
+        self.assertTrue(all(req["method"] == "Target.getTargets" for req in self.requests))
+
+    def test_selection_capture_and_input(self):
+        self.start_server()
+        ctrl = BrowserController(config=self.config)
+        self.addCleanup(lambda: ctrl.post_inactive().wait())
+        pages = ctrl.find_pages()
+        self.assertEqual([p["target_id"] for p in pages], ["other", "chosen"])
+        self.assertEqual(pages[1]["title"], "游戏")
+        self.assertFalse(ctrl.connected)
+        self.assertTrue(ctrl.set_target("chosen"))
+        self.assertTrue(ctrl.post_connection().wait().succeeded)
+        self.assertEqual(self.paths, ["/devtools/browser/abc-def"])
+        self.assertEqual(self.requests[-1]["params"], {"targetId": "chosen", "flatten": True})
+        self.assertEqual(ctrl.uuid, "chosen")
+        self.assertFalse(ctrl.set_target("other"))
+        self.assertNotIn("example.org", str(ctrl.info))
+
+        ctrl.set_screenshot_use_raw_size(True)
+        image = ctrl.post_screencap().wait().get()
+        self.assertEqual(image.shape, (6, 8, 3))
+        self.assertEqual(image[0, 0].tolist(), [64, 128, 240])
+        self.assertEqual(self.requests[-1]["params"], {"format": "png", "fromSurface": True, "captureBeyondViewport": False})
+        self.assertTrue(ctrl.post_click(6, 4).wait().succeeded)
+        down, up = [req["params"] for req in self.requests[-2:]]
+        self.assertEqual((down["type"], down["x"], down["y"], down["buttons"]), ("mousePressed", 3, 2, 1))
+        self.assertEqual((up["type"], up["buttons"]), ("mouseReleased", 0))
+        self.assertTrue(ctrl.post_scroll(10, -120).wait().succeeded)
+        self.assertEqual(self.requests[-1]["params"]["deltaY"], 120)
+        self.assertTrue(ctrl.post_click_key(65).wait().succeeded)
+        self.assertEqual(self.requests[-2]["params"]["code"], "KeyA")
+        self.assertEqual(self.requests[-1]["params"]["type"], "keyUp")
+        self.assertTrue(ctrl.post_input_text("输入").wait().succeeded)
+        self.assertEqual(self.requests[-1]["params"]["text"], "输入")
+        self.assertTrue(all(r.get("sessionId") == "selected" for r in self.requests if not r["method"].startswith("Target.")))
+        self.assertTrue(ctrl.post_inactive().wait().succeeded)
+        self.assertFalse(ctrl.connected)
+        self.assertTrue(ctrl.post_screencap().wait().failed)
+        self.assertTrue(ctrl.post_connection().wait().succeeded)
+        self.assertEqual(len(self.paths), 2)
+        self.assertTrue(ctrl.post_click(6, 4).wait().succeeded)
+        self.assertEqual(self.requests[-2]["params"]["x"], 3)
+
+    def test_background_capture(self):
+        self.start_server()
+        self.hidden = True
+        ctrl = BrowserController("chosen", config=self.config)
+        self.addCleanup(lambda: ctrl.post_inactive().wait())
+        self.assertTrue(ctrl.post_connection().wait().succeeded)
+        self.assertTrue(ctrl.post_screencap().wait().succeeded)
+        self.assertEqual(
+            [r["method"] for r in self.requests if r["method"].startswith("Page.")],
+            ["Page.startScreencast", "Page.captureScreenshot", "Page.stopScreencast"],
+        )
+
+    def test_independent_contacts_and_detach(self):
+        self.start_server()
+        ctrl = BrowserController("chosen", input_method=Input.Touch, config=self.config)
+        self.assertTrue(ctrl.post_connection().wait().succeeded)
+        ctrl.set_screenshot_use_raw_size(True)
+        self.assertTrue(ctrl.post_touch_down(2, 2, 0).wait().succeeded)
+        self.assertTrue(ctrl.post_touch_down(4, 4, 1).wait().succeeded)
+        self.assertTrue(ctrl.post_touch_up(0).wait().succeeded)
+        self.assertTrue(ctrl.post_touch_move(6, 4, 1).wait().succeeded)
+        self.assertTrue(ctrl.post_touch_up(1).wait().succeeded)
+        self.assertEqual(self.requests[-1]["params"]["touchPoints"], [{"x": 3, "y": 2, "id": 1}])
+        self.detach = True
+        self.assertTrue(ctrl.post_input_text("test").wait().failed)
+        self.assertFalse(ctrl.connected)
+        self.assertTrue(ctrl.post_screencap().wait().failed)
+        self.assertEqual(len(self.paths), 1)
+        self.detach = False
+        self.assertTrue(ctrl.set_target("other"))
+        self.assertTrue(ctrl.post_connection().wait().succeeded)
+        self.assertEqual(ctrl.uuid, "other")
+        self.assertTrue(ctrl.post_inactive().wait().succeeded)

@@ -539,6 +539,7 @@
                     "title": "控制器类型",
                     "enum": [
                         "Adb",
+                        "Browser",
                         "IOS",
                         "Win32",
                         "MacOS",
@@ -613,6 +614,17 @@
                     "title": "Adb 控制器配置",
                     "description": "Adb 控制器的具体配置。V2 协议中 input/screencap 由 MaaFramework 自动检测，无需手动配置",
                     "additionalProperties": true
+                },
+                "browser": {
+                    "type": "object",
+                    "title": "浏览器控制器配置",
+                    "properties": {
+                        "connection": { "type": "string", "const": "Attach", "default": "Attach" },
+                        "input": { "type": "string", "enum": ["Mouse", "Touch"], "default": "Mouse" },
+                        "url_regex": { "type": "string", "description": "供客户端筛选候选网页" },
+                        "title_regex": { "type": "string", "description": "供客户端筛选候选网页" }
+                    },
+                    "additionalProperties": false
                 },
                 "ios": {
                     "type": "object",

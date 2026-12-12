@@ -15,6 +15,24 @@ MaaController*
     return nullptr;
 }
 
+MaaController* MaaBrowserControllerCreate(MaaBrowserConnectionMode, const char*, MaaBrowserInputMethod, const char*)
+{
+    LogError << "Browser controllers must be created by the host";
+    return nullptr;
+}
+
+MaaBool MaaBrowserControllerFindPages(MaaController*, MaaStringBuffer*)
+{
+    LogError << "Browser page discovery is only available on the host";
+    return false;
+}
+
+MaaBool MaaBrowserControllerSetTarget(MaaController*, const char*)
+{
+    LogError << "Browser page selection is only available on the host";
+    return false;
+}
+
 MaaController* MaaIOSControllerCreate(const char*, MaaIOSScreencapMethod, MaaIOSConnectionMethod, const char*)
 {
     LogError << "MaaAgentServer Not implement this API, Please use MaaFramework";

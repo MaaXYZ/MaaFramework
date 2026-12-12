@@ -38,6 +38,10 @@ if(WITH_ADB_CONTROLLER)
     add_subdirectory(MaaAdbControlUnit)
 endif()
 
+if(WITH_BROWSER_CONTROLLER)
+    add_subdirectory(MaaBrowserControlUnit)
+endif()
+
 if(WITH_HARMONYOS_CONTROLLER)
     add_subdirectory(MaaHarmonyOSControlUnit)
 endif()

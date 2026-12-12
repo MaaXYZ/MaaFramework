@@ -448,6 +448,10 @@ bool ControllerAgent::handle_connect()
 
     bool ret = control_unit_->connect();
 
+    // An Attach reconnect can point to a different page, viewport and device scale.
+    if (std::dynamic_pointer_cast<MAA_CTRL_UNIT_NS::BrowserControlUnitAPI>(control_unit_)) {
+        reset_image();
+    }
     request_uuid();
 
     return ret;
@@ -896,12 +900,17 @@ bool ControllerAgent::handle_bind_target(const MAA_CTRL_UNIT_NS::BindTargetParam
         return false;
     }
 
+    reset_image();
+    return true;
+}
+
+void ControllerAgent::reset_image()
+{
     std::unique_lock lock(image_mutex_);
     image_.release();
     image_raw_width_ = 0;
     image_raw_height_ = 0;
     clear_target_image_size();
-    return true;
 }
 
 bool ControllerAgent::handle_start_app(const AppParam& param)

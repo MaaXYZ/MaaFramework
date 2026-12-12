@@ -7,6 +7,7 @@
 
 #include "AdbControlUnitAPI.h"
 #include "AndroidNativeControlUnitAPI.h"
+#include "BrowserControlUnitAPI.h"
 #include "CustomControlUnitAPI.h"
 #include "DbgControlUnitAPI.h"
 #include "GamepadControlUnitAPI.h"

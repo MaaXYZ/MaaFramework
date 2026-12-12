@@ -131,6 +131,17 @@ class InterfaceSchemaTest(unittest.TestCase):
         )
         self.interface.validate(base)
 
+    def test_browser_controller(self):
+        entry = {"name": "Chrome", "type": "Browser"}
+        browser = {"connection": "Attach", "input": "Touch", "url_regex": "^https://example.org/"}
+        base = interface_base()
+        self.interface.validate(dict(base, controller=[dict(entry, browser=browser)]))
+        for invalid in ({"connection": "Launch"}, {"connection": "Endpoint"}, {"input": "Invalid"}, {"target_id": "page"}):
+            self.assertFalse(self.interface.is_valid(dict(base, controller=[dict(entry, browser=invalid)])))
+        config = {"controller": entry, "resource": "Default", "task": []}
+        self.config.validate(dict(config, browser={"target_id": "page", "config": {"user_data_dir": "profile"}}))
+        self.assertFalse(self.config.is_valid(dict(config, browser={"connection": "Endpoint"})))
+
     def test_custom_controller_library(self):
         entry = {"name": "Device", "type": "Custom"}
         document = interface_base()

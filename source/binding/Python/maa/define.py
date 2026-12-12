@@ -86,6 +86,10 @@ __all__ = [
     "MaaWin32InputMethodEnum",
     "MaaMacOSScreencapMethodEnum",
     "MaaMacOSInputMethodEnum",
+    "MaaBrowserConnectionMode",
+    "MaaBrowserConnectionModeEnum",
+    "MaaBrowserInputMethod",
+    "MaaBrowserInputMethodEnum",
     "MaaIOSScreencapMethodEnum",
     "MaaIOSConnectionMethod",
     "MaaIOSConnectionMethodEnum",
@@ -463,6 +467,23 @@ class MaaHarmonyOSInputMethodEnum(IntEnum):
     HdcShell = 1
     All = HdcShell
     Default = HdcShell
+
+
+MaaBrowserConnectionMode = ctypes.c_int32
+
+
+class MaaBrowserConnectionModeEnum(IntEnum):
+    Attach = 0
+    Launch = 1  # Reserved
+    Endpoint = 2  # Reserved
+
+
+MaaBrowserInputMethod = ctypes.c_int32
+
+
+class MaaBrowserInputMethodEnum(IntEnum):
+    Mouse = 0
+    Touch = 1
 
 
 MaaIOSConnectionMethod = ctypes.c_int32

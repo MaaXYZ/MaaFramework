@@ -88,6 +88,7 @@ struct ExtContext : public maajs::NativeClassBase
     maajs::FunctionRefType controllerCtor;
     maajs::FunctionRefType adbControllerCtor;
     maajs::FunctionRefType harmonyosControllerCtor;
+    maajs::FunctionRefType browserControllerCtor;
     maajs::FunctionRefType iosControllerCtor;
     maajs::FunctionRefType ipcControllerCtor;
     maajs::FunctionRefType win32ControllerCtor;
@@ -122,6 +123,7 @@ struct ExtContext : public maajs::NativeClassBase
         marker(controllerCtor.Value());
         marker(adbControllerCtor.Value());
         marker(harmonyosControllerCtor.Value());
+        marker(browserControllerCtor.Value());
         marker(iosControllerCtor.Value());
         marker(ipcControllerCtor.Value());
         marker(win32ControllerCtor.Value());

@@ -95,6 +95,24 @@ const myAct: maa.CustomActionCallback = async self => {
 }
 
 async function api_test() {
+    assert.equal(typeof maa.BrowserController, 'function')
+    for (const mode of [maa.BrowserConnectionMode.Launch, maa.BrowserConnectionMode.Endpoint]) {
+        assert.throws(() => new maa.BrowserController('', mode), /failed to create instance/)
+    }
+    const browser = new maa.BrowserController(
+        '',
+        maa.BrowserConnectionMode.Attach,
+        maa.BrowserInputMethod.Touch,
+        JSON.stringify({ user_data_dir: '__maa_missing_chrome_profile__' })
+    )
+    assert.equal(browser.connected, false)
+    assert.equal(await browser.find_pages(), null)
+    assert.equal(browser.set_target(''), false)
+    assert.equal(browser.set_target('missing-page'), true)
+    assert.equal(await browser.post_connection().wait().failed, true)
+    assert.equal(await browser.post_inactive().wait().succeeded, true)
+    browser.destroy()
+
     assert.equal(typeof maa.HarmonyOSController, 'function')
     assert.equal(maa.HarmonyOSScreencapMethod.Default, '3')
     assert.equal(maa.HarmonyOSInputMethod.Default, '1')

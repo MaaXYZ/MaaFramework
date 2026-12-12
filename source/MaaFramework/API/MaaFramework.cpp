@@ -89,6 +89,32 @@ MaaController* MaaHarmonyOSControllerCreate(
     return new MAA_CTRL_NS::ControllerAgent(std::move(control_unit));
 }
 
+MaaController*
+    MaaBrowserControllerCreate(MaaBrowserConnectionMode mode, const char* target_id, MaaBrowserInputMethod input_method, const char* config)
+{
+    auto unit = MAA_NS::BrowserControlUnitLibraryHolder::create_control_unit(mode, target_id, input_method, config);
+    return unit ? new MAA_CTRL_NS::ControllerAgent(std::move(unit)) : nullptr;
+}
+
+static std::shared_ptr<MAA_CTRL_UNIT_NS::BrowserControlUnitAPI> browser_unit(MaaController* controller)
+{
+    auto* agent = dynamic_cast<MAA_CTRL_NS::ControllerAgent*>(controller);
+    return agent ? std::dynamic_pointer_cast<MAA_CTRL_UNIT_NS::BrowserControlUnitAPI>(agent->control_unit()) : nullptr;
+}
+
+MaaBool MaaBrowserControllerFindPages(MaaController* controller, MaaStringBuffer* buffer)
+{
+    auto unit = browser_unit(controller);
+    json::array pages;
+    return unit && buffer && unit->find_pages(pages) && MaaStringBufferSet(buffer, pages.dumps().c_str());
+}
+
+MaaBool MaaBrowserControllerSetTarget(MaaController* controller, const char* target_id)
+{
+    auto unit = browser_unit(controller);
+    return unit && target_id && unit->set_target(target_id);
+}
+
 MaaController* MaaIOSControllerCreate(
     const char* udid,
     MaaIOSScreencapMethod screencap_methods,

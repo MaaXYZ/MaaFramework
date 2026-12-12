@@ -227,7 +227,7 @@ declare global {
             post_key_down(keycode: number): Job<CtrlId, Controller>
             post_key_up(keycode: number): Job<CtrlId, Controller>
             /**
-             * Post a scroll action. Supported by Win32, MacOS, and custom controllers that implement scroll.
+             * Post a scroll action. Supported by Win32, MacOS, Browser and custom controllers that implement scroll.
              * Using multiples of 120 (WHEEL_DELTA) is recommended for best compatibility.
              */
             post_scroll(dx: number, dy: number): Job<CtrlId, Controller>
@@ -280,6 +280,14 @@ declare global {
                 config?: string,
                 agent_path?: string,
             )
+        }
+
+        /** Attach to an existing Chrome page. config is JSON with optional user_data_dir. */
+        class BrowserController extends Controller {
+            constructor(target_id?: string, mode?: number, input_method?: number, config?: string)
+            /** Returns a JSON array of {target_id, title, url}. May prompt for approval. */
+            find_pages(): Promise<string | null>
+            set_target(target_id: string): boolean
         }
 
         type IOSDevice = [name: string, udid: string, screencap_methods: ScreencapOrInputMethods, connections_json: string, state: string]

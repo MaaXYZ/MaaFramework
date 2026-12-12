@@ -7,6 +7,7 @@
 
 #include "MaaControlUnit/AdbControlUnitAPI.h"
 #include "MaaControlUnit/AndroidNativeControlUnitAPI.h"
+#include "MaaControlUnit/BrowserControlUnitAPI.h"
 #include "MaaControlUnit/CustomControlUnitAPI.h"
 #include "MaaControlUnit/DbgControlUnitAPI.h"
 #include "MaaControlUnit/GamepadControlUnitAPI.h"
@@ -119,6 +120,25 @@ std::shared_ptr<MAA_CTRL_UNIT_NS::HarmonyOSControlUnitAPI> HarmonyOSControlUnitL
     }
 
     return std::shared_ptr<MAA_CTRL_UNIT_NS::HarmonyOSControlUnitAPI>(control_unit_handle, destroy_control_unit_func);
+}
+
+std::shared_ptr<MAA_CTRL_UNIT_NS::BrowserControlUnitAPI> BrowserControlUnitLibraryHolder::create_control_unit(
+    MaaBrowserConnectionMode mode,
+    const char* target_id,
+    MaaBrowserInputMethod input_method,
+    const char* config)
+{
+    if (!load_library(library_dir() / path("MaaBrowserControlUnit"))
+        || !check_version<BrowserControlUnitLibraryHolder, decltype(MaaBrowserControlUnitGetVersion)>("MaaBrowserControlUnitGetVersion")) {
+        LogError << "Failed to load browser control unit";
+        return nullptr;
+    }
+    auto create = get_function<decltype(MaaBrowserControlUnitCreate)>("MaaBrowserControlUnitCreate");
+    auto destroy = get_function<decltype(MaaBrowserControlUnitDestroy)>("MaaBrowserControlUnitDestroy");
+    if (!create || !destroy) {
+        return nullptr;
+    }
+    return { create(mode, target_id, input_method, config), destroy };
 }
 
 bool IOSControlUnitLibraryHolder::load_backend_library()

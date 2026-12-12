@@ -45,6 +45,20 @@ extern "C"
         const char* agent_path);
 
     /**
+     * Attach to a local Chrome page. config is a JSON object with an optional user_data_dir.
+     * Pass an empty target_id to discover and select a page before posting the connection.
+     * Launch and Endpoint are reserved and fail creation.
+     */
+    MAA_FRAMEWORK_API MaaController* MaaBrowserControllerCreate(
+        MaaBrowserConnectionMode mode, const char* target_id, MaaBrowserInputMethod input_method, const char* config);
+
+    /** Local setup only. May prompt for approval. Returns a JSON array of {target_id, title, url}. */
+    MAA_FRAMEWORK_API MaaBool MaaBrowserControllerFindPages(MaaController* controller, MaaStringBuffer* buffer);
+
+    /** Local setup only. Select a page by ID before posting the connection. */
+    MAA_FRAMEWORK_API MaaBool MaaBrowserControllerSetTarget(MaaController* controller, const char* target_id);
+
+    /**
      * Create an iOS controller using a running XDeviceBridge server.
      * udid is required; transport and capture selections use their iOS enums.
      * config_json: optional server_port (XDB_PORT or 17423), wifi_address, wifi_port (49152),
@@ -347,7 +361,7 @@ extern "C"
      * @param dy The vertical scroll delta. Positive values scroll up, negative values scroll down.
      * @return The control id of the scroll action.
      *
-     * @note Scroll is supported by Win32 controllers and custom controllers that implement scroll.
+     * @note Scroll is supported by Win32, macOS, Browser and custom controllers that implement scroll.
      * @note If the controller does not support scroll, the action will fail. Use MaaControllerStatus or
      * MaaControllerWait to check the result.
      * @note The dx/dy values are sent directly as scroll increments. Using multiples of 120 (WHEEL_DELTA) is
@@ -364,6 +378,7 @@ extern "C"
      * @note For Win32 controllers, this restores window position (removes topmost) and unblocks user input.
      * @note For HarmonyOS controllers, this attempts temporary-file cleanup while keeping the device connection and monitor alive
      * (the monitor is stopped on destruction or explicit reconnect).
+     * @note Browser controllers disconnect the debugger and leave the tab open. Reconnect before the next task batch.
      * @note For other controllers, this is a no-op that always succeeds.
      */
     MAA_FRAMEWORK_API MaaCtrlId MaaControllerPostInactive(MaaController* ctrl);

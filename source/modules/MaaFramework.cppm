@@ -96,6 +96,16 @@ export constexpr auto _MaaHarmonyOSInputMethod_HdcShell = MaaHarmonyOSInputMetho
 export constexpr auto _MaaHarmonyOSInputMethod_All = MaaHarmonyOSInputMethod_All;
 export constexpr auto _MaaHarmonyOSInputMethod_Default = MaaHarmonyOSInputMethod_Default;
 
+export using ::MaaBrowserConnectionMode;
+export using ::MaaBrowserConnectionModeEnum;
+export constexpr auto _MaaBrowserConnectionMode_Attach = MaaBrowserConnectionMode_Attach;
+export constexpr auto _MaaBrowserConnectionMode_Launch = MaaBrowserConnectionMode_Launch;
+export constexpr auto _MaaBrowserConnectionMode_Endpoint = MaaBrowserConnectionMode_Endpoint;
+export using ::MaaBrowserInputMethod;
+export using ::MaaBrowserInputMethodEnum;
+export constexpr auto _MaaBrowserInputMethod_Mouse = MaaBrowserInputMethod_Mouse;
+export constexpr auto _MaaBrowserInputMethod_Touch = MaaBrowserInputMethod_Touch;
+
 export using ::MaaIOSConnectionMethod;
 export using ::MaaIOSConnectionMethodEnum;
 export constexpr auto _MaaIOSConnectionMethod_Auto = MaaIOSConnectionMethod_Auto;
@@ -185,6 +195,9 @@ export using ::MaaContextWaitFreezes;
 export using ::MaaCustomControllerCallbacks;
 export using ::MaaAdbControllerCreate;
 export using ::MaaHarmonyOSControllerCreate;
+export using ::MaaBrowserControllerCreate;
+export using ::MaaBrowserControllerFindPages;
+export using ::MaaBrowserControllerSetTarget;
 export using ::MaaIOSControllerCreate;
 export using ::MaaIpcControllerCreate;
 export using ::MaaWin32ControllerCreate;

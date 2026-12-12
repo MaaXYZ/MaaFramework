@@ -31,6 +31,7 @@
                     "type": "string",
                     "enum": [
                         "Adb",
+                        "Browser",
                         "IOS",
                         "Win32",
                         "PlayCover",
@@ -57,6 +58,23 @@
                     "type": "object"
                 }
             }
+        },
+        "browser": {
+            "type": "object",
+            "title": "浏览器控制器配置",
+            "properties": {
+                "connection": { "type": "string", "const": "Attach", "default": "Attach" },
+                "input": { "type": "string", "enum": ["Mouse", "Touch"], "default": "Mouse" },
+                "target_id": { "type": "string", "minLength": 1 },
+                "config": {
+                    "type": "object",
+                    "properties": {
+                        "user_data_dir": { "type": "string" }
+                    },
+                    "additionalProperties": false
+                }
+            },
+            "additionalProperties": false
         },
         "ios": {
             "type": "object",
