@@ -286,6 +286,10 @@ def test_resource_api():
     r1.use_cpu()
     # NCNN 仅在 Android 构建中可用，这里运行的桌面端构建应设置失败
     assert not r1.use_ncnn()
+    # 非法 external backend id 应被拒绝
+    assert not r1.use_external_backend("")
+    assert not r1.use_external_backend("../bad")
+    assert not r1.use_external_backend("openvino/bad")
 
     # 无效配置和缺失运行时应明确返回 False。
     assert not r1.configure_wechat_ocr({"runtime_dir": str(Path.cwd().resolve())})
@@ -311,6 +315,15 @@ def test_resource_api():
     # 资源开始加载后，onnxruntime 系 EP 之间的切换与之前一致，仍可设置
     assert r2.use_cpu()
     assert r2.use_auto_ep()
+
+    # 不存在的 external backend 会在加载时平滑回落 CPU，并允许继续切换 ORT EP
+    r_ext_missing = Resource()
+    assert r_ext_missing.use_external_backend("nonexistent_backend")
+    r_ext_missing.post_bundle(
+        install_dir / "test" / "PipelineSmoking" / "resource"
+    ).wait()
+    assert r_ext_missing.loaded
+    assert r_ext_missing.use_cpu()
 
     # 测试 loaded 属性
     print(f"  r2.loaded (after invalid path): {r2.loaded}")

@@ -3,6 +3,7 @@
 #include <string_view>
 
 #include "module/ControllerActionEvents.h"
+#include "module/GenericBackendTest.h"
 #include "module/InferenceContext.h"
 #include "module/NeuralNetworkCache.h"
 #include "module/OCRCache.h"
@@ -87,6 +88,9 @@ int main([[maybe_unused]] int argc, char** argv)
         return -1;
     }
     if (!controller_action_events()) {
+        return -1;
+    }
+    if (!test_generic_backend(cur_dir, testset_dir, cur_dir / "debug")) {
         return -1;
     }
 

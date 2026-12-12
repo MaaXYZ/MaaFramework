@@ -118,6 +118,8 @@ async function api_test() {
     r1.inference_execution_provider = 'DirectML'
     r1.inference_execution_provider = 'WebGPU'
     r1.inference_execution_provider = 'CoreML'
+    r1.inference_backend = 'openvino'
+    r1.inference_execution_provider = 'External'
     r1.inference_execution_provider = 'Auto'
     r1.destroy()
 
