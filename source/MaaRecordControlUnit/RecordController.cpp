@@ -82,6 +82,14 @@ MaaControllerFeature RecordController::get_features() const
     return inner_->get_features();
 }
 
+std::optional<std::chrono::milliseconds> RecordController::get_input_timing(InputTimingKey key) const
+{
+    if (const auto* timing_unit = dynamic_cast<const InputTimingUnit*>(inner_.get())) {
+        return timing_unit->get_input_timing(key);
+    }
+    return std::nullopt;
+}
+
 bool RecordController::start_app(const std::string& intent)
 {
     return forward_and_record(RecordType::start_app, RecordApp { intent }, [&]() { return inner_->start_app(intent); });

@@ -283,6 +283,7 @@ private:
     bool handle_shell(const ShellParam& param);
     bool handle_inactive();
 
+    void wait_for_click_hold(MAA_CTRL_UNIT_NS::InputTimingKey key) const;
     bool dispatch_touch_down(int contact, const cv::Point& point, int pressure, bool auto_up);
     bool take_touch(int contact);
     bool release_touch_if_held(int contact);
