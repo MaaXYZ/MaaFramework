@@ -30,6 +30,7 @@ class BrowserControllerTest(unittest.TestCase):
         ]
         self.detach = False
         self.hidden = False
+        self.ratio = 2
 
     def start_server(self, process_request=None):
         server = serve(self.handle, "127.0.0.1", 0, close_timeout=2, process_request=process_request)
@@ -62,7 +63,7 @@ class BrowserControllerTest(unittest.TestCase):
             elif method == "Target.attachToTarget":
                 result = {"sessionId": "selected"}
             elif method == "Runtime.evaluate":
-                result = {"result": {"type": "object", "value": {"ratio": 2, "hidden": self.hidden}}}
+                result = {"result": {"type": "object", "value": {"ratio": self.ratio, "hidden": self.hidden}}}
             elif method == "Page.captureScreenshot":
                 # 8 by 6 pixels, RGB #f08040.
                 result = {"data": "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAEUlEQVR4nGP40OCAFTEMpAQA3e9RAVRKgsUAAAAASUVORK5CYII="}
@@ -259,6 +260,24 @@ class BrowserControllerTest(unittest.TestCase):
         self.assertEqual(len(self.paths), 2)
         self.assertTrue(ctrl.post_click(6, 4).wait().succeeded)
         self.assertEqual(self.requests[-2]["params"]["x"], 3)
+
+    def test_failed_scale_initialization_does_not_send_input(self):
+        self.start_server()
+        for method in (Input.Mouse, Input.Touch):
+            with self.subTest(method=method):
+                ctrl = BrowserController("chosen", input_method=method, config=self.config)
+                self.assertTrue(ctrl.post_connection().wait().succeeded)
+                self.assertTrue(ctrl.set_screenshot_use_raw_size(True))
+                self.ratio = 0
+                self.requests.clear()
+                self.assertTrue(ctrl.post_click(6, 4).wait().failed)
+                self.assertTrue(ctrl.post_swipe(6, 4, 2, 2, 10).wait().failed)
+                self.assertTrue(ctrl.post_scroll(0, 120).wait().failed)
+                self.assertFalse(any(req["method"].startswith("Input.") for req in self.requests))
+
+                self.ratio = 2
+                self.assertTrue(ctrl.post_click(0, 0).wait().succeeded)
+                self.assertTrue(ctrl.post_inactive().wait().succeeded)
 
     def test_background_capture(self):
         self.start_server()
