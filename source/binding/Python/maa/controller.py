@@ -20,6 +20,7 @@ from .library import Library
 
 __all__ = [
     "AdbController",
+    "BrowserController",
     "HarmonyOSController",
     "DbgController",
     "ReplayController",
@@ -303,8 +304,8 @@ class Controller:
             Job: 作业对象 / Job object
 
         Note:
-            Win32 控制器和实现了 scroll 的自定义控制器支持滚动操作
-            Win32 controllers and custom controllers that implement scroll support this operation
+            Win32、macOS、浏览器和实现了 scroll 的自定义控制器支持滚动操作
+            Win32, macOS, Browser and custom controllers implementing scroll support this operation
             建议使用 120 的整数倍（WHEEL_DELTA）以获得最佳兼容性 / Using multiples of 120 (WHEEL_DELTA) is recommended
         """
         ctrl_id = Library.framework().MaaControllerPostScroll(self._handle, dx, dy)
@@ -371,11 +372,11 @@ class Controller:
         """设置控制器为不活跃状态 / Set controller to inactive state
 
         对于 Win32 控制器，这会恢复窗口位置（取消置顶）并解除输入阻断。
-        对于其他控制器，这是一个空操作，总是成功。
+        浏览器控制器会断开调试连接，保留标签页。
 
         For Win32 controllers, this restores window position (removes topmost) and unblocks user
         input.
-        For other controllers, this is a no-op that always succeeds.
+        Browser controllers disconnect the debugger and leave the tab open.
 
         Returns:
             Job: 作业对象，可通过 status/wait 查询状态 / Job object, can query status via status/wait
@@ -947,6 +948,62 @@ class HarmonyOSController(Controller):
             ctypes.c_char_p,
             ctypes.c_char_p,
         ]
+
+
+class BrowserController(Controller):
+    """Control a Chromium page over CDP.
+
+    Attach uses a local profile. Endpoint takes config["endpoint"] (HTTP or browser WebSocket).
+    Both need a target_id or find_pages() and set_target() before connecting.
+    Launch takes config["url"] and starts a separate browser on first use. It can also take
+    executable, user_data_dir, headless and a width/height pair. Leave target_id empty.
+    """
+
+    def __init__(
+        self,
+        target_id: str = "",
+        mode: int = MaaBrowserConnectionModeEnum.Attach,
+        input_method: int = MaaBrowserInputMethodEnum.Mouse,
+        config: Optional[dict[str, Any]] = None,
+    ):
+        super().__init__()
+        if "\0" in target_id:
+            raise ValueError("Invalid browser target ID")
+        api = Library.framework()
+        if not hasattr(api, "MaaBrowserControllerCreate"):
+            raise RuntimeError("Browser controller is not available in the current build")
+        api.MaaBrowserControllerCreate.restype = MaaControllerHandle
+        api.MaaBrowserControllerCreate.argtypes = [
+            MaaBrowserConnectionMode,
+            ctypes.c_char_p,
+            MaaBrowserInputMethod,
+            ctypes.c_char_p,
+        ]
+        api.MaaBrowserControllerFindPages.restype = MaaBool
+        api.MaaBrowserControllerFindPages.argtypes = [MaaControllerHandle, MaaStringBufferHandle]
+        api.MaaBrowserControllerSetTarget.restype = MaaBool
+        api.MaaBrowserControllerSetTarget.argtypes = [MaaControllerHandle, ctypes.c_char_p]
+        self._handle = api.MaaBrowserControllerCreate(
+            mode,
+            target_id.encode(),
+            input_method,
+            json.dumps(config if config is not None else {}, ensure_ascii=False).encode(),
+        )
+        if not self._handle:
+            raise RuntimeError("Failed to create browser controller")
+
+    def find_pages(self) -> list[dict[str, str]]:
+        """Return target_id, title and url for each web page. May launch Chrome or prompt for approval."""
+        buffer = StringBuffer()
+        if not Library.framework().MaaBrowserControllerFindPages(self._handle, buffer._handle):
+            raise RuntimeError("Failed to list browser pages")
+        return json.loads(buffer.get())
+
+    def set_target(self, target_id: str) -> bool:
+        """Select an explicit page before post_connection()."""
+        if "\0" in target_id:
+            return False
+        return bool(Library.framework().MaaBrowserControllerSetTarget(self._handle, target_id.encode()))
 
 
 class IOSController(Controller):

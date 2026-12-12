@@ -396,6 +396,23 @@ typedef uint64_t MaaHarmonyOSInputMethod;
 #define MaaHarmonyOSInputMethod_All MaaHarmonyOSInputMethod_HdcShell
 #define MaaHarmonyOSInputMethod_Default MaaHarmonyOSInputMethod_HdcShell
 
+typedef int32_t MaaBrowserConnectionMode;
+
+enum MaaBrowserConnectionModeEnum
+{
+    MaaBrowserConnectionMode_Attach = 0,
+    MaaBrowserConnectionMode_Launch = 1,
+    MaaBrowserConnectionMode_Endpoint = 2,
+};
+
+typedef int32_t MaaBrowserInputMethod;
+
+enum MaaBrowserInputMethodEnum
+{
+    MaaBrowserInputMethod_Mouse = 0,
+    MaaBrowserInputMethod_Touch = 1,
+};
+
 // MaaIOSScreencapMethod:
 /**
  * @brief iOS screencap method flags.

@@ -75,6 +75,23 @@ static maajs::ValueType load_harmonyos_input_method(maajs::EnvType env)
     return obj;
 }
 
+static maajs::ValueType load_browser_connection_mode(maajs::EnvType env)
+{
+    auto obj = maajs::ObjectType::New(env);
+    DE(MaaBrowserConnectionMode, Attach);
+    DE(MaaBrowserConnectionMode, Launch);
+    DE(MaaBrowserConnectionMode, Endpoint);
+    return obj;
+}
+
+static maajs::ValueType load_browser_input_method(maajs::EnvType env)
+{
+    auto obj = maajs::ObjectType::New(env);
+    DE(MaaBrowserInputMethod, Mouse);
+    DE(MaaBrowserInputMethod, Touch);
+    return obj;
+}
+
 static maajs::ValueType load_ios_connection_method(maajs::EnvType env)
 {
     auto obj = maajs::ObjectType::New(env);
@@ -245,6 +262,8 @@ std::map<std::string, maajs::ValueType> load_constant(maajs::EnvType env)
         { "AdbInputMethod", load_adb_input_method(env) },
         { "HarmonyOSScreencapMethod", load_harmonyos_screencap_method(env) },
         { "HarmonyOSInputMethod", load_harmonyos_input_method(env) },
+        { "BrowserConnectionMode", load_browser_connection_mode(env) },
+        { "BrowserInputMethod", load_browser_input_method(env) },
         { "IOSScreencapMethod", load_ios_screencap_method(env) },
         { "IOSConnectionMethod", load_ios_connection_method(env) },
         { "Win32ScreencapMethod", load_win32_screencap_method(env) },

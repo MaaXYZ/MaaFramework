@@ -448,6 +448,10 @@ bool ControllerAgent::handle_connect()
 
     bool ret = control_unit_->connect();
 
+    // Reconnecting to a browser can change the page, viewport and device scale.
+    if (std::dynamic_pointer_cast<MAA_CTRL_UNIT_NS::BrowserControlUnitAPI>(control_unit_)) {
+        reset_image();
+    }
     request_uuid();
 
     return ret;
@@ -460,7 +464,10 @@ bool ControllerAgent::handle_click(const ClickParam& param)
         return false;
     }
 
-    cv::Point point = preproc_touch_point(param.point);
+    cv::Point point;
+    if (!preproc_touch_point(param.point, point)) {
+        return false;
+    }
 
     bool ret = true;
     if (control_unit_->get_features() & MaaControllerFeature_UseMouseDownAndUpInsteadOfClick) {
@@ -482,7 +489,10 @@ bool ControllerAgent::handle_long_press(const LongPressParam& param)
         return false;
     }
 
-    cv::Point point = preproc_touch_point(param.point);
+    cv::Point point;
+    if (!preproc_touch_point(param.point, point)) {
+        return false;
+    }
 
     bool ret = true;
     if (control_unit_->get_features() & MaaControllerFeature_UseMouseDownAndUpInsteadOfClick) {
@@ -510,7 +520,10 @@ bool ControllerAgent::handle_swipe(const SwipeParam& param)
         LogWarn << "touch not supported, use swipe instead. some features can not work";
     }
 
-    cv::Point begin = preproc_touch_point(param.begin);
+    cv::Point begin;
+    if (!preproc_touch_point(param.begin, begin)) {
+        return false;
+    }
     bool ret = !param.end.empty();
 
     if (!param.only_hover && use_touch_down_up) {
@@ -522,7 +535,11 @@ bool ControllerAgent::handle_swipe(const SwipeParam& param)
             break;
         }
 
-        const cv::Point& end = preproc_touch_point(param.end.at(i));
+        cv::Point end;
+        if (!preproc_touch_point(param.end.at(i), end)) {
+            ret = false;
+            break;
+        }
         const uint duration = param.duration.empty() ? 200 : (i < param.duration.size()) ? param.duration.at(i) : param.duration.back();
         const uint end_hold = param.end_hold.empty() ? 0 : (i < param.end_hold.size()) ? param.end_hold.at(i) : param.end_hold.back();
 
@@ -627,9 +644,15 @@ bool ControllerAgent::handle_multi_swipe(const MultiSwipeParam& param)
         const auto start = std::chrono::milliseconds(s.starting);
         auto finish = start;
 
-        cv::Point begin = preproc_touch_point(s.begin);
+        cv::Point begin;
+        if (!preproc_touch_point(s.begin, begin)) {
+            return false;
+        }
         for (size_t e_i = 0; e_i < s.end.size(); ++e_i) {
-            const cv::Point& end = preproc_touch_point(s.end.at(e_i));
+            cv::Point end;
+            if (!preproc_touch_point(s.end.at(e_i), end)) {
+                return false;
+            }
             const uint duration = s.duration.empty() ? 200 : (e_i < s.duration.size()) ? s.duration.at(e_i) : s.duration.back();
             const uint end_hold = s.end_hold.empty() ? 0 : (e_i < s.end_hold.size()) ? s.end_hold.at(e_i) : s.end_hold.back();
 
@@ -748,7 +771,10 @@ bool ControllerAgent::handle_touch_down(const TouchParam& param)
         return false;
     }
 
-    cv::Point point = preproc_touch_point(param.point);
+    cv::Point point;
+    if (!preproc_touch_point(param.point, point)) {
+        return false;
+    }
     return dispatch_touch_down(param.contact, point, param.pressure, param.auto_up);
 }
 
@@ -759,7 +785,10 @@ bool ControllerAgent::handle_touch_move(const TouchParam& param)
         return false;
     }
 
-    cv::Point point = preproc_touch_point(param.point);
+    cv::Point point;
+    if (!preproc_touch_point(param.point, point)) {
+        return false;
+    }
     bool ret = control_unit_->touch_move(param.contact, point.x, point.y, param.pressure);
 
     return ret;
@@ -896,12 +925,17 @@ bool ControllerAgent::handle_bind_target(const MAA_CTRL_UNIT_NS::BindTargetParam
         return false;
     }
 
+    reset_image();
+    return true;
+}
+
+void ControllerAgent::reset_image()
+{
     std::unique_lock lock(image_mutex_);
     image_.release();
     image_raw_width_ = 0;
     image_raw_height_ = 0;
     clear_target_image_size();
-    return true;
 }
 
 bool ControllerAgent::handle_start_app(const AppParam& param)
@@ -978,7 +1012,10 @@ bool ControllerAgent::handle_scroll(const ScrollParam& param)
         return false;
     }
 
-    cv::Point point = preproc_touch_point(param.point);
+    cv::Point point;
+    if (!preproc_touch_point(param.point, point)) {
+        return false;
+    }
     if (!control_unit_->touch_move(0, point.x, point.y, 0)) {
         LogWarn << "Failed to move to scroll position" << VAR(point);
     }
@@ -1261,17 +1298,18 @@ bool ControllerAgent::run_action(typename AsyncRunner<Action>::Id id, Action act
     return ret;
 }
 
-cv::Point ControllerAgent::preproc_touch_point(const cv::Point& p)
+bool ControllerAgent::preproc_touch_point(const cv::Point& p, cv::Point& out)
 {
     if (control_unit_ && control_unit_->get_features() & MaaControllerFeature_NoScalingTouchPoints) {
-        return p;
+        out = p;
+        return true;
     }
 
     if (image_target_width_ == 0 || image_target_height_ == 0) {
         LogWarn << "Invalid image target size" << VAR(image_target_width_) << VAR(image_target_height_);
 
         if (!init_scale_info()) {
-            return { };
+            return false;
         }
     }
 
@@ -1281,7 +1319,8 @@ cv::Point ControllerAgent::preproc_touch_point(const cv::Point& p)
     int proced_x = static_cast<int>(std::round(p.x * scale_width));
     int proced_y = static_cast<int>(std::round(p.y * scale_height));
 
-    return { proced_x, proced_y };
+    out = { proced_x, proced_y };
+    return true;
 }
 
 bool ControllerAgent::postproc_screenshot(const cv::Mat& raw)

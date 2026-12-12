@@ -16,6 +16,7 @@ ShellableUnit::~ShellableUnit() = default;
 
 AdbControlUnitAPI::~AdbControlUnitAPI() = default;
 HarmonyOSControlUnitAPI::~HarmonyOSControlUnitAPI() = default;
+BrowserControlUnitAPI::~BrowserControlUnitAPI() = default;
 IOSControlUnitAPI::~IOSControlUnitAPI() = default;
 IOSDeviceAPI::~IOSDeviceAPI() = default;
 AndroidNativeControlUnitAPI::~AndroidNativeControlUnitAPI() = default;

@@ -40,7 +40,7 @@ if str(binding_dir) not in sys.path:
 from maa.agent.agent_server import AgentServer
 
 from maa.resource import ResourceEventSink
-from maa.controller import ControllerEventSink
+from maa.controller import BrowserController, ControllerEventSink
 from maa.tasker import Tasker, TaskerEventSink
 from maa.context import Context, ContextEventSink
 from maa.custom_action import CustomAction
@@ -65,6 +65,13 @@ def main():
     if len(sys.argv) < 2:
         print("Usage: python agent_main.py <socket_id>")
         exit(1)
+
+    try:
+        BrowserController()
+    except RuntimeError as error:
+        assert "Failed to create browser controller" in str(error)
+    else:
+        raise AssertionError("AgentServer must not create a browser controller")
 
     socket_id = sys.argv[-1]
     assert AgentServer.start_up(socket_id)

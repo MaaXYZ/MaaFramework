@@ -12,6 +12,7 @@ MAA_CTRL_UNIT_NS_BEGIN
 class ControlUnitAPI;
 class AdbControlUnitAPI;
 class HarmonyOSControlUnitAPI;
+class BrowserControlUnitAPI;
 class IOSControlUnitAPI;
 class IOSDeviceAPI;
 class Win32ControlUnitAPI;
@@ -61,6 +62,13 @@ private:
     inline static const std::string version_func_name_ = "MaaHarmonyOSControlUnitGetVersion";
     inline static const std::string create_func_name_ = "MaaHarmonyOSControlUnitCreate";
     inline static const std::string destroy_func_name_ = "MaaHarmonyOSControlUnitDestroy";
+};
+
+class BrowserControlUnitLibraryHolder : public LibraryHolder<BrowserControlUnitLibraryHolder>
+{
+public:
+    static std::shared_ptr<MAA_CTRL_UNIT_NS::BrowserControlUnitAPI>
+    create_control_unit(MaaBrowserConnectionMode mode, const char* target_id, MaaBrowserInputMethod input_method, const char* config);
 };
 
 class IOSControlUnitLibraryHolder : public LibraryHolder<IOSControlUnitLibraryHolder>

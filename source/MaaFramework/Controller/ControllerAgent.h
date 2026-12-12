@@ -296,9 +296,10 @@ private:
 
 private:
     bool run_action(typename AsyncRunner<Action>::Id id, Action action);
-    cv::Point preproc_touch_point(const cv::Point& p);
+    bool preproc_touch_point(const cv::Point& p, cv::Point& out);
     bool postproc_screenshot(const cv::Mat& raw);
     bool calc_target_image_size();
+    void reset_image();
     void clear_target_image_size();
     bool request_uuid();
     bool init_scale_info();
