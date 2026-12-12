@@ -448,7 +448,7 @@ bool ControllerAgent::handle_connect()
 
     bool ret = control_unit_->connect();
 
-    // An Attach reconnect can point to a different page, viewport and device scale.
+    // Reconnecting to a browser can change the page, viewport and device scale.
     if (std::dynamic_pointer_cast<MAA_CTRL_UNIT_NS::BrowserControlUnitAPI>(control_unit_)) {
         reset_image();
     }

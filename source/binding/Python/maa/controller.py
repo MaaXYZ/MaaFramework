@@ -951,7 +951,13 @@ class HarmonyOSController(Controller):
 
 
 class BrowserController(Controller):
-    """Attach to an existing Chrome page. Discovery and connection share the same approval."""
+    """Control a Chromium page over CDP.
+
+    Attach uses a local profile. Endpoint takes config["endpoint"] (HTTP or browser WebSocket).
+    Both need a target_id or find_pages() and set_target() before connecting.
+    Launch takes config["url"] and starts a separate browser on first use. It can also take
+    executable, user_data_dir, headless and a width/height pair. Leave target_id empty.
+    """
 
     def __init__(
         self,
@@ -987,7 +993,7 @@ class BrowserController(Controller):
             raise RuntimeError("Failed to create browser controller")
 
     def find_pages(self) -> list[dict[str, str]]:
-        """Return target_id, title and url for each web page. Chrome may ask for approval."""
+        """Return target_id, title and url for each web page. May launch Chrome or prompt for approval."""
         buffer = StringBuffer()
         if not Library.framework().MaaBrowserControllerFindPages(self._handle, buffer._handle):
             raise RuntimeError("Failed to list browser pages")

@@ -474,8 +474,8 @@ MaaBrowserConnectionMode = ctypes.c_int32
 
 class MaaBrowserConnectionModeEnum(IntEnum):
     Attach = 0
-    Launch = 1  # Reserved
-    Endpoint = 2  # Reserved
+    Launch = 1
+    Endpoint = 2
 
 
 MaaBrowserInputMethod = ctypes.c_int32

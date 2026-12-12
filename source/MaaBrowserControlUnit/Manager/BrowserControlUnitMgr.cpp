@@ -2,23 +2,55 @@
 
 #include <algorithm>
 
+#include "BrowserProcess.h"
 #include "MaaUtils/Logger.h"
 
 MAA_CTRL_UNIT_NS_BEGIN
 
-BrowserControlUnitMgr::BrowserControlUnitMgr(std::string target_id, MaaBrowserInputMethod input_method, std::filesystem::path user_data_dir)
+BrowserControlUnitMgr::BrowserControlUnitMgr(std::string target_id, MaaBrowserInputMethod input_method, BrowserConfig config)
     : input_method_(input_method)
-    , user_data_dir_(std::move(user_data_dir))
+    , config_(std::move(config))
     , target_id_(std::move(target_id))
 {
+}
+
+BrowserControlUnitMgr::~BrowserControlUnitMgr() = default;
+
+bool BrowserControlUnitMgr::open()
+{
+    client_ = std::make_unique<CdpClient>();
+    switch (config_.mode) {
+    case MaaBrowserConnectionMode_Attach: {
+        auto endpoint = CdpEndpoint::from_profile(config_.user_data_dir);
+        if (!endpoint) {
+            LogError << "Cannot read Chrome DevToolsActivePort. Enable chrome://inspect/#remote-debugging";
+            return false;
+        }
+        return client_->open(*endpoint, 60);
+    }
+    case MaaBrowserConnectionMode_Launch:
+        if (!process_) {
+            process_ = std::make_unique<BrowserProcess>();
+        }
+        return process_->connect(config_, *client_, target_id_);
+    case MaaBrowserConnectionMode_Endpoint: {
+        auto endpoint = config_.endpoint;
+        if (!endpoint.discover()) {
+            LogError << "Cannot discover the browser WebSocket at the configured CDP endpoint";
+            return false;
+        }
+        return client_->open(endpoint);
+    }
+    default:
+        return false;
+    }
 }
 
 bool BrowserControlUnitMgr::list_pages(json::array& pages)
 {
     if (!client_ || !client_->connected()) {
         disconnect();
-        client_ = std::make_unique<CdpClient>();
-        if (!client_->open(user_data_dir_)) {
+        if (!open()) {
             return false;
         }
     }
@@ -56,7 +88,7 @@ bool BrowserControlUnitMgr::find_pages(json::array& pages)
 bool BrowserControlUnitMgr::set_target(const std::string& target_id)
 {
     std::scoped_lock lock(mutex_);
-    if (target_id.empty() || connected()) {
+    if (target_id.empty() || connected() || (config_.mode == MaaBrowserConnectionMode_Launch && target_id_.empty())) {
         return false;
     }
     if (!session_.empty()) {
@@ -75,8 +107,16 @@ bool BrowserControlUnitMgr::connect()
 
     // Revalidate the selected page even when its ID was supplied directly.
     json::array pages;
-    if (target_id_.empty() || !list_pages(pages)
-        || std::ranges::none_of(pages, [this](const auto& page) { return page.get("target_id", "") == target_id_; })) {
+    if (target_id_.empty() && config_.mode != MaaBrowserConnectionMode_Launch) {
+        LogError << "No browser page selected";
+        disconnect();
+        return false;
+    }
+    if (!list_pages(pages)) {
+        disconnect();
+        return false;
+    }
+    if (std::ranges::none_of(pages, [this](const auto& page) { return page.get("target_id", "") == target_id_; })) {
         LogError << "Select an existing browser page before connecting";
         disconnect();
         return false;
@@ -84,6 +124,14 @@ bool BrowserControlUnitMgr::connect()
     auto result = client_->call("Target.attachToTarget", { { "targetId", target_id_ }, { "flatten", true } });
     auto session = result ? result->get("sessionId", "") : "";
     if (session.empty() || !client_->connected()) {
+        disconnect();
+        return false;
+    }
+    if (config_.width
+        && !client_->call(
+            "Emulation.setDeviceMetricsOverride",
+            { { "width", config_.width }, { "height", config_.height }, { "deviceScaleFactor", 1 }, { "mobile", false } },
+            session)) {
         disconnect();
         return false;
     }
@@ -115,7 +163,7 @@ MaaControllerFeature BrowserControlUnitMgr::get_features() const
 
 json::object BrowserControlUnitMgr::get_info() const
 {
-    return { { "type", "browser" }, { "mode", "Attach" }, { "input_method", input_method_ } };
+    return { { "type", "browser" }, { "mode", config_.mode_name() }, { "input_method", input_method_ } };
 }
 
 void BrowserControlUnitMgr::disconnect()

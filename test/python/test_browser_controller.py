@@ -1,7 +1,11 @@
+import http.server
 import json
+import os
+import socket
 import tempfile
 import threading
 import unittest
+from http import HTTPStatus
 from pathlib import Path
 
 from maa.controller import BrowserController
@@ -27,14 +31,24 @@ class BrowserControllerTest(unittest.TestCase):
         self.detach = False
         self.hidden = False
 
-    def start_server(self):
-        server = serve(self.handle, "127.0.0.1", 0, close_timeout=2)
+    def start_server(self, process_request=None):
+        server = serve(self.handle, "127.0.0.1", 0, close_timeout=2, process_request=process_request)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         self.addCleanup(thread.join, 5)
         self.addCleanup(server.shutdown)
         port = server.socket.getsockname()[1]
         self.port_file.write_bytes(f"{port}\r\n/devtools/browser/abc-def".encode())
+        return port
+
+    def http_server(self, handler):
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        self.addCleanup(server.server_close)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join, 5)
+        self.addCleanup(server.shutdown)
+        return f"http://127.0.0.1:{server.server_port}"
 
     def handle(self, socket):
         self.paths.append(socket.request.path)
@@ -80,6 +94,119 @@ class BrowserControllerTest(unittest.TestCase):
                 ctrl.find_pages()
             self.assertFalse(ctrl.connected)
         self.assertTrue(ctrl.post_inactive().wait().succeeded)
+
+    def test_mode_options(self):
+        url = "https://example.org/play"
+        for invalid in (
+            {"url": "file:///index.html"},
+            {"url": url, "width": 640},
+            {"url": url, "width": 1.5, "height": 720},
+            {"url": url, "width": 640, "height": 0},
+            {"url": url, "headless": "true"},
+            {"url": url, "executable": False},
+            {"url": url, "endpoint": "http://localhost:9222"},
+        ):
+            with self.subTest(config=invalid), self.assertRaises(RuntimeError):
+                BrowserController(mode=Mode.Launch, config=invalid)
+        with self.assertRaises(RuntimeError):
+            BrowserController("other", mode=Mode.Launch, config={"url": url})
+        for endpoint in (
+            "ws://127.0.0.1:9222/devtools/browser/",
+            "ws://127.0.0.1:9222/devtools/page/id",
+            "http://127.0.0.1:65536",
+            "http://127.0.0.1:9222/json/list",
+            "http://user@localhost:9222/",
+            "file:///tmp",
+        ):
+            with self.subTest(endpoint=endpoint), self.assertRaises(RuntimeError):
+                BrowserController(mode=Mode.Endpoint, config={"endpoint": endpoint})
+        config = dict(self.config, url=url, executable=str(self.port_file.parent / "missing"))
+        ctrl = BrowserController(mode=Mode.Launch, config=config)
+        self.assertFalse(ctrl.set_target("other"))
+        self.assertEqual(ctrl.info["mode"], "Launch")
+        self.assertTrue(ctrl.post_connection().wait().failed)
+        self.assertFalse(ctrl.connected)
+
+    def test_ws_endpoint(self):
+        port = self.start_server()
+        config = {"endpoint": f"ws://127.0.0.1:{port}/devtools/browser/abc-def"}
+        ctrl = BrowserController(mode=Mode.Endpoint, config=config)
+        self.addCleanup(lambda: ctrl.post_inactive().wait())
+        self.assertEqual(ctrl.info["mode"], "Endpoint")
+        self.assertNotIn("abc-def", str(ctrl.info))
+        self.assertEqual(len(ctrl.find_pages()), 2)
+        self.assertTrue(ctrl.set_target("chosen"))
+        self.assertTrue(ctrl.post_connection().wait().succeeded)
+        self.assertTrue(ctrl.post_screencap().wait().succeeded)
+        self.assertEqual(self.paths, ["/devtools/browser/abc-def"])
+        self.assertTrue(ctrl.post_inactive().wait().succeeded)
+        self.assertFalse(any(req["method"] == "Browser.close" for req in self.requests))
+
+    def test_http_endpoint(self):
+        paths = []
+        advertised = "ws://127.0.0.1:1/devtools/browser/abc-def"
+
+        def handle_request(connection, request):
+            if request.path == "/json/version":
+                paths.append(request.path)
+                return connection.respond(HTTPStatus.OK, json.dumps({"webSocketDebuggerUrl": advertised}))
+            return None
+
+        # A port forward can advertise a different authority. Keep the configured one.
+        port = self.start_server(handle_request)
+        self.port_file.unlink()
+        ctrl = BrowserController("chosen", mode=Mode.Endpoint, config={"endpoint": f"http://127.0.0.1:{port}"})
+        self.addCleanup(lambda: ctrl.post_inactive().wait())
+        self.assertTrue(ctrl.post_connection().wait().succeeded)
+        self.assertTrue(ctrl.post_inactive().wait().succeeded)
+        advertised = "ws://127.0.0.1:1/devtools/browser/123"
+        self.assertTrue(ctrl.post_connection().wait().succeeded)
+        self.assertEqual(self.paths, ["/devtools/browser/abc-def", "/devtools/browser/123"])
+        self.assertTrue(ctrl.post_inactive().wait().succeeded)
+        advertised = "ws://127.0.0.1:1/devtools/page/bad"
+        self.assertTrue(ctrl.post_connection().wait().failed)
+        self.assertEqual(paths, ["/json/version"] * 3)
+        self.assertEqual(len(self.paths), 2)
+
+    @unittest.skipUnless(os.getenv("MAA_TEST_CHROME"), "Set MAA_TEST_CHROME to run a local Chrome")
+    def test_launch_chrome(self):
+        ready = threading.Event()
+        clicked = threading.Event()
+
+        class Page(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.end_headers()
+                if self.path == "/ready":
+                    ready.set()
+                elif self.path == "/clicked":
+                    clicked.set()
+                else:
+                    self.wfile.write(b"<script>onclick=()=>fetch('/clicked');fetch('/ready')</script>")
+
+            def log_message(self, *args):
+                pass
+
+        url = self.http_server(Page) + "/"
+        config = dict(self.config, executable=os.environ["MAA_TEST_CHROME"], url=url, width=960, height=640, headless=True)
+        ctrl = BrowserController(mode=Mode.Launch, config=config)
+        self.assertFalse(self.port_file.exists())
+        self.assertTrue(ctrl.post_connection().wait().succeeded)
+        self.assertTrue(ready.wait(5))
+        target = ctrl.uuid
+        self.assertTrue(ctrl.set_screenshot_use_raw_size(True))
+        self.assertEqual(ctrl.post_screencap().wait().get().shape, (640, 960, 3))
+        self.assertTrue(ctrl.post_click(250, 200).wait().succeeded)
+        self.assertTrue(clicked.wait(5))
+        self.assertTrue(ctrl.post_inactive().wait().succeeded)
+        self.assertTrue(ctrl.post_connection().wait().succeeded)
+        self.assertEqual(ctrl.uuid, target)
+        self.assertTrue(ctrl.post_inactive().wait().succeeded)
+        port = int(self.port_file.read_text().splitlines()[0])
+        del ctrl
+        with socket.socket() as sock:
+            sock.settimeout(1)
+            self.assertNotEqual(sock.connect_ex(("127.0.0.1", port)), 0)
 
     def test_no_implicit_selection_or_fallback(self):
         self.start_server()

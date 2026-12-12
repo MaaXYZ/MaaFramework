@@ -2,15 +2,19 @@
 
 #include <map>
 
+#include "BrowserConfig.h"
 #include "CDP/Client.h"
 #include "MaaControlUnit/ControlUnitAPI.h"
 
 MAA_CTRL_UNIT_NS_BEGIN
 
+class BrowserProcess;
+
 class BrowserControlUnitMgr final : public BrowserControlUnitAPI
 {
 public:
-    BrowserControlUnitMgr(std::string target_id, MaaBrowserInputMethod input_method, std::filesystem::path user_data_dir);
+    BrowserControlUnitMgr(std::string target_id, MaaBrowserInputMethod input_method, BrowserConfig config);
+    ~BrowserControlUnitMgr() override;
 
     bool find_pages(json::array& pages) override;
     bool set_target(const std::string& target_id) override;
@@ -38,6 +42,7 @@ public:
     bool click_key(int) override { return false; }
 
 private:
+    bool open();
     bool list_pages(json::array& pages);
     void disconnect();
     bool dispatch(const std::string& method, json::object params);
@@ -46,7 +51,8 @@ private:
     bool key_event(int key, bool down);
 
     const MaaBrowserInputMethod input_method_;
-    const std::filesystem::path user_data_dir_;
+    const BrowserConfig config_;
+    std::unique_ptr<BrowserProcess> process_;
     mutable std::mutex mutex_;
     std::string target_id_;
     std::unique_ptr<CdpClient> client_;

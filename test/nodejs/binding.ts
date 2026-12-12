@@ -99,6 +99,24 @@ async function api_test() {
     for (const mode of [maa.BrowserConnectionMode.Launch, maa.BrowserConnectionMode.Endpoint]) {
         assert.throws(() => new maa.BrowserController('', mode), /failed to create instance/)
     }
+    const launcher = new maa.BrowserController(
+        '',
+        maa.BrowserConnectionMode.Launch,
+        maa.BrowserInputMethod.Mouse,
+        JSON.stringify({ url: 'https://example.org/', executable: '__maa_missing_browser__', headless: true })
+    )
+    assert.equal(JSON.parse(launcher.info!).mode, 'Launch')
+    assert.equal(await launcher.post_connection().wait().failed, true)
+    launcher.destroy()
+    const endpoint = new maa.BrowserController(
+        '',
+        maa.BrowserConnectionMode.Endpoint,
+        maa.BrowserInputMethod.Mouse,
+        JSON.stringify({ endpoint: 'http://127.0.0.1:9222' })
+    )
+    assert.equal(JSON.parse(endpoint.info!).mode, 'Endpoint')
+    assert.equal(endpoint.set_target('chosen'), true)
+    endpoint.destroy()
     const browser = new maa.BrowserController(
         '',
         maa.BrowserConnectionMode.Attach,

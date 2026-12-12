@@ -67,7 +67,6 @@ declare global {
         /** HarmonyOS HDC Shell input flags. Independent down/up primitives are unsupported. */
         const HarmonyOSInputMethod: Record<'HdcShell' | 'All' | 'Default', ScreencapOrInputMethods>
 
-        /** Only Attach is implemented. */
         const BrowserConnectionMode: Record<'Attach' | 'Launch' | 'Endpoint', number>
         const BrowserInputMethod: Record<'Mouse' | 'Touch', number>
 

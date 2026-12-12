@@ -60,21 +60,67 @@
             }
         },
         "browser": {
-            "type": "object",
             "title": "浏览器控制器配置",
-            "properties": {
-                "connection": { "type": "string", "const": "Attach", "default": "Attach" },
-                "input": { "type": "string", "enum": ["Mouse", "Touch"], "default": "Mouse" },
-                "target_id": { "type": "string", "minLength": 1 },
-                "config": {
+            "oneOf": [
+                {
                     "type": "object",
                     "properties": {
-                        "user_data_dir": { "type": "string" }
+                        "connection": { "const": "Attach", "default": "Attach" },
+                        "input": { "type": "string", "enum": ["Mouse", "Touch"], "default": "Mouse" },
+                        "target_id": { "type": "string", "minLength": 1 },
+                        "config": {
+                            "type": "object",
+                            "properties": { "user_data_dir": { "type": "string" } },
+                            "additionalProperties": false
+                        }
                     },
                     "additionalProperties": false
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "connection": { "const": "Launch" },
+                        "input": { "type": "string", "enum": ["Mouse", "Touch"], "default": "Mouse" },
+                        "config": {
+                            "type": "object",
+                            "properties": {
+                                "user_data_dir": { "type": "string" },
+                                "executable": { "type": "string", "minLength": 1 },
+                                "url": { "type": "string", "pattern": "^https?://[^/\\s]+" },
+                                "headless": { "type": "boolean", "default": false },
+                                "width": { "type": "integer", "minimum": 1, "maximum": 16384 },
+                                "height": { "type": "integer", "minimum": 1, "maximum": 16384 }
+                            },
+                            "additionalProperties": false,
+                            "required": ["url"],
+                            "dependencies": { "width": ["height"], "height": ["width"] }
+                        }
+                    },
+                    "additionalProperties": false,
+                    "required": ["connection", "config"]
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "connection": { "const": "Endpoint" },
+                        "input": { "type": "string", "enum": ["Mouse", "Touch"], "default": "Mouse" },
+                        "target_id": { "type": "string", "minLength": 1 },
+                        "config": {
+                            "type": "object",
+                            "properties": {
+                                "endpoint": {
+                                    "type": "string",
+                                    "pattern": "^(http://[^/@?#\\s]+(/(json/version)?)?|ws://[^/@?#\\s]+/devtools/browser(/[^#\\s]+)?)$"
+                                }
+                            },
+                            "additionalProperties": false,
+                            "required": ["endpoint"]
+                        }
+                    },
+                    "additionalProperties": false,
+                    "required": ["connection", "config"]
                 }
-            },
-            "additionalProperties": false
+            ]
         },
         "ios": {
             "type": "object",

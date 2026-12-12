@@ -45,14 +45,16 @@ extern "C"
         const char* agent_path);
 
     /**
-     * Attach to a local Chrome page. config is a JSON object with an optional user_data_dir.
-     * Pass an empty target_id to discover and select a page before posting the connection.
-     * Launch and Endpoint are reserved and fail creation.
+     * Create a browser controller. config is a JSON object.
+     * Attach reads DevToolsActivePort in the default or supplied user_data_dir.
+     * Endpoint requires an HTTP or browser WebSocket endpoint. Both modes require explicit page selection.
+     * Launch requires url and an empty target_id. Optional fields are executable, user_data_dir, headless,
+     * width and height. The first page query or connection starts the browser. Destroying the controller closes it.
      */
     MAA_FRAMEWORK_API MaaController* MaaBrowserControllerCreate(
         MaaBrowserConnectionMode mode, const char* target_id, MaaBrowserInputMethod input_method, const char* config);
 
-    /** Local setup only. May prompt for approval. Returns a JSON array of {target_id, title, url}. */
+    /** Local setup only. May start Chrome or prompt for approval. Returns a JSON array of {target_id, title, url}. */
     MAA_FRAMEWORK_API MaaBool MaaBrowserControllerFindPages(MaaController* controller, MaaStringBuffer* buffer);
 
     /** Local setup only. Select a page by ID before posting the connection. */

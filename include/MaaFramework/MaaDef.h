@@ -401,8 +401,8 @@ typedef int32_t MaaBrowserConnectionMode;
 enum MaaBrowserConnectionModeEnum
 {
     MaaBrowserConnectionMode_Attach = 0,
-    MaaBrowserConnectionMode_Launch = 1,   // Reserved
-    MaaBrowserConnectionMode_Endpoint = 2, // Reserved
+    MaaBrowserConnectionMode_Launch = 1,
+    MaaBrowserConnectionMode_Endpoint = 2,
 };
 
 typedef int32_t MaaBrowserInputMethod;

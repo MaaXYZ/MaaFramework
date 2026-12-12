@@ -1,7 +1,6 @@
 #pragma once
 
 #include <condition_variable>
-#include <filesystem>
 #include <mutex>
 #include <optional>
 #include <thread>
@@ -9,7 +8,7 @@
 #include <ixwebsocket/IXWebSocketTransport.h>
 #include <meojson/json.hpp>
 
-#include "MaaControlUnit/MaaControlUnitDef.h"
+#include "CDP/Endpoint.h"
 
 MAA_CTRL_UNIT_NS_BEGIN
 
@@ -19,7 +18,7 @@ class CdpClient
 public:
     ~CdpClient();
 
-    bool open(const std::filesystem::path& user_data_dir);
+    bool open(const CdpEndpoint& endpoint, int timeout = 5);
     bool connected() const;
     std::optional<json::value> call(const std::string& method, json::object params = {}, const std::string& session = {});
 

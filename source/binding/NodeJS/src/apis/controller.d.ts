@@ -282,10 +282,14 @@ declare global {
             )
         }
 
-        /** Attach to an existing Chrome page. config is JSON with optional user_data_dir. */
+        /**
+         * config is a JSON string. Attach accepts user_data_dir. Endpoint requires endpoint.
+         * Launch requires url and an empty target_id. Optional fields are executable, user_data_dir,
+         * headless, width and height. The controller owns the browser only in Launch mode.
+         */
         class BrowserController extends Controller {
             constructor(target_id?: string, mode?: number, input_method?: number, config?: string)
-            /** Returns a JSON array of {target_id, title, url}. May prompt for approval. */
+            /** Returns a JSON array of {target_id, title, url}. May launch Chrome or prompt for approval. */
             find_pages(): Promise<string | null>
             set_target(target_id: string): boolean
         }

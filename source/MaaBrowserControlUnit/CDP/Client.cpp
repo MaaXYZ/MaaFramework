@@ -1,80 +1,10 @@
 #include "Client.h"
 
-#include <charconv>
-#include <cstdlib>
-#include <format>
-#include <fstream>
-
 #include <ixwebsocket/IXSocket.h>
 
 #include "MaaUtils/Logger.h"
-#include "MaaUtils/Platform.h"
 
 MAA_CTRL_UNIT_NS_BEGIN
-
-namespace
-{
-std::filesystem::path chrome_directory()
-{
-#ifdef _WIN32
-    wchar_t root[32768];
-    auto length = GetEnvironmentVariableW(L"LOCALAPPDATA", root, static_cast<DWORD>(std::size(root)));
-    if (length && length < std::size(root)) {
-        return std::filesystem::path(root) / "Google/Chrome/User Data";
-    }
-#else
-    const char* home = std::getenv("HOME");
-#ifdef __APPLE__
-    if (home && *home) {
-        return std::filesystem::path(home) / "Library/Application Support/Google/Chrome";
-    }
-#else
-    for (auto name : { "CHROME_CONFIG_HOME", "XDG_CONFIG_HOME" }) {
-        if (auto root = std::getenv(name); root && *root) {
-            return std::filesystem::path(root) / "google-chrome";
-        }
-    }
-    if (home && *home) {
-        return std::filesystem::path(home) / ".config/google-chrome";
-    }
-#endif
-#endif
-    return {};
-}
-
-bool read_port(const std::filesystem::path& directory, uint16_t& port, std::string& path)
-{
-    if (directory.empty()) {
-        return false;
-    }
-    std::ifstream file(directory / "DevToolsActivePort", std::ios::binary);
-    char data[512];
-    file.read(data, sizeof(data));
-    if (!file.eof()) {
-        return false;
-    }
-
-    std::string_view content(data, static_cast<size_t>(file.gcount()));
-    auto end = content.find_first_of("\r\n");
-    auto start = content.find_first_not_of("\r\n", end);
-    if (start == content.npos) {
-        return false;
-    }
-    auto [ptr, ec] = std::from_chars(data, data + end, port);
-    if (ec != std::errc() || ptr != data + end || port == 0) {
-        return false;
-    }
-    auto last = content.find_first_of("\r\n", start);
-    if (content.find_first_not_of("\r\n", last) != content.npos) {
-        return false;
-    }
-    path = content.substr(start, last - start);
-    constexpr std::string_view prefix = "/devtools/browser/";
-    return path == "/devtools/browser"
-           || (path.starts_with(prefix) && path.size() > prefix.size()
-               && path.find_first_not_of("0123456789abcdefABCDEF-", prefix.size()) == std::string::npos);
-}
-} // namespace
 
 CdpClient::~CdpClient()
 {
@@ -84,30 +14,30 @@ CdpClient::~CdpClient()
     }
 }
 
-bool CdpClient::open(const std::filesystem::path& user_data_dir)
+bool CdpClient::open(const CdpEndpoint& endpoint, int timeout)
 {
-    uint16_t port = 0;
-    std::string path;
-    if (!read_port(user_data_dir.empty() ? chrome_directory() : user_data_dir, port, path)) {
-        LogError << "Cannot read Chrome DevToolsActivePort. Enable chrome://inspect/#remote-debugging";
-        return false;
-    }
-
-    // Upgrade an already connected loopback socket so HTTP redirects cannot change the endpoint.
+    // Upgrade an already connected socket so redirects cannot change the endpoint.
     auto tcp = std::make_unique<ix::Socket>();
     std::string error;
     std::atomic_bool cancel = false;
-    if (!tcp->init(error) || !tcp->connect("127.0.0.1", port, error, ix::makeCancellationRequestWithTimeout(3, cancel))) {
+    if (!tcp->init(error) || !tcp->connect(endpoint.host, endpoint.port, error, ix::makeCancellationRequestWithTimeout(3, cancel))) {
         LogError << "Cannot connect to Chrome";
         return false;
     }
     socket_.configure({}, {}, true, -1, {}, 64 * 1024 * 1024);
-    const auto url = std::format("ws://127.0.0.1:{}{}", port, path);
-    if (!socket_.connectToUrl(url, { { "User-Agent", "MaaFramework" } }, 60, { "Origin" }, std::move(tcp)).success) {
+    const auto url = "ws://" + endpoint.authority() + endpoint.path;
+    if (!socket_.connectToUrl(url, { { "User-Agent", "MaaFramework" } }, timeout, { "Origin" }, std::move(tcp)).success) {
         LogError << "Chrome did not accept the debugging connection";
         return false;
     }
-    reader_ = std::thread(&CdpClient::receive, this);
+    try {
+        reader_ = std::thread(&CdpClient::receive, this);
+    }
+    catch (const std::system_error&) {
+        socket_.closeSocket();
+        LogError << "Cannot start CDP reader";
+        return false;
+    }
     return true;
 }
 

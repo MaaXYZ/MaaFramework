@@ -3,7 +3,6 @@
 #include <ixwebsocket/IXNetSystem.h>
 
 #include "MaaUtils/Logger.h"
-#include "MaaUtils/Platform.h"
 #include "Manager/BrowserControlUnitMgr.h"
 
 const char* MaaBrowserControlUnitGetVersion()
@@ -17,27 +16,22 @@ MaaBrowserControlUnitHandle MaaBrowserControlUnitCreate(
     MaaBrowserInputMethod input_method,
     const char* config)
 {
-    if (mode != MaaBrowserConnectionMode_Attach || !target_id || !config
+    if (!target_id || !config || (mode == MaaBrowserConnectionMode_Launch && *target_id)
         || (input_method != MaaBrowserInputMethod_Mouse && input_method != MaaBrowserInputMethod_Touch)) {
         LogError << "Invalid browser parameters or unsupported connection mode";
         return nullptr;
     }
-    auto options = json::parse(config);
-    if (!options || !options->is_object()) {
-        return nullptr;
-    }
-    for (const auto& [key, value] : options->as_object()) {
-        if (key != "user_data_dir" || !value.is_string() || value.as_string().find('\0') != std::string::npos) {
-            LogError << "Invalid browser config";
-            return nullptr;
-        }
-    }
-
     if (!ix::initNetSystem()) {
         return nullptr;
     }
     try {
-        return new MAA_CTRL_UNIT_NS::BrowserControlUnitMgr(target_id, input_method, MAA_NS::path(options->get("user_data_dir", "")));
+        auto options = MAA_CTRL_UNIT_NS::BrowserConfig::parse(mode, config);
+        if (!options) {
+            ix::uninitNetSystem();
+            LogError << "Invalid browser config";
+            return nullptr;
+        }
+        return new MAA_CTRL_UNIT_NS::BrowserControlUnitMgr(target_id, input_method, std::move(*options));
     }
     catch (const std::exception&) {
         ix::uninitNetSystem();
