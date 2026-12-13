@@ -1,26 +1,46 @@
 #include "MaaToolkit/HarmonyOSDevice/MaaToolkitHarmonyOSDevice.h"
 
+#include <new>
+#include <string>
+
 #include "HarmonyOSDevice/HarmonyOSDeviceBuffer.hpp"
 #include "HarmonyOSDevice/HarmonyOSDeviceFinder.h"
-#include <new>
-
 #include "MaaUtils/Logger.h"
 
 namespace
 {
-bool append_discovery(MaaToolkitHarmonyOSDeviceList* buffer, MAA_TOOLKIT_NS::HarmonyOSDeviceFinder::Discovery discovery)
+const char* kEmptyCStr = "";
+
+template <typename DiscoverFunc>
+MaaBool run_discovery(MaaToolkitHarmonyOSDeviceList* buffer, DiscoverFunc&& discover)
 {
-    buffer->clear();
-    if (!discovery.found) {
+    if (!buffer) {
+        LogError << "buffer is null";
         return false;
     }
-    for (const auto& device : discovery.devices) {
-        buffer->append(MAA_TOOLKIT_NS::HarmonyOSDeviceBuffer(device));
-    }
-    return true;
-}
 
-const char* kEmptyCStr = "";
+    // Clear before discovery: an exception must not leave stale devices from a
+    // previous call in the caller-visible list.
+    buffer->clear();
+    try {
+        const auto discovery = discover();
+        if (!discovery.found) {
+            return false;
+        }
+        for (const auto& device : discovery.devices) {
+            buffer->append(MAA_TOOLKIT_NS::HarmonyOSDeviceBuffer(device));
+        }
+        return true;
+    }
+    catch (const std::exception& e) {
+        LogError << "HarmonyOS device discovery threw" << e.what();
+    }
+    catch (...) {
+        LogError << "HarmonyOS device discovery threw an unknown exception";
+    }
+    buffer->clear();
+    return false;
+}
 } // namespace
 
 MaaToolkitHarmonyOSDeviceList* MaaToolkitHarmonyOSDeviceListCreate()
@@ -42,25 +62,7 @@ void MaaToolkitHarmonyOSDeviceListDestroy(MaaToolkitHarmonyOSDeviceList* handle)
 
 MaaBool MaaToolkitHarmonyOSDeviceFind(MaaToolkitHarmonyOSDeviceList* buffer)
 {
-    if (!buffer) {
-        LogError << "buffer is null";
-        return false;
-    }
-
-    // Clear before discovery: a filesystem/Boost exception must not leave stale
-    // devices from a previous call in the caller-visible list.
-    buffer->clear();
-    try {
-        return append_discovery(buffer, MAA_TOOLKIT_NS::HarmonyOSDeviceFinder::find());
-    }
-    catch (const std::exception& e) {
-        LogError << "HarmonyOS device discovery threw" << e.what();
-    }
-    catch (...) {
-        LogError << "HarmonyOS device discovery threw an unknown exception";
-    }
-    buffer->clear();
-    return false;
+    return run_discovery(buffer, []() { return MAA_TOOLKIT_NS::HarmonyOSDeviceFinder::find(); });
 }
 
 MaaBool MaaToolkitHarmonyOSDeviceFindSpecified(const char* hdc_path, MaaToolkitHarmonyOSDeviceList* buffer)
@@ -75,18 +77,26 @@ MaaBool MaaToolkitHarmonyOSDeviceFindSpecified(const char* hdc_path, MaaToolkitH
         return false;
     }
 
-    buffer->clear();
+    // Copy hdc_path into an owned string before clearing buffer so that passing
+    // a borrowed GetHdcPath() pointer from the same list cannot use-after-free.
+    std::string owned_hdc_path;
     try {
-        return append_discovery(buffer, MAA_TOOLKIT_NS::HarmonyOSDeviceFinder::find_specified(MAA_NS::path(hdc_path)));
+        owned_hdc_path = hdc_path;
     }
     catch (const std::exception& e) {
         LogError << "HarmonyOS device discovery threw" << e.what();
+        buffer->clear();
+        return false;
     }
     catch (...) {
         LogError << "HarmonyOS device discovery threw an unknown exception";
+        buffer->clear();
+        return false;
     }
-    buffer->clear();
-    return false;
+
+    return run_discovery(buffer, [&owned_hdc_path]() {
+        return MAA_TOOLKIT_NS::HarmonyOSDeviceFinder::find_specified(MAA_NS::path(owned_hdc_path));
+    });
 }
 
 MaaSize MaaToolkitHarmonyOSDeviceListSize(const MaaToolkitHarmonyOSDeviceList* list)

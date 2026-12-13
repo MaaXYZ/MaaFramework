@@ -29,11 +29,8 @@ public:
     // Enumerates online devices through one explicit hdc executable.
     static Discovery find_specified(const std::filesystem::path& hdc_path);
 
-    static std::vector<std::filesystem::path> search_hdc_paths();
-
 private:
-    static std::optional<std::vector<std::string>> list_targets(const std::filesystem::path& hdc_path);
-    static HarmonyOSDevice probe_device(const std::filesystem::path& hdc_path, const std::string& serial);
+    static std::vector<std::filesystem::path> search_hdc_paths();
 };
 
 MAA_TOOLKIT_NS_END

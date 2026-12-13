@@ -35,9 +35,10 @@ def main():
     )
 
     connected = controller.post_connection().wait().succeeded
-    print(f"connected: {connected}, uuid: {controller.uuid}")
     if not connected:
+        print("connected: False")
         return
+    print(f"connected: True, uuid: {controller.uuid}")
 
     if controller.post_screencap().wait().succeeded:
         image = controller.cached_image
