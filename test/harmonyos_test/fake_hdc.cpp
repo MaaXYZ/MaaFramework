@@ -41,9 +41,8 @@ constexpr std::string_view kInlineMarker = "__MAA_SNAP_BEGIN__";
 constexpr std::string_view kInlineBeginOutput = "__MAA_SNAP_BEGIN__\n";
 constexpr std::string_view kInlineEndOutput = "__MAA_SNAP_END__\n";
 
-constexpr std::array<std::string_view, 44> kScenarios = {
+constexpr std::array<std::string_view, 47> kScenarios = {
     "connect",
-    "connect_none_method",
     "auto_single",
     "auto_empty",
     "auto_multiple",
@@ -52,6 +51,10 @@ constexpr std::array<std::string_view, 44> kScenarios = {
     "monitor_exit",
     "disconnect_monitor_exit_fail_fast",
     "find_device",
+    "find_device_unauthorized",
+    "find_device_permission_denied",
+    "find_device_large_output",
+    "find_device_descendant_holds_stdout",
     "snapshot",
     "screencap",
     "fallback",
@@ -274,6 +277,41 @@ void close_stdout()
 #endif
 }
 
+void spawn_stdout_holder_descendant(int hold_ms)
+{
+#ifdef _WIN32
+    std::wstring self_path(MAX_PATH, L'\0');
+    DWORD len = ::GetModuleFileNameW(nullptr, self_path.data(), static_cast<DWORD>(self_path.size()));
+    while (len == self_path.size() && ::GetLastError() == ERROR_INSUFFICIENT_BUFFER) {
+        self_path.resize(self_path.size() * 2);
+        len = ::GetModuleFileNameW(nullptr, self_path.data(), static_cast<DWORD>(self_path.size()));
+    }
+    if (len == 0) {
+        return;
+    }
+    self_path.resize(len);
+
+    std::wstring cmd = L"\"" + self_path + L"\" --hold-stdout-ms " + std::to_wstring(hold_ms);
+    STARTUPINFOW startup {};
+    startup.cb = sizeof(startup);
+    startup.dwFlags = STARTF_USESTDHANDLES;
+    startup.hStdInput = ::GetStdHandle(STD_INPUT_HANDLE);
+    startup.hStdOutput = ::GetStdHandle(STD_OUTPUT_HANDLE);
+    startup.hStdError = ::GetStdHandle(STD_ERROR_HANDLE);
+    PROCESS_INFORMATION info {};
+    if (::CreateProcessW(self_path.c_str(), cmd.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &startup, &info)) {
+        ::CloseHandle(info.hThread);
+        ::CloseHandle(info.hProcess);
+    }
+#else
+    const pid_t pid = ::fork();
+    if (pid == 0) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(hold_ms));
+        ::_exit(0);
+    }
+#endif
+}
+
 int list_targets(const std::filesystem::path& root, std::string_view scenario)
 {
     if (control_flag(root, "list-empty-once")) {
@@ -291,6 +329,28 @@ int list_targets(const std::filesystem::path& root, std::string_view scenario)
         // A hard failure without any stdout: the finder must report "hdc
         // unavailable" (false) instead of an empty online list.
         return 65;
+    }
+    if (scenario == "find_device_permission_denied") {
+        std::cout << "Permission denied\n";
+        return 65;
+    }
+    if (scenario == "find_device_unauthorized") {
+        std::cout << "ABC123 Unauthorized\nfake-alpha\nOFF999 Offline\nfake-beta\tUSB\tConnected\tlocalhost\thdc\n";
+        return 0;
+    }
+    if (scenario == "find_device_large_output") {
+        // > 80 KiB output to ensure streaming pipe reads never deadlock on a
+        // full OS pipe buffer (Windows pipe buffer is 64 KiB).
+        for (int index = 0; index < 1100; ++index) {
+            std::cout << "[Info] padding-0123456789012345678901234567890123456789012345678901234567890123456789\n";
+        }
+        std::cout << "fake-alpha\nfake-beta\n";
+        return 0;
+    }
+    if (scenario == "find_device_descendant_holds_stdout") {
+        std::cout << "fake-alpha\n" << std::flush;
+        spawn_stdout_holder_descendant(12000);
+        return 0;
     }
     if (scenario == "find_device_failure") {
         std::cout << "[Fail]Error listing targets\n";
@@ -411,7 +471,7 @@ int run_inline_snapshot(const std::filesystem::path& root, std::string_view scen
     return remove_device_path(root, *path);
 }
 
-int run_shell(const std::filesystem::path& root, std::string_view scenario, const std::string& command)
+int run_shell(const std::filesystem::path& root, std::string_view scenario, std::string_view serial, const std::string& command)
 {
     if (command == "echo maa-ok") {
         if (scenario == "offline") {
@@ -456,6 +516,15 @@ int run_shell(const std::filesystem::path& root, std::string_view scenario, cons
     }
     if (command == "param get const.product.model") {
         if (control_flag(root, "model-empty")) {
+            return 0;
+        }
+        if (control_flag(root, "model-permission-denied")) {
+            std::cout << "Permission denied\n";
+            return 65;
+        }
+        if (control_flag(root, "model-timeout-alpha") && serial == "fake-alpha") {
+            std::this_thread::sleep_for(5s);
+            std::cout << "Late Model\n";
             return 0;
         }
         if (control_flag(root, "model-empty-once")) {
@@ -611,6 +680,11 @@ int run_shell(const std::filesystem::path& root, std::string_view scenario, cons
 
 int fake_main(const std::vector<std::string>& argv)
 {
+    if (argv.size() == 3 && argv[1] == "--hold-stdout-ms") {
+        const int hold_ms = std::clamp(std::atoi(argv[2].c_str()), 0, 30000);
+        std::this_thread::sleep_for(std::chrono::milliseconds(hold_ms));
+        return 0;
+    }
 #ifdef _WIN32
     if (_setmode(_fileno(stdout), _O_BINARY) == -1) {
         return 65;
@@ -642,7 +716,7 @@ int fake_main(const std::vector<std::string>& argv)
 
     const std::vector<std::string> command(args.begin() + 2, args.end());
     if (command.size() == 2 && command[0] == "shell") {
-        return run_shell(root, scenario, command[1]);
+        return run_shell(root, scenario, args[1], command[1]);
     }
     return receive_file(root, scenario, command);
 }

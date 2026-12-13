@@ -5,17 +5,21 @@
 // phase, so the hdc child processes spawned by the library see the requested
 // fake behaviour.
 
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 #include <MaaToolkit/MaaToolkitAPI.h>
 
+#include "FakeHdcFixture.h"
 #include "MaaUtils/Encoding.h"
 #include "MaaUtils/Platform.h"
 #include "TestUtils.h"
@@ -28,6 +32,8 @@
 
 namespace
 {
+using namespace std::chrono_literals;
+
 #ifdef _WIN32
 constexpr const char* kFakeHdcName = "hdc.exe";
 #else
@@ -47,7 +53,7 @@ constexpr char kPathSeparator =
 // On a macOS host with DevEco Studio installed, the finder probes its fixed
 // /Applications/.../hdc path explicitly; no environment override can hide it, so
 // the "exactly these fake devices" expectations cannot hold there. Skip those
-// cases instead of producing a false red (matching the Windows handling).
+// cases instead of producing a false red.
 [[maybe_unused]] bool host_has_fixed_macos_hdc()
 {
 #if defined(__APPLE__)
@@ -59,22 +65,13 @@ constexpr char kPathSeparator =
 #endif
 }
 
-std::string environment(const char* name)
+std::optional<std::string> optional_environment(const char* name)
 {
-#ifdef _WIN32
-    const auto wide_name = MAA_NS::to_u16(name);
-    wchar_t* buffer = nullptr;
-    size_t size = 0;
-    if (::_wdupenv_s(&buffer, &size, wide_name.c_str()) != 0 || buffer == nullptr) {
-        return {};
+    const std::string value = harmonyos_test::environment(name);
+    if (value.empty()) {
+        return std::nullopt;
     }
-    std::string value = MAA_NS::from_u16(buffer);
-    std::free(buffer);
     return value;
-#else
-    const char* value = std::getenv(name);
-    return value ? std::string(value) : std::string {};
-#endif
 }
 
 // The fake hdc is copied into sandbox dirs on Windows, where the DLLs only load
@@ -83,7 +80,7 @@ std::string environment(const char* name)
 // keeping it on PATH cannot leak a discovery candidate).
 std::string with_fake_hdc_dll_path(std::string path)
 {
-    const std::string dll_dir = environment("MAA_TOOLKIT_TEST_DLL_PATH");
+    const std::string dll_dir = harmonyos_test::environment("MAA_TOOLKIT_TEST_DLL_PATH");
     if (dll_dir.empty()) {
         return path;
     }
@@ -98,7 +95,7 @@ void set_environment(const char* name, const std::string& value)
 {
 #ifdef _WIN32
     // Use the wide API so non-ASCII sandbox/build directories survive the
-    // UTF-8 <-> UTF-16 round trip consistently with environment().
+    // UTF-8 <-> UTF-16 round trip consistently with harmonyos_test::environment().
     HARMONYOS_CHECK(::_wputenv_s(MAA_NS::to_u16(name).c_str(), MAA_NS::to_u16(value).c_str()) == 0);
 #else
     HARMONYOS_CHECK(::setenv(name, value.c_str(), 1) == 0);
@@ -123,19 +120,52 @@ long long current_process_id()
 #endif
 }
 
+class ScopedCurrentPath
+{
+public:
+    explicit ScopedCurrentPath(const std::filesystem::path& target)
+    {
+        std::error_code error;
+        previous_ = std::filesystem::current_path(error);
+        HARMONYOS_CHECK(!error);
+        if (error) {
+            return;
+        }
+        std::filesystem::current_path(target, error);
+        HARMONYOS_CHECK(!error);
+        changed_ = !error;
+    }
+
+    ~ScopedCurrentPath()
+    {
+        if (!changed_) {
+            return;
+        }
+        std::error_code error;
+        std::filesystem::current_path(previous_, error);
+        if (error) {
+            std::cerr << "failed to restore working directory: " << error.message() << '\n';
+        }
+    }
+
+    ScopedCurrentPath(const ScopedCurrentPath&) = delete;
+    ScopedCurrentPath& operator=(const ScopedCurrentPath&) = delete;
+
+    bool valid() const { return changed_; }
+
+private:
+    std::filesystem::path previous_;
+    bool changed_ = false;
+};
+
 class Sandbox
 {
 public:
     Sandbox()
     {
-        previous_scenario_ = environment("MAA_FAKE_HDC_SCENARIO");
-        previous_root_ = environment("MAA_FAKE_HDC_ROOT");
-        previous_ohos_sdk_home_ = environment("OHOS_SDK_HOME");
-        previous_deveco_sdk_home_ = environment("DEVECO_SDK_HOME");
-        previous_harmonyos_sdk_home_ = environment("HARMONYOS_SDK_HOME");
-        previous_hdc_home_ = environment("HDC_HOME");
-        previous_home_ = environment("HOME");
-        previous_path_ = environment("PATH");
+        for (const char* name : kManagedEnvVars) {
+            saved_env_.emplace_back(name, optional_environment(name));
+        }
 
         std::error_code error;
         base_ = std::filesystem::temp_directory_path(error) / ("maa_toolkit_test_" + std::to_string(current_process_id()));
@@ -244,16 +274,21 @@ public:
         set_environment("PATH", with_fake_hdc_dll_path(MAA_NS::path_to_utf8_string(path_sdk)));
     }
 
-    // Neutralizes every search location except the sandbox itself: SDK env vars
-    // point at a nonexistent directory, HOME (POSIX) and PATH at empty dirs.
+    // Neutralizes every environment-based search location (SDK env vars, PATH,
+    // HOME, and Windows LOCALAPPDATA / ProgramFiles) so host SDK installations
+    // cannot leak into auto-discovery assertions.
     void isolate_search_paths()
     {
         std::error_code error;
         const auto empty_sdk = base_ / "empty-sdk";
         const auto empty_home = base_ / "empty-home";
         const auto empty_path = base_ / "empty-path";
+        const auto empty_local_appdata = base_ / "empty-local-appdata";
+        const auto empty_program_files = base_ / "empty-program-files";
         std::filesystem::create_directories(empty_home, error);
         std::filesystem::create_directories(empty_path, error);
+        std::filesystem::create_directories(empty_local_appdata, error);
+        std::filesystem::create_directories(empty_program_files, error);
         HARMONYOS_CHECK(!error);
         const std::string empty_sdk_text = MAA_NS::path_to_utf8_string(empty_sdk);
         set_environment("OHOS_SDK_HOME", empty_sdk_text);
@@ -262,41 +297,31 @@ public:
         set_environment("HDC_HOME", empty_sdk_text);
         set_environment("PATH", with_fake_hdc_dll_path(MAA_NS::path_to_utf8_string(empty_path)));
         set_environment("HOME", MAA_NS::path_to_utf8_string(empty_home));
+        set_environment("LOCALAPPDATA", MAA_NS::path_to_utf8_string(empty_local_appdata));
+        set_environment("ProgramFiles", MAA_NS::path_to_utf8_string(empty_program_files));
     }
 
     void restore_environment()
     {
-        apply_optional("MAA_FAKE_HDC_SCENARIO", previous_scenario_);
-        apply_optional("MAA_FAKE_HDC_ROOT", previous_root_);
-        apply_optional("OHOS_SDK_HOME", previous_ohos_sdk_home_);
-        apply_optional("DEVECO_SDK_HOME", previous_deveco_sdk_home_);
-        apply_optional("HARMONYOS_SDK_HOME", previous_harmonyos_sdk_home_);
-        apply_optional("HDC_HOME", previous_hdc_home_);
-        apply_optional("HOME", previous_home_);
-        apply_optional("PATH", previous_path_);
+        for (const auto& [name, value] : saved_env_) {
+            if (value) {
+                set_environment(name, *value);
+            }
+            else {
+                unset_environment(name);
+            }
+        }
     }
 
 private:
-    static void apply_optional(const char* name, const std::optional<std::string>& value)
-    {
-        if (value) {
-            set_environment(name, *value);
-        }
-        else {
-            unset_environment(name);
-        }
-    }
+    static constexpr const char* kManagedEnvVars[] = {
+        "MAA_FAKE_HDC_SCENARIO", "MAA_FAKE_HDC_ROOT", "OHOS_SDK_HOME", "DEVECO_SDK_HOME", "HARMONYOS_SDK_HOME", "HDC_HOME", "HOME", "PATH",
+        "LOCALAPPDATA",          "ProgramFiles",
+    };
 
     std::filesystem::path base_;
     bool valid_ = false;
-    std::optional<std::string> previous_scenario_;
-    std::optional<std::string> previous_root_;
-    std::optional<std::string> previous_ohos_sdk_home_;
-    std::optional<std::string> previous_deveco_sdk_home_;
-    std::optional<std::string> previous_harmonyos_sdk_home_;
-    std::optional<std::string> previous_hdc_home_;
-    std::optional<std::string> previous_home_;
-    std::optional<std::string> previous_path_;
+    std::vector<std::pair<const char*, std::optional<std::string>>> saved_env_;
 };
 
 void write_control_flag(const std::filesystem::path& root, std::string_view name)
@@ -356,8 +381,7 @@ void test_missing_hdc_path(Sandbox& sandbox)
 
 void test_no_online_device(Sandbox& sandbox, const std::filesystem::path& fake_hdc)
 {
-    const auto root = sandbox.prepare_scenario("auto_empty");
-    std::ignore = root;
+    sandbox.prepare_scenario("auto_empty");
     auto* list = MaaToolkitHarmonyOSDeviceListCreate();
     HARMONYOS_CHECK(list != nullptr);
     if (!list) {
@@ -400,6 +424,199 @@ void check_device(
     HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceGetScreencapMethods(device) == MaaHarmonyOSScreencapMethod_Default);
     HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceGetInputMethods(device) == MaaHarmonyOSInputMethod_Default);
     HARMONYOS_CHECK(accessor(MaaToolkitHarmonyOSDeviceGetConfig, device) == "{}");
+}
+
+void test_list_targets_exit_empty_and_help(Sandbox& sandbox, const std::filesystem::path& fake_hdc)
+{
+    const auto fake = MAA_NS::path_to_utf8_string(fake_hdc);
+    auto* list = MaaToolkitHarmonyOSDeviceListCreate();
+    HARMONYOS_CHECK(list != nullptr);
+    if (!list) {
+        return;
+    }
+
+    // Direct Toolkit C API coverage for nonzero exit without output and help text.
+    sandbox.prepare_scenario("find_device_exit_empty");
+    HARMONYOS_CHECK(!MaaToolkitHarmonyOSDeviceFindSpecified(fake.c_str(), list));
+    HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceListSize(list) == 0);
+
+    sandbox.prepare_scenario("find_device_help_output");
+    HARMONYOS_CHECK(!MaaToolkitHarmonyOSDeviceFindSpecified(fake.c_str(), list));
+    HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceListSize(list) == 0);
+
+    // An initial empty output followed by an explicit failure or help text on
+    // retry must fail (attempt 0 must not mask the retry error).
+    {
+        const auto root = sandbox.prepare_scenario("find_device_failure");
+        write_control_flag(root, "list-empty-once");
+        HARMONYOS_CHECK(!MaaToolkitHarmonyOSDeviceFindSpecified(fake.c_str(), list));
+        HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceListSize(list) == 0);
+    }
+    {
+        const auto root = sandbox.prepare_scenario("find_device_help_output");
+        write_control_flag(root, "list-empty-once");
+        HARMONYOS_CHECK(!MaaToolkitHarmonyOSDeviceFindSpecified(fake.c_str(), list));
+        HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceListSize(list) == 0);
+    }
+
+    MaaToolkitHarmonyOSDeviceListDestroy(list);
+}
+
+void test_permission_denied_rejected(Sandbox& sandbox, const std::filesystem::path& fake_hdc)
+{
+    const auto fake = MAA_NS::path_to_utf8_string(fake_hdc);
+    auto* list = MaaToolkitHarmonyOSDeviceListCreate();
+    HARMONYOS_CHECK(list != nullptr);
+    if (!list) {
+        return;
+    }
+
+    sandbox.prepare_scenario("find_device_permission_denied");
+    HARMONYOS_CHECK(!MaaToolkitHarmonyOSDeviceFindSpecified(fake.c_str(), list));
+    HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceListSize(list) == 0);
+
+    // Nonzero exit with "Permission denied" during model query must degrade to
+    // the bare serial instead of formatting "Permission denied (fake-alpha)".
+    const auto root = sandbox.prepare_scenario("find_device");
+    write_control_flag(root, "model-permission-denied");
+    HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceFindSpecified(fake.c_str(), list));
+    HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceListSize(list) == 2);
+    check_device(MaaToolkitHarmonyOSDeviceListAt(list, 0), "fake-alpha", "fake-alpha", fake_hdc.filename().string());
+    check_device(MaaToolkitHarmonyOSDeviceListAt(list, 1), "fake-beta", "fake-beta", fake_hdc.filename().string());
+
+    MaaToolkitHarmonyOSDeviceListDestroy(list);
+}
+
+void test_unauthorized_devices_filtered(Sandbox& sandbox, const std::filesystem::path& fake_hdc)
+{
+    sandbox.prepare_scenario("find_device_unauthorized");
+    auto* list = MaaToolkitHarmonyOSDeviceListCreate();
+    HARMONYOS_CHECK(list != nullptr);
+    if (!list) {
+        return;
+    }
+    const auto fake = MAA_NS::path_to_utf8_string(fake_hdc);
+    HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceFindSpecified(fake.c_str(), list));
+    HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceListSize(list) == 2);
+    check_device(MaaToolkitHarmonyOSDeviceListAt(list, 0), kFreshDeviceName, "fake-alpha", fake_hdc.filename().string());
+    check_device(MaaToolkitHarmonyOSDeviceListAt(list, 1), kSecondDeviceName, "fake-beta", fake_hdc.filename().string());
+    MaaToolkitHarmonyOSDeviceListDestroy(list);
+}
+
+void test_large_output_no_deadlock(Sandbox& sandbox, const std::filesystem::path& fake_hdc)
+{
+    sandbox.prepare_scenario("find_device_large_output");
+    auto* list = MaaToolkitHarmonyOSDeviceListCreate();
+    HARMONYOS_CHECK(list != nullptr);
+    if (!list) {
+        return;
+    }
+    const auto fake = MAA_NS::path_to_utf8_string(fake_hdc);
+    const auto start = std::chrono::steady_clock::now();
+    HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceFindSpecified(fake.c_str(), list));
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    HARMONYOS_CHECK(elapsed < 4s);
+    HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceListSize(list) == 2);
+    check_device(MaaToolkitHarmonyOSDeviceListAt(list, 0), kFreshDeviceName, "fake-alpha", fake_hdc.filename().string());
+    check_device(MaaToolkitHarmonyOSDeviceListAt(list, 1), kSecondDeviceName, "fake-beta", fake_hdc.filename().string());
+    MaaToolkitHarmonyOSDeviceListDestroy(list);
+}
+
+void test_descendant_holds_stdout_times_out(Sandbox& sandbox, const std::filesystem::path& fake_hdc)
+{
+    sandbox.prepare_scenario("find_device_descendant_holds_stdout");
+    auto* list = MaaToolkitHarmonyOSDeviceListCreate();
+    HARMONYOS_CHECK(list != nullptr);
+    if (!list) {
+        return;
+    }
+    const auto fake = MAA_NS::path_to_utf8_string(fake_hdc);
+    const auto start = std::chrono::steady_clock::now();
+    HARMONYOS_CHECK(!MaaToolkitHarmonyOSDeviceFindSpecified(fake.c_str(), list));
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    // The descendant holds stdout for 12 s; bounded streaming read must time out
+    // around kListTargetsTimeout (5 s) rather than waiting for the descendant.
+    HARMONYOS_CHECK(elapsed < 10s);
+    HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceListSize(list) == 0);
+    MaaToolkitHarmonyOSDeviceListDestroy(list);
+}
+
+void test_bare_relative_hdc_path(Sandbox& sandbox, const std::filesystem::path& fake_hdc)
+{
+    sandbox.prepare_scenario("find_device");
+    const auto cwd_dir = sandbox.base() / "cwd-hdc";
+    std::error_code error;
+    std::filesystem::create_directories(cwd_dir, error);
+    HARMONYOS_CHECK(!error);
+    const auto local_hdc = cwd_dir / kFakeHdcName;
+    std::filesystem::copy_file(fake_hdc, local_hdc, std::filesystem::copy_options::overwrite_existing, error);
+    HARMONYOS_CHECK(!error);
+
+    ScopedCurrentPath scoped_cwd(cwd_dir);
+    if (!scoped_cwd.valid()) {
+        return;
+    }
+
+    auto* list = MaaToolkitHarmonyOSDeviceListCreate();
+    HARMONYOS_CHECK(list != nullptr);
+    if (!list) {
+        return;
+    }
+    HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceFindSpecified(kFakeHdcName, list));
+    HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceListSize(list) == 2);
+    const auto* first = MaaToolkitHarmonyOSDeviceListAt(list, 0);
+    check_device(first, kFreshDeviceName, "fake-alpha", kFakeHdcName);
+    if (first) {
+        const auto returned_path = MAA_NS::path(accessor(MaaToolkitHarmonyOSDeviceGetHdcPath, first));
+        HARMONYOS_CHECK(returned_path.is_absolute());
+    }
+    MaaToolkitHarmonyOSDeviceListDestroy(list);
+}
+
+void test_self_aliasing_hdc_path(Sandbox& sandbox, const std::filesystem::path& fake_hdc)
+{
+    sandbox.prepare_scenario("find_device");
+    auto* list = MaaToolkitHarmonyOSDeviceListCreate();
+    HARMONYOS_CHECK(list != nullptr);
+    if (!list) {
+        return;
+    }
+    const auto fake = MAA_NS::path_to_utf8_string(fake_hdc);
+    HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceFindSpecified(fake.c_str(), list));
+    HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceListSize(list) == 2);
+
+    // Passing a borrowed GetHdcPath() pointer from the same list back into
+    // FindSpecified must copy it before clearing the backing buffer.
+    const char* borrowed = MaaToolkitHarmonyOSDeviceGetHdcPath(MaaToolkitHarmonyOSDeviceListAt(list, 0));
+    HARMONYOS_CHECK(borrowed != nullptr && *borrowed != '\0');
+    HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceFindSpecified(borrowed, list));
+    HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceListSize(list) == 2);
+    check_device(MaaToolkitHarmonyOSDeviceListAt(list, 0), kFreshDeviceName, "fake-alpha", fake_hdc.filename().string());
+    check_device(MaaToolkitHarmonyOSDeviceListAt(list, 1), kSecondDeviceName, "fake-beta", fake_hdc.filename().string());
+    MaaToolkitHarmonyOSDeviceListDestroy(list);
+}
+
+void test_model_query_timeout_fallback(Sandbox& sandbox, const std::filesystem::path& fake_hdc)
+{
+    const auto root = sandbox.prepare_scenario("find_device");
+    write_control_flag(root, "model-timeout-alpha");
+
+    auto* list = MaaToolkitHarmonyOSDeviceListCreate();
+    HARMONYOS_CHECK(list != nullptr);
+    if (!list) {
+        return;
+    }
+    const auto fake = MAA_NS::path_to_utf8_string(fake_hdc);
+    const auto start = std::chrono::steady_clock::now();
+    HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceFindSpecified(fake.c_str(), list));
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    HARMONYOS_CHECK(elapsed < 8s);
+    HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceListSize(list) == 2);
+    // fake-alpha times out on model query and falls back to its bare serial;
+    // fake-beta still completes normally within the shared discovery budget.
+    check_device(MaaToolkitHarmonyOSDeviceListAt(list, 0), "fake-alpha", "fake-alpha", fake_hdc.filename().string());
+    check_device(MaaToolkitHarmonyOSDeviceListAt(list, 1), kSecondDeviceName, "fake-beta", fake_hdc.filename().string());
+    MaaToolkitHarmonyOSDeviceListDestroy(list);
 }
 
 void test_online_devices(Sandbox& sandbox, const std::filesystem::path& fake_hdc)
@@ -493,7 +710,7 @@ void test_auto_find_dedupes(Sandbox& sandbox, const std::filesystem::path& fake_
 {
 #ifdef __APPLE__
     if (host_has_fixed_macos_hdc()) {
-        std::cout << "[" << "test_auto_find_dedupes" << "] skipped: DevEco Studio hdc is installed\n";
+        std::cout << "[test_auto_find_dedupes] skipped: DevEco Studio hdc is installed\n";
         return;
     }
 #endif
@@ -520,7 +737,7 @@ void test_auto_find_aggregates_distinct_serials(Sandbox& sandbox, const std::fil
 {
 #ifdef __APPLE__
     if (host_has_fixed_macos_hdc()) {
-        std::cout << "[" << "test_auto_find_aggregates_distinct_serials" << "] skipped: DevEco Studio hdc is installed\n";
+        std::cout << "[test_auto_find_aggregates_distinct_serials] skipped: DevEco Studio hdc is installed\n";
         return;
     }
 #endif
@@ -553,14 +770,13 @@ void test_no_hdc_available(Sandbox& sandbox)
 {
 #ifdef __APPLE__
     if (host_has_fixed_macos_hdc()) {
-        std::cout << "[" << "test_no_hdc_available" << "] skipped: DevEco Studio hdc is installed\n";
+        std::cout << "[test_no_hdc_available] skipped: DevEco Studio hdc is installed\n";
         return;
     }
 #endif
 
-#ifndef _WIN32
-    // All search locations (SDK env vars, PATH, HOME) point at empty sandbox
-    // dirs, so Find() must report "hdc unavailable" rather than an empty list.
+    // All search locations (SDK env vars, PATH, HOME, LOCALAPPDATA, ProgramFiles)
+    // point at empty sandbox dirs, so Find() must report "hdc unavailable".
     sandbox.isolate_search_paths();
     auto* list = MaaToolkitHarmonyOSDeviceListCreate();
     HARMONYOS_CHECK(list != nullptr);
@@ -570,18 +786,13 @@ void test_no_hdc_available(Sandbox& sandbox)
     HARMONYOS_CHECK(!MaaToolkitHarmonyOSDeviceFind(list));
     HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceListSize(list) == 0);
     MaaToolkitHarmonyOSDeviceListDestroy(list);
-#else
-    // The Windows finder also probes %LOCALAPPDATA% / %ProgramFiles% SDK
-    // locations that this test cannot neutralize; the negative case is POSIX-only.
-    static_cast<void>(sandbox);
-#endif
 }
 
 void test_auto_find_via_environment(Sandbox& sandbox, const std::filesystem::path& fake_hdc)
 {
 #ifdef __APPLE__
     if (host_has_fixed_macos_hdc()) {
-        std::cout << "[" << "test_auto_find_via_environment" << "] skipped: DevEco Studio hdc is installed\n";
+        std::cout << "[test_auto_find_via_environment] skipped: DevEco Studio hdc is installed\n";
         return;
     }
 #endif
@@ -618,6 +829,14 @@ int run(const std::filesystem::path& fake_hdc_arg)
     test_missing_hdc_path(sandbox);
     test_no_online_device(sandbox, fake_hdc);
     test_list_targets_failure(sandbox, fake_hdc);
+    test_list_targets_exit_empty_and_help(sandbox, fake_hdc);
+    test_permission_denied_rejected(sandbox, fake_hdc);
+    test_unauthorized_devices_filtered(sandbox, fake_hdc);
+    test_large_output_no_deadlock(sandbox, fake_hdc);
+    test_descendant_holds_stdout_times_out(sandbox, fake_hdc);
+    test_bare_relative_hdc_path(sandbox, fake_hdc);
+    test_self_aliasing_hdc_path(sandbox, fake_hdc);
+    test_model_query_timeout_fallback(sandbox, fake_hdc);
     test_online_devices(sandbox, fake_hdc);
     test_model_read_fallback(sandbox, fake_hdc);
     test_cold_start_retries(sandbox, fake_hdc);

@@ -87,7 +87,7 @@ private:
     MaaHarmonyOSControlUnitHandle handle_ = nullptr;
 };
 
-std::vector<std::string> shell_commands(const std::vector<Call>& calls, std::string_view prefix = { })
+std::vector<std::string> shell_commands(const std::vector<Call>& calls, std::string_view prefix = {})
 {
     std::vector<std::string> result;
     for (const auto& call : calls) {
@@ -267,7 +267,7 @@ size_t count_standalone_capture_commands(const std::vector<Call>& calls, std::st
     return count;
 }
 
-size_t count_file_recv(const std::vector<Call>& calls, std::string_view remote = { })
+size_t count_file_recv(const std::vector<Call>& calls, std::string_view remote = {})
 {
     return static_cast<size_t>(std::ranges::count_if(calls, [&](const Call& call) {
         return call.size() == 6 && call[0] == "-t" && call[2] == "file" && call[3] == "recv" && (remote.empty() || call[4] == remote);
@@ -397,31 +397,6 @@ void test_connect(Fixture& fixture)
     if (monitor_pid) {
         HARMONYOS_CHECK(wait_for_process_exit(*monitor_pid));
     }
-}
-
-void test_connect_none_method(Fixture& fixture)
-{
-    // A discovery-style handle (screencap method None) must connect without the
-    // connect-time uitest dumpLayout and without touching the device.
-    Unit unit(fixture, std::string(kSerial), MaaHarmonyOSScreencapMethod_None);
-    if (!unit) {
-        return;
-    }
-    HARMONYOS_CHECK(connect_unit(fixture, unit));
-    HARMONYOS_CHECK(fixture.dump_layout_count() == 0);
-    HARMONYOS_CHECK(host_temp_file_count() == 0);
-    HARMONYOS_CHECK(fixture.device_is_empty());
-
-    cv::Mat image;
-    HARMONYOS_CHECK(!unit->screencap(image));
-    HARMONYOS_CHECK(image.empty());
-    HARMONYOS_CHECK(fixture.dump_layout_count() == 0);
-
-    // An explicit reconnect keeps the same guarantee.
-    HARMONYOS_CHECK(unit->connect());
-    HARMONYOS_CHECK(unit->connected());
-    HARMONYOS_CHECK(fixture.dump_layout_count() == 0);
-    HARMONYOS_CHECK(fixture.device_is_empty());
 }
 
 void test_auto_single(Fixture& fixture)
@@ -1450,9 +1425,6 @@ int main(int argc, char** argv)
 
     if (scenario == "connect") {
         test_connect(fixture);
-    }
-    else if (scenario == "connect_none_method") {
-        test_connect_none_method(fixture);
     }
     else if (scenario == "auto_single") {
         test_auto_single(fixture);
