@@ -1,7 +1,6 @@
 #pragma once
 
 #include <map>
-#include <memory>
 #include <optional>
 #include <string>
 #include <tuple>
@@ -24,7 +23,7 @@ struct ImageJobImpl : public JobImpl
 struct ControllerImpl : public maajs::NativeClassBase
 {
     MaaController* controller { };
-    std::shared_ptr<MaaController> owned;
+    bool own = false;
     std::map<MaaSinkId, maajs::CallbackContext*> sinks { };
 
     ControllerImpl() = default;
@@ -127,16 +126,14 @@ struct HarmonyOSControllerImpl : public ControllerImpl
     static void init_proto(maajs::ObjectType proto, maajs::FunctionType ctor);
 };
 
-using BrowserControllerCtorParam = std::tuple<
-    maajs::OptionalParam<std::string>, maajs::OptionalParam<MaaBrowserConnectionMode>, maajs::OptionalParam<MaaBrowserInputMethod>,
-    maajs::OptionalParam<std::string>>;
+using BrowserControllerCtorParam
+    = std::tuple<std::string, maajs::OptionalParam<maajs::ObjectType>, maajs::OptionalParam<MaaBrowserInputMethod>>;
 
 struct BrowserControllerImpl : public ControllerImpl
 {
     using ControllerImpl::ControllerImpl;
 
-    maajs::PromiseType find_pages();
-    bool set_target(std::string target_id);
+    static maajs::PromiseType find(maajs::EnvType env, maajs::OptionalParam<maajs::ObjectType> connection);
 
     constexpr static char name[] = "BrowserController";
 

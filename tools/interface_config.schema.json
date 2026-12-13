@@ -74,7 +74,8 @@
                             "additionalProperties": false
                         }
                     },
-                    "additionalProperties": false
+                    "additionalProperties": false,
+                    "required": ["target_id"]
                 },
                 {
                     "type": "object",
@@ -118,7 +119,7 @@
                         }
                     },
                     "additionalProperties": false,
-                    "required": ["connection", "config"]
+                    "required": ["connection", "config", "target_id"]
                 }
             ]
         },

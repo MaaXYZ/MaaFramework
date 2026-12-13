@@ -49,6 +49,15 @@ class IOSDevice:
 
 
 @dataclass
+class BrowserPage:
+    """HTTP(S) tab returned by Toolkit.find_browser_pages."""
+
+    target_id: str
+    title: str
+    url: str
+
+
+@dataclass
 class DesktopWindow:
     """桌面窗口信息 / Desktop window information
 
@@ -288,6 +297,31 @@ class Toolkit:
         return Win32ChildSession()
 
     @staticmethod
+    def find_browser_pages(connection: BrowserConnection = BrowserConnection()) -> list[BrowserPage]:
+        """List tabs in an existing browser. Chrome may ask for approval."""
+        api = Library.toolkit()
+        if not hasattr(api, "MaaToolkitBrowserPageFindAll"):
+            raise RuntimeError("Browser discovery is not available in the current build")
+        Toolkit._set_api_properties()
+        handle = api.MaaToolkitBrowserPageListCreate()
+        if not handle:
+            raise RuntimeError("Failed to allocate browser page list")
+        try:
+            if not api.MaaToolkitBrowserPageFindAll(ctypes.byref(connection._to_native()), handle):
+                raise RuntimeError("Failed to list browser pages")
+            pages = []
+            for index in range(api.MaaToolkitBrowserPageListSize(handle)):
+                page = api.MaaToolkitBrowserPageListAt(handle, index)
+                pages.append(BrowserPage(
+                    api.MaaToolkitBrowserPageGetTargetId(page).decode(),
+                    api.MaaToolkitBrowserPageGetTitle(page).decode(),
+                    api.MaaToolkitBrowserPageGetUrl(page).decode(),
+                ))
+            return pages
+        finally:
+            api.MaaToolkitBrowserPageListDestroy(handle)
+
+    @staticmethod
     def find_desktop_windows() -> list[DesktopWindow]:
         """查询所有窗口信息 / Query all window info
 
@@ -491,6 +525,23 @@ class Toolkit:
 
         Library.toolkit().MaaToolkitGamescopeInstanceGetEisSocketPath.restype = ctypes.c_char_p
         Library.toolkit().MaaToolkitGamescopeInstanceGetEisSocketPath.argtypes = [MaaToolkitGamescopeInstanceHandle]
+
+        api = Library.toolkit()
+        if hasattr(api, "MaaToolkitBrowserPageFindAll"):
+            api.MaaToolkitBrowserPageListCreate.restype = MaaToolkitBrowserPageListHandle
+            api.MaaToolkitBrowserPageListCreate.argtypes = []
+            api.MaaToolkitBrowserPageListDestroy.restype = None
+            api.MaaToolkitBrowserPageListDestroy.argtypes = [MaaToolkitBrowserPageListHandle]
+            api.MaaToolkitBrowserPageFindAll.restype = MaaBool
+            api.MaaToolkitBrowserPageFindAll.argtypes = [ctypes.POINTER(MaaBrowserConnection), MaaToolkitBrowserPageListHandle]
+            api.MaaToolkitBrowserPageListSize.restype = MaaSize
+            api.MaaToolkitBrowserPageListSize.argtypes = [MaaToolkitBrowserPageListHandle]
+            api.MaaToolkitBrowserPageListAt.restype = MaaToolkitBrowserPageHandle
+            api.MaaToolkitBrowserPageListAt.argtypes = [MaaToolkitBrowserPageListHandle, MaaSize]
+            for name in ("MaaToolkitBrowserPageGetTargetId", "MaaToolkitBrowserPageGetTitle", "MaaToolkitBrowserPageGetUrl"):
+                getter = getattr(api, name)
+                getter.restype = ctypes.c_char_p
+                getter.argtypes = [MaaToolkitBrowserPageHandle]
 
         Library.toolkit().MaaToolkitDesktopWindowListCreate.restype = MaaToolkitDesktopWindowListHandle
         Library.toolkit().MaaToolkitDesktopWindowListCreate.argtypes = []

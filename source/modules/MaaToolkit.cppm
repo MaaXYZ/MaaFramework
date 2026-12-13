@@ -54,6 +54,19 @@ export using ::MaaToolkitIOSDeviceListGetWarnings;
 
 export using ::MaaToolkitConfigInitOption;
 
+// BrowserPage/MaaToolkitBrowserPage.h
+
+export using ::MaaToolkitBrowserPage;
+export using ::MaaToolkitBrowserPageList;
+export using ::MaaToolkitBrowserPageListCreate;
+export using ::MaaToolkitBrowserPageListDestroy;
+export using ::MaaToolkitBrowserPageFindAll;
+export using ::MaaToolkitBrowserPageListSize;
+export using ::MaaToolkitBrowserPageListAt;
+export using ::MaaToolkitBrowserPageGetTargetId;
+export using ::MaaToolkitBrowserPageGetTitle;
+export using ::MaaToolkitBrowserPageGetUrl;
+
 // DesktopWindow/MaaToolkitDesktopWindow.h
 
 export using ::MaaToolkitDesktopWindowListCreate;

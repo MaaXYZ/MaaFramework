@@ -405,13 +405,25 @@ enum MaaBrowserConnectionModeEnum
     MaaBrowserConnectionMode_Endpoint = 2,
 };
 
-typedef int32_t MaaBrowserInputMethod;
-
-enum MaaBrowserInputMethodEnum
+/** Zero-initialize before use. Strings are UTF-8 and borrowed only for the duration of the call. */
+typedef struct MaaBrowserConnection
 {
-    MaaBrowserInputMethod_Mouse = 0,
-    MaaBrowserInputMethod_Touch = 1,
-};
+    MaaBrowserConnectionMode mode;
+    const char* user_data_dir; ///< Attach or Launch. NULL uses the corresponding default directory.
+    const char* endpoint;      ///< Endpoint only. HTTP or browser-level WebSocket address.
+    const char* url;           ///< Launch only. Required HTTP(S) URL.
+    const char* executable;    ///< Launch only. NULL searches for a Chromium browser.
+    MaaBool headless;          ///< Launch only.
+    int32_t width;             ///< Launch only. Set both dimensions to 1..16384, or leave both zero.
+    int32_t height;
+} MaaBrowserConnection;
+
+/** Select exactly one browser input method. */
+typedef uint64_t MaaBrowserInputMethod;
+#define MaaBrowserInputMethod_None 0ULL
+#define MaaBrowserInputMethod_Mouse 1ULL
+#define MaaBrowserInputMethod_Touch (1ULL << 1)
+#define MaaBrowserInputMethod_Default MaaBrowserInputMethod_Mouse
 
 // MaaIOSScreencapMethod:
 /**

@@ -21,6 +21,10 @@ target_link_libraries(
 
 add_test(NAME MaaFrameworkPackageTest COMMAND MaaFrameworkPackageTest)
 
+add_executable(MaaBrowserApiTest browser_api.c)
+target_link_libraries(MaaBrowserApiTest PRIVATE MaaFramework::MaaFramework MaaFramework::MaaToolkit)
+add_test(NAME MaaBrowserApiTest COMMAND MaaBrowserApiTest)
+
 foreach(backend IN LISTS control_unit_components)
     add_executable(${backend}PackageTest ${backend}.cpp)
     target_link_libraries(${backend}PackageTest PRIVATE MaaFramework::${backend})

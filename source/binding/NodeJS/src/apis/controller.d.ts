@@ -282,16 +282,27 @@ declare global {
             )
         }
 
-        /**
-         * config is a JSON string. Attach accepts user_data_dir. Endpoint requires endpoint.
-         * Launch requires url and an empty target_id. Optional fields are executable, user_data_dir,
-         * headless, width and height. The controller owns the browser only in Launch mode.
-         */
+        type BrowserPage = [target_id: string, title: string, url: string]
+
+        interface BrowserConnection {
+            /** Defaults to Attach. Only Launch starts and owns a browser. */
+            mode?: number
+            user_data_dir?: string
+            /** Required for Endpoint. */
+            endpoint?: string
+            /** Required for Launch. */
+            url?: string
+            executable?: string
+            headless?: boolean
+            width?: number
+            height?: number
+        }
+
         class BrowserController extends Controller {
-            constructor(target_id?: string, mode?: number, input_method?: number, config?: string)
-            /** Returns a JSON array of {target_id, title, url}. May launch Chrome or prompt for approval. */
-            find_pages(): Promise<string | null>
-            set_target(target_id: string): boolean
+            /** Supply a page ID for Attach and Endpoint, or an empty string for Launch. */
+            constructor(target_id: string, connection?: BrowserConnection, input_method?: ScreencapOrInputMethods)
+            /** List tabs in an existing browser. Chrome may ask for approval. */
+            static find(connection?: BrowserConnection): Promise<BrowserPage[] | null>
         }
 
         type IOSDevice = [name: string, udid: string, screencap_methods: ScreencapOrInputMethods, connections_json: string, state: string]

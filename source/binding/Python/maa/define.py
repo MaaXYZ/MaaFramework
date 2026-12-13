@@ -44,6 +44,8 @@ __all__ = [
     "MaaAgentClientHandle",
     "MaaToolkitAdbDeviceListHandle",
     "MaaToolkitAdbDeviceHandle",
+    "MaaToolkitBrowserPageListHandle",
+    "MaaToolkitBrowserPageHandle",
     "MaaToolkitDesktopWindowListHandle",
     "MaaToolkitDesktopWindowHandle",
     "MaaToolkitWin32ChildSessionHandle",
@@ -86,6 +88,8 @@ __all__ = [
     "MaaWin32InputMethodEnum",
     "MaaMacOSScreencapMethodEnum",
     "MaaMacOSInputMethodEnum",
+    "BrowserConnection",
+    "MaaBrowserConnection",
     "MaaBrowserConnectionMode",
     "MaaBrowserConnectionModeEnum",
     "MaaBrowserInputMethod",
@@ -478,12 +482,50 @@ class MaaBrowserConnectionModeEnum(IntEnum):
     Endpoint = 2
 
 
-MaaBrowserInputMethod = ctypes.c_int32
+class MaaBrowserConnection(ctypes.Structure):
+    _fields_ = [
+        ("mode", MaaBrowserConnectionMode),
+        ("user_data_dir", ctypes.c_char_p),
+        ("endpoint", ctypes.c_char_p),
+        ("url", ctypes.c_char_p),
+        ("executable", ctypes.c_char_p),
+        ("headless", MaaBool),
+        ("width", ctypes.c_int32),
+        ("height", ctypes.c_int32),
+    ]
+
+
+@dataclass(frozen=True)
+class BrowserConnection:
+    """Attach uses user_data_dir, Endpoint uses endpoint, and Launch requires a URL."""
+
+    mode: MaaBrowserConnectionModeEnum = MaaBrowserConnectionModeEnum.Attach
+    user_data_dir: str = ""
+    endpoint: str = ""
+    url: str = ""
+    executable: str = ""
+    headless: bool = False
+    width: int = 0
+    height: int = 0
+
+    def _to_native(self) -> MaaBrowserConnection:
+        strings = (self.user_data_dir, self.endpoint, self.url, self.executable)
+        if any(not isinstance(s, str) or "\0" in s for s in strings):
+            raise ValueError("Browser connection strings must be UTF-8 without NUL")
+        if not isinstance(self.headless, bool) or any(type(n) is not int or not 0 <= n <= 16384 for n in (self.width, self.height)):
+            raise ValueError("Invalid browser launch settings")
+        return MaaBrowserConnection(
+            MaaBrowserConnectionModeEnum(self.mode), *(s.encode() for s in strings), self.headless, self.width, self.height
+        )
+
+
+MaaBrowserInputMethod = ctypes.c_uint64
 
 
 class MaaBrowserInputMethodEnum(IntEnum):
-    Mouse = 0
-    Touch = 1
+    Mouse = 1
+    Touch = 2
+    Default = Mouse
 
 
 MaaIOSConnectionMethod = ctypes.c_int32
@@ -843,6 +885,8 @@ MaaCustomActionCallback = FUNCTYPE(
 
 MaaToolkitAdbDeviceListHandle = ctypes.c_void_p
 MaaToolkitAdbDeviceHandle = ctypes.c_void_p
+MaaToolkitBrowserPageListHandle = ctypes.c_void_p
+MaaToolkitBrowserPageHandle = ctypes.c_void_p
 MaaToolkitDesktopWindowListHandle = ctypes.c_void_p
 MaaToolkitDesktopWindowHandle = ctypes.c_void_p
 MaaToolkitWin32ChildSessionHandle = ctypes.c_void_p

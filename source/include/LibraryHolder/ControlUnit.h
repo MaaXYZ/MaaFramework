@@ -7,6 +7,7 @@
 #include "MaaUtils/Platform.h"
 
 #include "Common/Conf.h"
+#include "LibraryHolder/BrowserPage.h"
 
 MAA_CTRL_UNIT_NS_BEGIN
 class ControlUnitAPI;
@@ -68,7 +69,13 @@ class BrowserControlUnitLibraryHolder : public LibraryHolder<BrowserControlUnitL
 {
 public:
     static std::shared_ptr<MAA_CTRL_UNIT_NS::BrowserControlUnitAPI>
-    create_control_unit(MaaBrowserConnectionMode mode, const char* target_id, MaaBrowserInputMethod input_method, const char* config);
+    create_control_unit(const char* target_id, const MaaBrowserConnection* connection, MaaBrowserInputMethod input_method);
+
+    static bool find_pages(const MaaBrowserConnection* connection, MaaBrowserPageCallback callback, void* arg);
+
+private:
+    static bool load_backend_library();
+    inline static const std::filesystem::path libname_ = MAA_NS::path("MaaBrowserControlUnit");
 };
 
 class IOSControlUnitLibraryHolder : public LibraryHolder<IOSControlUnitLibraryHolder>

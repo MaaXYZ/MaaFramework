@@ -152,7 +152,11 @@ class InterfaceSchemaTest(unittest.TestCase):
         config = {"controller": entry, "resource": "Default", "task": []}
         self.config.validate(dict(config, browser={"target_id": "page", "config": {"user_data_dir": "profile"}}))
         self.config.validate(dict(config, browser={"connection": "Launch", "config": {"url": launch["url"], "executable": "chrome"}}))
-        self.config.validate(dict(config, browser={"connection": "Endpoint", "config": {"endpoint": endpoint["endpoint"]}}))
+        remote = {"connection": "Endpoint", "config": {"endpoint": endpoint["endpoint"]}}
+        self.config.validate(dict(config, browser=dict(remote, target_id="page")))
+        self.assertFalse(self.config.is_valid(dict(config, browser=remote)))
+        self.assertFalse(self.config.is_valid(dict(config, browser={"connection": "Attach"})))
+        self.assertFalse(self.config.is_valid(dict(config, browser={"target_id": ""})))
         self.assertFalse(self.config.is_valid(dict(config, browser={"config": {"endpoint": endpoint["endpoint"]}})))
         self.assertFalse(self.config.is_valid(dict(config, browser={"connection": "Endpoint"})))
 

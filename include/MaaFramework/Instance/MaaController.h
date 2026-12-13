@@ -45,20 +45,13 @@ extern "C"
         const char* agent_path);
 
     /**
-     * Create a browser controller. config is a JSON object.
-     * Attach reads DevToolsActivePort in the default or supplied user_data_dir.
-     * Endpoint requires an HTTP or browser WebSocket endpoint. Both modes require explicit page selection.
-     * Launch requires url and an empty target_id. Optional fields are executable, user_data_dir, headless,
-     * width and height. The first page query or connection starts the browser. Destroying the controller closes it.
+     * Pass an existing target_id for Attach and Endpoint. Use MaaToolkitBrowserPageFindAll to enumerate tabs.
+     * A NULL connection selects Attach with the default Chrome profile.
+     * Launch takes a NULL or empty target_id and opens the configured URL on the first connection.
+     * Only Launch owns and closes the browser on destruction.
      */
-    MAA_FRAMEWORK_API MaaController* MaaBrowserControllerCreate(
-        MaaBrowserConnectionMode mode, const char* target_id, MaaBrowserInputMethod input_method, const char* config);
-
-    /** Local setup only. May start Chrome or prompt for approval. Returns a JSON array of {target_id, title, url}. */
-    MAA_FRAMEWORK_API MaaBool MaaBrowserControllerFindPages(MaaController* controller, MaaStringBuffer* buffer);
-
-    /** Local setup only. Select a page by ID before posting the connection. */
-    MAA_FRAMEWORK_API MaaBool MaaBrowserControllerSetTarget(MaaController* controller, const char* target_id);
+    MAA_FRAMEWORK_API MaaController*
+    MaaBrowserControllerCreate(const char* target_id, const MaaBrowserConnection* connection, MaaBrowserInputMethod input_method);
 
     /**
      * Create an iOS controller using a running XDeviceBridge server.

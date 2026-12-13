@@ -67,7 +67,7 @@ def main():
         exit(1)
 
     try:
-        BrowserController()
+        BrowserController("chosen")
     except RuntimeError as error:
         assert "Failed to create browser controller" in str(error)
     else:

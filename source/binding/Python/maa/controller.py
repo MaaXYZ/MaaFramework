@@ -951,20 +951,13 @@ class HarmonyOSController(Controller):
 
 
 class BrowserController(Controller):
-    """Control a Chromium page over CDP.
-
-    Attach uses a local profile. Endpoint takes config["endpoint"] (HTTP or browser WebSocket).
-    Both need a target_id or find_pages() and set_target() before connecting.
-    Launch takes config["url"] and starts a separate browser on first use. It can also take
-    executable, user_data_dir, headless and a width/height pair. Leave target_id empty.
-    """
+    """Use a target_id from Toolkit.find_browser_pages, or leave it empty for Launch."""
 
     def __init__(
         self,
         target_id: str = "",
-        mode: int = MaaBrowserConnectionModeEnum.Attach,
-        input_method: int = MaaBrowserInputMethodEnum.Mouse,
-        config: Optional[dict[str, Any]] = None,
+        connection: BrowserConnection = BrowserConnection(),
+        input_method: int = MaaBrowserInputMethodEnum.Default,
     ):
         super().__init__()
         if "\0" in target_id:
@@ -974,36 +967,15 @@ class BrowserController(Controller):
             raise RuntimeError("Browser controller is not available in the current build")
         api.MaaBrowserControllerCreate.restype = MaaControllerHandle
         api.MaaBrowserControllerCreate.argtypes = [
-            MaaBrowserConnectionMode,
             ctypes.c_char_p,
+            ctypes.POINTER(MaaBrowserConnection),
             MaaBrowserInputMethod,
-            ctypes.c_char_p,
         ]
-        api.MaaBrowserControllerFindPages.restype = MaaBool
-        api.MaaBrowserControllerFindPages.argtypes = [MaaControllerHandle, MaaStringBufferHandle]
-        api.MaaBrowserControllerSetTarget.restype = MaaBool
-        api.MaaBrowserControllerSetTarget.argtypes = [MaaControllerHandle, ctypes.c_char_p]
         self._handle = api.MaaBrowserControllerCreate(
-            mode,
-            target_id.encode(),
-            input_method,
-            json.dumps(config if config is not None else {}, ensure_ascii=False).encode(),
+            target_id.encode(), ctypes.byref(connection._to_native()), MaaBrowserInputMethodEnum(input_method)
         )
         if not self._handle:
             raise RuntimeError("Failed to create browser controller")
-
-    def find_pages(self) -> list[dict[str, str]]:
-        """Return target_id, title and url for each web page. May launch Chrome or prompt for approval."""
-        buffer = StringBuffer()
-        if not Library.framework().MaaBrowserControllerFindPages(self._handle, buffer._handle):
-            raise RuntimeError("Failed to list browser pages")
-        return json.loads(buffer.get())
-
-    def set_target(self, target_id: str) -> bool:
-        """Select an explicit page before post_connection()."""
-        if "\0" in target_id:
-            return False
-        return bool(Library.framework().MaaBrowserControllerSetTarget(self._handle, target_id.encode()))
 
 
 class IOSController(Controller):

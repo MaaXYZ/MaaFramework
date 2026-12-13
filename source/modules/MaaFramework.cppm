@@ -102,7 +102,9 @@ export constexpr auto _MaaBrowserConnectionMode_Attach = MaaBrowserConnectionMod
 export constexpr auto _MaaBrowserConnectionMode_Launch = MaaBrowserConnectionMode_Launch;
 export constexpr auto _MaaBrowserConnectionMode_Endpoint = MaaBrowserConnectionMode_Endpoint;
 export using ::MaaBrowserInputMethod;
-export using ::MaaBrowserInputMethodEnum;
+export using ::MaaBrowserConnection;
+export constexpr auto _MaaBrowserInputMethod_None = MaaBrowserInputMethod_None;
+export constexpr auto _MaaBrowserInputMethod_Default = MaaBrowserInputMethod_Default;
 export constexpr auto _MaaBrowserInputMethod_Mouse = MaaBrowserInputMethod_Mouse;
 export constexpr auto _MaaBrowserInputMethod_Touch = MaaBrowserInputMethod_Touch;
 
@@ -196,8 +198,6 @@ export using ::MaaCustomControllerCallbacks;
 export using ::MaaAdbControllerCreate;
 export using ::MaaHarmonyOSControllerCreate;
 export using ::MaaBrowserControllerCreate;
-export using ::MaaBrowserControllerFindPages;
-export using ::MaaBrowserControllerSetTarget;
 export using ::MaaIOSControllerCreate;
 export using ::MaaIpcControllerCreate;
 export using ::MaaWin32ControllerCreate;

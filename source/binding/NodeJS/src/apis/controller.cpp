@@ -8,6 +8,7 @@
 
 #include "../foundation/spec.h"
 #include "../utils/library.h"
+#include "browser.h"
 #include "buffer.h"
 #include "callback.h"
 #include "ext.h"
@@ -55,10 +56,8 @@ maajs::ValueType load_image_job(maajs::EnvType env)
 
 ControllerImpl::ControllerImpl(MaaController* ctrl, bool own)
     : controller(ctrl)
+    , own(own)
 {
-    if (own) {
-        owned.reset(ctrl, MaaControllerDestroy);
-    }
 }
 
 ControllerImpl::~ControllerImpl()
@@ -79,8 +78,12 @@ void ControllerImpl::destroy()
     }
     sinks.clear();
 
-    owned.reset();
+    if (own) {
+        MaaControllerDestroy(controller);
+    }
+
     controller = nullptr;
+    own = false;
 }
 
 MaaSinkId ControllerImpl::add_sink(maajs::FunctionType sink)
@@ -337,7 +340,7 @@ std::optional<std::string> ControllerImpl::get_info()
 
 std::string ControllerImpl::to_string()
 {
-    return std::format(" handle = {:#018x}, {} ", reinterpret_cast<uintptr_t>(controller), owned ? "owned" : "rented");
+    return std::format(" handle = {:#018x}, {} ", reinterpret_cast<uintptr_t>(controller), own ? "owned" : "rented");
 }
 
 maajs::ValueType ControllerImpl::locate_object(maajs::EnvType env, MaaController* ctrl)
@@ -531,45 +534,36 @@ maajs::ValueType load_harmonyos_controller(maajs::EnvType env)
     return ctor;
 }
 
-maajs::PromiseType BrowserControllerImpl::find_pages()
+maajs::PromiseType BrowserControllerImpl::find(maajs::EnvType env, maajs::OptionalParam<maajs::ObjectType> connection)
 {
-    // Keep the native handle alive if the JS owner is released while Chrome awaits approval.
-    auto worker = new maajs::AsyncWork<std::optional<std::string>>(env, [handle = owned]() -> std::optional<std::string> {
-        StringBuffer buf;
-        if (!MaaBrowserControllerFindPages(handle.get(), buf)) {
-            return std::nullopt;
-        }
-        return buf.str();
-    });
+#ifdef MAA_JS_WITH_TOOLKIT
+    BrowserConnectionParam options(connection.value_or(maajs::ObjectType::New(env)));
+    auto worker =
+        new maajs::AsyncWork<std::optional<std::vector<BrowserPage>>>(env, [options = std::move(options)] { return options.find_pages(); });
     worker->Queue();
     return worker->Promise();
-}
-
-bool BrowserControllerImpl::set_target(std::string target_id)
-{
-    return target_id.find('\0') == std::string::npos && MaaBrowserControllerSetTarget(controller, target_id.c_str());
+#else
+    std::ignore = env;
+    std::ignore = connection;
+    throw_toolkit_unavailable("BrowserController.find");
+#endif
 }
 
 BrowserControllerImpl* BrowserControllerImpl::ctor(const maajs::CallbackInfo& info)
 {
-    auto [target, mode, input, config] = maajs::UnWrapArgs<BrowserControllerCtorParam, void>(info);
-    auto id = target.value_or("");
-    auto options = config.value_or("{}");
-    if (id.find('\0') != std::string::npos || options.find('\0') != std::string::npos) {
-        throw maajs::MaaError { "Browser parameters contain a NUL character" };
+    auto [target, connection, input] = maajs::UnWrapArgs<BrowserControllerCtorParam, void>(info);
+    if (target.find('\0') != std::string::npos) {
+        throw maajs::MaaError { "Browser target ID contains a NUL character" };
     }
-    auto ctrl = MaaBrowserControllerCreate(
-        mode.value_or(MaaBrowserConnectionMode_Attach),
-        id.c_str(),
-        input.value_or(MaaBrowserInputMethod_Mouse),
-        options.c_str());
+    BrowserConnectionParam options(connection.value_or(maajs::ObjectType::New(info.Env())));
+    auto params = options.native();
+    auto* ctrl = MaaBrowserControllerCreate(target.c_str(), &params, input.value_or(MaaBrowserInputMethod_Default));
     return ctrl ? new BrowserControllerImpl(ctrl, true) : nullptr;
 }
 
-void BrowserControllerImpl::init_proto(maajs::ObjectType proto, maajs::FunctionType)
+void BrowserControllerImpl::init_proto(maajs::ObjectType, maajs::FunctionType ctor)
 {
-    MAA_BIND_FUNC(proto, "find_pages", BrowserControllerImpl::find_pages);
-    MAA_BIND_FUNC(proto, "set_target", BrowserControllerImpl::set_target);
+    MAA_BIND_FUNC(ctor, "find", find);
 }
 
 maajs::ValueType load_browser_controller(maajs::EnvType env)

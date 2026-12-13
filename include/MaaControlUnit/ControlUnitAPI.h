@@ -113,9 +113,6 @@ class MAA_CONTROL_UNIT_TYPES_API BrowserControlUnitAPI : public ControlUnitAPI, 
 {
 public:
     ~BrowserControlUnitAPI() override;
-
-    virtual bool find_pages(json::array& pages) = 0;
-    virtual bool set_target(const std::string& target_id) = 0;
 };
 
 class MAA_CONTROL_UNIT_TYPES_API IOSControlUnitAPI : public ControlUnitAPI

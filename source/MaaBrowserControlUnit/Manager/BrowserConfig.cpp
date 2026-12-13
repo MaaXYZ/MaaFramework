@@ -1,10 +1,11 @@
 #include "BrowserConfig.h"
 
-#include <cmath>
 #include <cstdlib>
 
 #include <ixwebsocket/IXUrlParser.h>
 
+#include "CDP/Client.h"
+#include "MaaUtils/Logger.h"
 #include "MaaUtils/Platform.h"
 
 MAA_CTRL_UNIT_NS_BEGIN
@@ -40,22 +41,9 @@ std::filesystem::path default_directory(bool launch)
     return {};
 }
 
-bool valid_option(MaaBrowserConnectionMode mode, const std::string& key, const json::value& value)
+bool has_value(const char* value)
 {
-    if (value.is_string() && value.as_string().find('\0') == std::string::npos) {
-        if (mode == MaaBrowserConnectionMode_Endpoint) {
-            return key == "endpoint";
-        }
-        return key == "user_data_dir" || (mode == MaaBrowserConnectionMode_Launch && (key == "executable" || key == "url"));
-    }
-    if (mode != MaaBrowserConnectionMode_Launch) {
-        return false;
-    }
-    if ((key == "width" || key == "height") && value.is_number()) {
-        auto size = value.as_double();
-        return size >= 1 && size <= 16384 && size == std::floor(size);
-    }
-    return key == "headless" && value.is_boolean();
+    return value && *value;
 }
 
 bool web_url(const std::string& url)
@@ -66,52 +54,71 @@ bool web_url(const std::string& url)
 }
 } // namespace
 
-std::optional<BrowserConfig> BrowserConfig::parse(MaaBrowserConnectionMode mode, const char* config)
+std::optional<BrowserConfig> BrowserConfig::parse(const MaaBrowserConnection* connection)
 {
-    auto options = json::parse(config);
-    if (!options || !options->is_object()) {
+    const MaaBrowserConnection defaults {};
+    const auto& options = connection ? *connection : defaults;
+    const bool launch = options.mode == MaaBrowserConnectionMode_Launch;
+    if (!launch && (has_value(options.url) || has_value(options.executable) || options.headless || options.width || options.height)) {
         return std::nullopt;
-    }
-    for (const auto& [key, value] : options->as_object()) {
-        if (!valid_option(mode, key, value)) {
-            return std::nullopt;
-        }
     }
 
     BrowserConfig result;
-    result.mode = mode;
-    if (mode == MaaBrowserConnectionMode_Endpoint) {
-        auto endpoint = CdpEndpoint::parse(options->get("endpoint", ""));
+    result.mode = options.mode;
+    if (options.mode == MaaBrowserConnectionMode_Endpoint) {
+        if (has_value(options.user_data_dir) || !has_value(options.endpoint)) {
+            return std::nullopt;
+        }
+        auto endpoint = CdpEndpoint::parse(options.endpoint);
         if (!endpoint) {
             return std::nullopt;
         }
         result.endpoint = std::move(*endpoint);
         return result;
     }
-    if (mode != MaaBrowserConnectionMode_Attach && mode != MaaBrowserConnectionMode_Launch) {
+    if (has_value(options.endpoint) || (!launch && options.mode != MaaBrowserConnectionMode_Attach)) {
         return std::nullopt;
     }
-    result.user_data_dir = path(options->get("user_data_dir", ""));
-    if (result.user_data_dir.empty()) {
-        result.user_data_dir = default_directory(mode == MaaBrowserConnectionMode_Launch);
-    }
-    if (mode == MaaBrowserConnectionMode_Attach) {
+    result.user_data_dir = has_value(options.user_data_dir) ? path(options.user_data_dir) : default_directory(launch);
+    if (!launch) {
         return result;
     }
 
-    result.url = options->get("url", "");
-    if (!web_url(result.url) || options->exists("width") != options->exists("height")) {
+    if (!has_value(options.url) || !web_url(options.url) || options.headless > 1 || (options.width == 0) != (options.height == 0)
+        || options.width < 0 || options.height < 0 || options.width > 16384 || options.height > 16384) {
         return std::nullopt;
     }
-    result.executable = path(options->get("executable", ""));
-    result.headless = options->get("headless", false);
-    result.width = static_cast<int>(options->get("width", 0.0));
-    result.height = static_cast<int>(options->get("height", 0.0));
     std::error_code ec;
     if (result.user_data_dir.empty() || std::filesystem::equivalent(result.user_data_dir, default_directory(false), ec)) {
         return std::nullopt;
     }
+    result.url = options.url;
+    result.executable = path(options.executable ? options.executable : "");
+    result.headless = options.headless;
+    result.width = options.width;
+    result.height = options.height;
     return result;
+}
+
+bool BrowserConfig::open_existing(CdpClient& client) const
+{
+    if (mode == MaaBrowserConnectionMode_Attach) {
+        auto local = CdpEndpoint::from_profile(user_data_dir);
+        if (!local) {
+            LogError << "Cannot read Chrome DevToolsActivePort. Enable chrome://inspect/#remote-debugging";
+            return false;
+        }
+        return client.open(*local, 60);
+    }
+    if (mode != MaaBrowserConnectionMode_Endpoint) {
+        return false;
+    }
+    auto remote = endpoint;
+    if (!remote.discover()) {
+        LogError << "Cannot discover the browser WebSocket at the configured CDP endpoint";
+        return false;
+    }
+    return client.open(remote);
 }
 
 const char* BrowserConfig::mode_name() const

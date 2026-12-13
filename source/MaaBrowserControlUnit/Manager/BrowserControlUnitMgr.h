@@ -16,9 +16,6 @@ public:
     BrowserControlUnitMgr(std::string target_id, MaaBrowserInputMethod input_method, BrowserConfig config);
     ~BrowserControlUnitMgr() override;
 
-    bool find_pages(json::array& pages) override;
-    bool set_target(const std::string& target_id) override;
-
     bool connect() override;
     bool connected() const override;
     bool request_uuid(std::string& uuid) override;
@@ -43,7 +40,6 @@ public:
 
 private:
     bool open();
-    bool list_pages(json::array& pages);
     void disconnect();
     bool dispatch(const std::string& method, json::object params);
     bool mouse_event(const std::string& type, int contact, cv::Point2d point);

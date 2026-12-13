@@ -2,7 +2,7 @@
 
 int main()
 {
-    auto* handle = MaaBrowserControlUnitCreate(MaaBrowserConnectionMode_Attach, "", MaaBrowserInputMethod_Mouse, "{}");
+    auto* handle = MaaBrowserControlUnitCreate("offline-test-page", nullptr, MaaBrowserInputMethod_Default);
     if (!handle) {
         return 1;
     }

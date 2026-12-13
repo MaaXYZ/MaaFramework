@@ -41,6 +41,26 @@ bool CdpClient::open(const CdpEndpoint& endpoint, int timeout)
     return true;
 }
 
+std::optional<std::vector<BrowserPage>> CdpClient::list_pages()
+{
+    auto result = call("Target.getTargets");
+    if (!result || !result->exists("targetInfos") || !(*result)["targetInfos"].is_array()) {
+        return std::nullopt;
+    }
+
+    std::vector<BrowserPage> pages;
+    for (const auto& info : (*result)["targetInfos"].as_array()) {
+        auto id = info.get("targetId", "");
+        auto url = info.get("url", "");
+        if (info.get("type", "") != "page" || id.empty() || id.find('\0') != std::string::npos || !info.get("subtype", "").empty()
+            || (!url.starts_with("https://") && !url.starts_with("http://"))) {
+            continue;
+        }
+        pages.push_back({ std::move(id), info.get("title", ""), std::move(url) });
+    }
+    return pages;
+}
+
 bool CdpClient::connected() const
 {
     std::scoped_lock lock(mutex_);

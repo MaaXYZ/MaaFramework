@@ -5,6 +5,8 @@
 
 MAA_CTRL_UNIT_NS_BEGIN
 
+class CdpClient;
+
 struct BrowserConfig
 {
     MaaBrowserConnectionMode mode = MaaBrowserConnectionMode_Attach;
@@ -16,7 +18,8 @@ struct BrowserConfig
     int height = 0;
     CdpEndpoint endpoint;
 
-    static std::optional<BrowserConfig> parse(MaaBrowserConnectionMode mode, const char* config);
+    static std::optional<BrowserConfig> parse(const MaaBrowserConnection* connection);
+    bool open_existing(CdpClient& client) const;
     const char* mode_name() const;
 };
 

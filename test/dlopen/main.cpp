@@ -47,11 +47,7 @@ int main()
 
 #ifdef WITH_BROWSER_CONTROLLER
 
-    auto browser = MAA_NS::BrowserControlUnitLibraryHolder::create_control_unit(
-        MaaBrowserConnectionMode_Attach,
-        "",
-        MaaBrowserInputMethod_Mouse,
-        "{}");
+    auto browser = MAA_NS::BrowserControlUnitLibraryHolder::create_control_unit("offline-test-page", nullptr, MaaBrowserInputMethod_Mouse);
     if (!browser || browser->connected() || !std::dynamic_pointer_cast<MAA_CTRL_UNIT_NS::ScrollableUnit>(browser)) {
         std::cerr << "Invalid browser control unit" << std::endl;
         return -1;

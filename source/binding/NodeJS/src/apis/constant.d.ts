@@ -68,7 +68,7 @@ declare global {
         const HarmonyOSInputMethod: Record<'HdcShell' | 'All' | 'Default', ScreencapOrInputMethods>
 
         const BrowserConnectionMode: Record<'Attach' | 'Launch' | 'Endpoint', number>
-        const BrowserInputMethod: Record<'Mouse' | 'Touch', number>
+        const BrowserInputMethod: Record<'Mouse' | 'Touch' | 'Default', ScreencapOrInputMethods>
 
         const IOSConnectionMethod: Record<'Auto' | 'USB' | 'WiFi', number>
 

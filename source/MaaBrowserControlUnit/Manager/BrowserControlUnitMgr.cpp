@@ -19,83 +19,13 @@ BrowserControlUnitMgr::~BrowserControlUnitMgr() = default;
 bool BrowserControlUnitMgr::open()
 {
     client_ = std::make_unique<CdpClient>();
-    switch (config_.mode) {
-    case MaaBrowserConnectionMode_Attach: {
-        auto endpoint = CdpEndpoint::from_profile(config_.user_data_dir);
-        if (!endpoint) {
-            LogError << "Cannot read Chrome DevToolsActivePort. Enable chrome://inspect/#remote-debugging";
-            return false;
-        }
-        return client_->open(*endpoint, 60);
+    if (config_.mode != MaaBrowserConnectionMode_Launch) {
+        return config_.open_existing(*client_);
     }
-    case MaaBrowserConnectionMode_Launch:
-        if (!process_) {
-            process_ = std::make_unique<BrowserProcess>();
-        }
-        return process_->connect(config_, *client_, target_id_);
-    case MaaBrowserConnectionMode_Endpoint: {
-        auto endpoint = config_.endpoint;
-        if (!endpoint.discover()) {
-            LogError << "Cannot discover the browser WebSocket at the configured CDP endpoint";
-            return false;
-        }
-        return client_->open(endpoint);
+    if (!process_) {
+        process_ = std::make_unique<BrowserProcess>();
     }
-    default:
-        return false;
-    }
-}
-
-bool BrowserControlUnitMgr::list_pages(json::array& pages)
-{
-    if (!client_ || !client_->connected()) {
-        disconnect();
-        if (!open()) {
-            return false;
-        }
-    }
-    auto result = client_->call("Target.getTargets");
-    if (!result || !result->exists("targetInfos") || !(*result)["targetInfos"].is_array()) {
-        return false;
-    }
-
-    pages.clear();
-    for (const auto& info : (*result)["targetInfos"].as_array()) {
-        auto id = info.get("targetId", "");
-        auto url = info.get("url", "");
-        if (info.get("type", "") != "page" || id.empty() || !info.get("subtype", "").empty()
-            || (!url.starts_with("https://") && !url.starts_with("http://"))) {
-            continue;
-        }
-        pages.emplace_back(json::object { { "target_id", id }, { "title", info.get("title", "") }, { "url", url } });
-    }
-    return true;
-}
-
-bool BrowserControlUnitMgr::find_pages(json::array& pages)
-{
-    std::scoped_lock lock(mutex_);
-    if (connected()) {
-        return false;
-    }
-    if (!list_pages(pages)) {
-        disconnect();
-        return false;
-    }
-    return true;
-}
-
-bool BrowserControlUnitMgr::set_target(const std::string& target_id)
-{
-    std::scoped_lock lock(mutex_);
-    if (target_id.empty() || connected() || (config_.mode == MaaBrowserConnectionMode_Launch && target_id_.empty())) {
-        return false;
-    }
-    if (!session_.empty()) {
-        disconnect();
-    }
-    target_id_ = target_id;
-    return true;
+    return process_->connect(config_, *client_, target_id_);
 }
 
 bool BrowserControlUnitMgr::connect()
@@ -105,18 +35,15 @@ bool BrowserControlUnitMgr::connect()
         return true;
     }
 
-    // Revalidate the selected page even when its ID was supplied directly.
-    json::array pages;
-    if (target_id_.empty() && config_.mode != MaaBrowserConnectionMode_Launch) {
-        LogError << "No browser page selected";
+    disconnect();
+    if (!open()) {
         disconnect();
         return false;
     }
-    if (!list_pages(pages)) {
-        disconnect();
-        return false;
-    }
-    if (std::ranges::none_of(pages, [this](const auto& page) { return page.get("target_id", "") == target_id_; })) {
+
+    // The tab may have disappeared or navigated since discovery.
+    auto pages = client_->list_pages();
+    if (!pages || std::ranges::find(*pages, target_id_, &BrowserPage::target_id) == pages->end()) {
         LogError << "Select an existing browser page before connecting";
         disconnect();
         return false;

@@ -87,8 +87,9 @@ static maajs::ValueType load_browser_connection_mode(maajs::EnvType env)
 static maajs::ValueType load_browser_input_method(maajs::EnvType env)
 {
     auto obj = maajs::ObjectType::New(env);
-    DE(MaaBrowserInputMethod, Mouse);
-    DE(MaaBrowserInputMethod, Touch);
+    DEM(MaaBrowserInputMethod, Mouse);
+    DEM(MaaBrowserInputMethod, Touch);
+    DEM(MaaBrowserInputMethod, Default);
     return obj;
 }
 
