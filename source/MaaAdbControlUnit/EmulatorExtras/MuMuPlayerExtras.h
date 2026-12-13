@@ -2,6 +2,7 @@
 
 #ifdef _WIN32
 
+#include <mutex>
 #include <optional>
 
 #include "Mumu/external_renderer_ipc/external_renderer_ipc.h"
@@ -67,6 +68,7 @@ private:
     std::filesystem::path lib_path_;
     int mumu_index_ = 0;
 
+    inline static std::mutex s_mumu_connection_mutex_;
     inline static std::map<int, int> s_mumu_handle_refs_;
     int mumu_handle_ = 0;
 

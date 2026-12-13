@@ -8,6 +8,13 @@ MaaController* MaaAdbControllerCreate(const char*, const char*, MaaAdbScreencapM
     return nullptr;
 }
 
+MaaController*
+    MaaHarmonyOSControllerCreate(const char*, const char*, MaaHarmonyOSScreencapMethod, MaaHarmonyOSInputMethod, const char*, const char*)
+{
+    LogError << "MaaAgentServer Not implement this API, Please use MaaFramework";
+    return nullptr;
+}
+
 MaaController* MaaIOSControllerCreate(const char*, MaaIOSScreencapMethod, MaaIOSConnectionMethod, const char*)
 {
     LogError << "MaaAgentServer Not implement this API, Please use MaaFramework";
@@ -32,7 +39,25 @@ MaaController* MaaAndroidNativeControllerCreate(const char*)
     return nullptr;
 }
 
+MaaController* MaaIpcControllerCreate(const char*)
+{
+    LogError << "MaaAgentServer Not implement this API, Please use MaaFramework";
+    return nullptr;
+}
+
 MaaController* MaaCustomControllerCreate(MaaCustomControllerCallbacks*, void*)
+{
+    LogError << "MaaAgentServer Not implement this API, Please use MaaFramework";
+    return nullptr;
+}
+
+MaaController* MaaCustomControllerCreateV2(const MaaCustomControllerCallbacks*, void*, uint32_t, MaaSize)
+{
+    LogError << "MaaAgentServer Not implement this API, Please use MaaFramework";
+    return nullptr;
+}
+
+MaaController* MaaCustomControllerCreateFromLibrary(const char*, const char*)
 {
     LogError << "MaaAgentServer Not implement this API, Please use MaaFramework";
     return nullptr;
@@ -114,6 +139,24 @@ void MaaTaskerDestroy(MaaTasker*)
 }
 
 MaaBool MaaGlobalLoadPlugin(const char*)
+{
+    LogError << "MaaAgentServer Not implement this API, Please use MaaFramework";
+    return false;
+}
+
+MaaBool MaaGlobalGetPluginList(MaaStringListBuffer*)
+{
+    LogError << "MaaAgentServer Not implement this API, Please use MaaFramework";
+    return false;
+}
+
+MaaBool MaaGlobalFlushPlugins()
+{
+    LogError << "MaaAgentServer Not implement this API, Please use MaaFramework";
+    return false;
+}
+
+MaaBool MaaGlobalShutdownPlugins()
 {
     LogError << "MaaAgentServer Not implement this API, Please use MaaFramework";
     return false;

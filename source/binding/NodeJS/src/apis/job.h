@@ -11,6 +11,7 @@ struct JobImpl : public maajs::NativeClassBase
     maajs::ObjectRefType source;
     MaaId id;
     std::optional<MaaStatus> status;
+    bool cache_terminal_status = true;
 
     maajs::ValueType get_source();
     MaaId get_id();

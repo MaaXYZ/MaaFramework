@@ -1,12 +1,13 @@
 import json
 from dataclasses import dataclass, field
-from typing import Any, Optional, Union, cast
+from typing import Any, Literal, Optional, Union, cast
 
 from strenum import StrEnum
 
 # Type aliases to match C++ std::variant types
 JRect = tuple[int, int, int, int]  # std::array<int, 4>
 JTarget = Union[bool, str, JRect]  # std::variant<bool, std::string, JRect>
+JPointMethod = Literal["Gaussian", "Uniform", "UniformInset", "Center"]
 
 
 # strenum
@@ -37,6 +38,7 @@ class JActionType(StrEnum):
     KeyDown = "KeyDown"
     KeyUp = "KeyUp"
     InputText = "InputText"
+    BindTarget = "BindTarget"
     StartApp = "StartApp"
     StopApp = "StopApp"
     StopTask = "StopTask"
@@ -102,8 +104,10 @@ class JOCR:
     order_by: str = "Horizontal"
     index: int = 0
     only_rec: bool = False
+    engine: str = "Default"
     model: str = ""
     color_filter: str = ""
+    condition: str = ""
 
 
 @dataclass
@@ -182,6 +186,7 @@ class JClick:
     target_offset: JRect = (0, 0, 0, 0)
     contact: int = 0
     pressure: int = 1
+    target_method: JPointMethod = "Gaussian"
 
 
 @dataclass
@@ -191,6 +196,7 @@ class JLongPress:
     duration: int = 1000
     contact: int = 0
     pressure: int = 1
+    target_method: JPointMethod = "Gaussian"
 
 
 @dataclass
@@ -205,6 +211,8 @@ class JSwipe:
     only_hover: bool = False
     contact: int = 0
     pressure: int = 1
+    begin_method: JPointMethod = "Gaussian"
+    end_method: JPointMethod = "Gaussian"
 
 
 @dataclass
@@ -219,6 +227,7 @@ class JTouch:
     target_offset: JRect = (0, 0, 0, 0)
     pressure: int = 0
     auto_up: bool = False
+    target_method: JPointMethod = "Gaussian"
 
 
 @dataclass
@@ -249,6 +258,12 @@ class JInputText:
 
 
 @dataclass
+class JBindTarget:
+    win32: dict[str, str] = field(default_factory=dict)
+    bind_timeout: int = 20000
+
+
+@dataclass
 class JStartApp:
     package: str
 
@@ -269,6 +284,7 @@ class JScroll:
     target_offset: JRect = (0, 0, 0, 0)
     dx: int = 0
     dy: int = 0
+    target_method: JPointMethod = "Gaussian"
 
 
 @dataclass
@@ -312,6 +328,7 @@ JActionParam = Union[
     JLongPressKey,
     JKey,
     JInputText,
+    JBindTarget,
     JStartApp,
     JStopApp,
     JStopTask,
@@ -443,6 +460,7 @@ class JPipelineParser:
             JActionType.KeyDown: JKey,
             JActionType.KeyUp: JKey,
             JActionType.InputText: JInputText,
+            JActionType.BindTarget: JBindTarget,
             JActionType.StartApp: JStartApp,
             JActionType.StopApp: JStopApp,
             JActionType.StopTask: JStopTask,

@@ -30,6 +30,21 @@ extern "C"
         const char* agent_path);
 
     /**
+     * Create a HarmonyOS controller using an HDC executable supplied by the integrator.
+     * An empty hdc_serial requires exactly one device in `hdc list targets`.
+     * config must be a JSON object and is currently reserved rather than consumed.
+     * agent_path is reserved for a future device-side agent and may be empty.
+     * Independent touch down/move/up and key down/up fail explicitly.
+     */
+    MAA_FRAMEWORK_API MaaController* MaaHarmonyOSControllerCreate(
+        const char* hdc_path,
+        const char* hdc_serial,
+        MaaHarmonyOSScreencapMethod screencap_methods,
+        MaaHarmonyOSInputMethod input_methods,
+        const char* config,
+        const char* agent_path);
+
+    /**
      * Create an iOS controller using a running XDeviceBridge server.
      * udid is required; transport and capture selections use their iOS enums.
      * config_json: optional server_port (XDB_PORT or 17423), wifi_address, wifi_port (49152),
@@ -47,6 +62,7 @@ extern "C"
         MaaIOSConnectionMethod connection_method,
         const char* config_json);
 
+    /** Pass a null hWnd to connect to the host and use the desktop or select a window later with BindTarget. */
     MAA_FRAMEWORK_API MaaController* MaaWin32ControllerCreate(
         void* hWnd,
         MaaWin32ScreencapMethod screencap_method,
@@ -88,7 +104,35 @@ extern "C"
      */
     MAA_FRAMEWORK_API MaaController* MaaAndroidNativeControllerCreate(const char* config_json);
 
+    /**
+     * @brief Create a controller for a listening IPC Controller Provider.
+     * @param connection UTF-8 JSON containing a loopback TCP endpoint and a nonempty token.
+     * @return A controller that owns a copy of the connection details, or NULL for an invalid connection string.
+     * @note MaaControllerPostConnection performs the handshake. Treat the connection string as a credential.
+     */
+    MAA_FRAMEWORK_API MaaController* MaaIpcControllerCreate(const char* connection);
+
+    /// Borrows the frozen callback table, its functions and controller_arg until the last control unit reference is released.
     MAA_FRAMEWORK_API MaaController* MaaCustomControllerCreate(MaaCustomControllerCallbacks* controller, void* controller_arg);
+
+    /**
+     * Pass MAA_CUSTOM_CONTROLLER_ABI_VERSION and the byte size of the caller's table.
+     * Copies complete known slots during creation. Omitted trailing slots are NULL and unknown trailing slots are ignored.
+     * Keep the callback functions and controller_arg (passed as trans_arg) valid until the last control unit reference is released.
+     * Returns NULL for an unsupported ABI version, a NULL table, or a known prefix that is empty or ends within a slot.
+     */
+    MAA_FRAMEWORK_API MaaController* MaaCustomControllerCreateV2(
+        const MaaCustomControllerCallbacks* controller,
+        void* controller_arg,
+        uint32_t abi_version,
+        MaaSize struct_size);
+
+    /**
+     * Load an exact UTF-8 library path and call its native controller factory.
+     * config_json is a UTF-8 JSON object string. Pass NULL to use "{}".
+     * Returns a new controller to connect and destroy, or NULL on failure (see the log).
+     */
+    MAA_FRAMEWORK_API MaaController* MaaCustomControllerCreateFromLibrary(const char* library_path, const char* config_json);
 
     /**
      * @brief Create a debug controller that serves images from a directory.
@@ -154,8 +198,12 @@ extern "C"
      * @param config_json JSON config for the control unit. Required fields:
      *                    - screencap_method: screencap method to use, see MaaLinuxScreencapMethod.
      *                    - input_method: input method to use, see MaaLinuxInputMethod.
-     *                    Wlroots Required fields:
+     *                    Wlroots / ExtImage Required fields:
      *                    - wlr_socket_path: wayland socket path (e.g., "/run/user/1000/wayland-0").
+     *                    Weston Required fields:
+     *                    - weston_socket_path: Wayland socket path. Discover online compositors
+     *                      with MaaToolkitDesktopWindowFindAll (on Linux the class_name is the
+     *                      full socket path). A relative name is resolved under XDG_RUNTIME_DIR.
      *                    PipeWire monitor capture (via xdg-desktop-portal):
      *                    - pw_socket_fd: The PipeWire socket FD (from the ScreenCast portal).
      *                    - pw_node_id: The PipeWire Node ID.
@@ -314,6 +362,8 @@ extern "C"
      * @return The control id of the inactive action.
      *
      * @note For Win32 controllers, this restores window position (removes topmost) and unblocks user input.
+     * @note For HarmonyOS controllers, this attempts temporary-file cleanup while keeping the device connection and monitor alive
+     * (the monitor is stopped on destruction or explicit reconnect).
      * @note For other controllers, this is a no-op that always succeeds.
      */
     MAA_FRAMEWORK_API MaaCtrlId MaaControllerPostInactive(MaaController* ctrl);
@@ -326,7 +376,8 @@ extern "C"
      * @param timeout Timeout in milliseconds. Default is 20000 (20 seconds).
      * @return The control id of the shell action.
      *
-     * @note Supported by ADB controllers and custom controllers that implement the shell callback.
+     * @note Supported by ADB, HarmonyOS and custom controllers that implement the shell callback.
+     *       HarmonyOS success reports transport completion, not the device-side exit status.
      * @see MaaControllerGetShellOutput
      */
     MAA_FRAMEWORK_API MaaCtrlId MaaControllerPostShell(MaaController* ctrl, const char* cmd, int64_t timeout);

@@ -46,6 +46,7 @@ __all__ = [
     "MaaToolkitAdbDeviceHandle",
     "MaaToolkitDesktopWindowListHandle",
     "MaaToolkitDesktopWindowHandle",
+    "MaaToolkitWin32ChildSessionHandle",
     "MaaToolkitGamescopeInstanceListHandle",
     "MaaToolkitGamescopeInstanceHandle",
     "MaaToolkitPortalHelperHandle",
@@ -53,6 +54,8 @@ __all__ = [
     # Bitmask / method aliases
     "MaaAdbScreencapMethod",
     "MaaAdbInputMethod",
+    "MaaHarmonyOSScreencapMethod",
+    "MaaHarmonyOSInputMethod",
     "MaaWin32ScreencapMethod",
     "MaaWin32InputMethod",
     "MaaMacOSScreencapMethod",
@@ -77,6 +80,8 @@ __all__ = [
     "MaaResOptionEnum",
     "MaaAdbScreencapMethodEnum",
     "MaaAdbInputMethodEnum",
+    "MaaHarmonyOSScreencapMethodEnum",
+    "MaaHarmonyOSInputMethodEnum",
     "MaaWin32ScreencapMethodEnum",
     "MaaWin32InputMethodEnum",
     "MaaMacOSScreencapMethodEnum",
@@ -122,6 +127,7 @@ __all__ = [
     "ClickKeyActionResult",
     "LongPressKeyActionResult",
     "InputTextActionResult",
+    "BindTargetActionResult",
     "AppActionResult",
     "ScrollActionResult",
     "TouchActionResult",
@@ -171,6 +177,7 @@ class MaaStatusEnum(IntEnum):
     running = 2000
     succeeded = 3000
     failed = 4000
+    cancelled = 6000
 
 
 MaaLoggingLevel = ctypes.c_int32
@@ -237,6 +244,10 @@ class MaaGlobalOptionEnum(IntEnum):
     # value: size_t, eg: 4096; val_size: sizeof(size_t)
     # default value is 4096
     RecoImageCacheLimit = 9
+    RecoImageRaw = 10
+    RecoImageDraws = 11
+    RecoImageCacheBytes = 12
+    CaptureConfig = 13
 
 
 class MaaCtrlOptionEnum(IntEnum):
@@ -351,6 +362,10 @@ class MaaResOptionEnum(IntEnum):
     # default value is MaaInferenceExecutionProvider_Auto
     InferenceExecutionProvider = 2
 
+    # UTF-8 JSON configuration for the optional WeChatOCR engine (Windows x64).
+    # Must be set before any Resource.post_* call. Resource.clear() resets it.
+    WeChatOCR = 3
+
 
 MaaAdbScreencapMethod = ctypes.c_uint64
 
@@ -375,7 +390,7 @@ class MaaAdbScreencapMethodEnum(IntEnum):
     | RawByNetcat           | Fast       | Low           | Lossless |                                   |
     | MinicapDirect         | Fast       | Low           | Lossy    |                                   |
     | MinicapStream         | Very Fast  | Low           | Lossy    |                                   |
-    | EmulatorExtras        | Very Fast  | Low           | Lossless | Emulators only: MuMu 12, LDPlayer 9, Androws |
+    | EmulatorExtras        | Very Fast  | Low           | Lossless | Emulators only: MuMu 12, LDPlayer 9, AVD, Androws, ModAVD |
     """
 
     Null = 0
@@ -411,7 +426,7 @@ class MaaAdbInputMethodEnum(IntEnum):
     | AdbShell             | Slow  | High          |                                       |
     | MinitouchAndAdbKey   | Fast  | Medium        | Key press still uses AdbShell         |
     | Maatouch             | Fast  | Medium        |                                       |
-    | EmulatorExtras       | Fast  | Low           | Emulators only: MuMu 12               |
+    | EmulatorExtras       | Fast  | Low           | Emulators only: MuMu 12, Androws, ModAVD       |
     """
 
     Null = 0
@@ -423,6 +438,31 @@ class MaaAdbInputMethodEnum(IntEnum):
 
     All = ~Null
     Default = All & (~EmulatorExtras)
+
+
+MaaHarmonyOSScreencapMethod = ctypes.c_uint64
+
+
+class MaaHarmonyOSScreencapMethodEnum(IntEnum):
+    """HarmonyOS HDC capture flags; SnapshotDisplayAndRecv has fallback priority."""
+
+    Null = 0
+    SnapshotDisplayAndRecv = 1
+    ScreenCap = 1 << 1
+    All = SnapshotDisplayAndRecv | ScreenCap
+    Default = All
+
+
+MaaHarmonyOSInputMethod = ctypes.c_uint64
+
+
+class MaaHarmonyOSInputMethodEnum(IntEnum):
+    """HarmonyOS HDC Shell input flags; independent down/up primitives are unsupported."""
+
+    Null = 0
+    HdcShell = 1
+    All = HdcShell
+    Default = HdcShell
 
 
 MaaIOSConnectionMethod = ctypes.c_int32
@@ -589,16 +629,18 @@ class MaaMacOSInputMethodEnum(IntEnum):
 
     No default value. Client should choose one as default.
 
-    | Method      | Compatibility | Background Support | Notes                      |
-    |-------------|---------------|--------------------|----------------------------|
-    | GlobalEvent | High          | No                 | Global event injection     |
-    | PostToPid   | Medium        | Yes                | Post event to specific PID |
+    | Method      | Compatibility | Background Support | Notes                                   |
+    |-------------|---------------|--------------------|-----------------------------------------|
+    | GlobalEvent | High          | No                 | Global event injection                  |
+    | PostToPid   | Medium        | Yes                | Post event to specific PID              |
+    | Gesture     | Experimental  | Yes                | Native iOS app gestures; contact 0 only |
     """
 
     Null = 0
 
     GlobalEvent = 1
     PostToPid = 1 << 1
+    Gesture = 1 << 2
 
 
 MaaLinuxScreencapMethod = ctypes.c_uint64
@@ -612,10 +654,12 @@ class MaaLinuxScreencapMethodEnum(IntEnum):
 
     No default value. Client should choose one as default.
 
-    | Method          | Description                                           |
-    |-----------------|-------------------------------------------------------|
-    | Wlr             | Screencap using `wlr-screencopy-unstable-v1` protocol |
-    | PipeWire        | Screencap using PipeWire                              |
+    | Method          | Description                                                       |
+    |-----------------|-------------------------------------------------------------------|
+    | Wlr             | Screencap using `wlr-screencopy-unstable-v1` protocol (deprecated upstream, prefer ExtImage) |
+    | ExtImage        | Screencap using `ext-image-copy-capture-v1` protocol              |
+    | PipeWire        | Screencap using PipeWire                                          |
+    | Weston          | Output capture using the privileged `weston_capture_v1` protocol  |
     """
 
     Null = 0
@@ -623,6 +667,7 @@ class MaaLinuxScreencapMethodEnum(IntEnum):
     Wlr = 1
     ExtImage = 1 << 1
     PipeWire = 1 << 2
+    Weston = 1 << 3
 
 
 MaaLinuxInputMethod = ctypes.c_uint64
@@ -779,6 +824,7 @@ MaaToolkitAdbDeviceListHandle = ctypes.c_void_p
 MaaToolkitAdbDeviceHandle = ctypes.c_void_p
 MaaToolkitDesktopWindowListHandle = ctypes.c_void_p
 MaaToolkitDesktopWindowHandle = ctypes.c_void_p
+MaaToolkitWin32ChildSessionHandle = ctypes.c_void_p
 
 MaaToolkitGamescopeInstanceListHandle = ctypes.c_void_p
 MaaToolkitGamescopeInstanceHandle = ctypes.c_void_p
@@ -797,6 +843,8 @@ MaaAgentClientHandle = ctypes.c_void_p
 
 
 class MaaCustomControllerCallbacks(ctypes.Structure):
+    ABI_VERSION = 1
+
     ConnectFunc = FUNCTYPE(
         MaaBool,
         ctypes.c_void_p,
@@ -951,7 +999,7 @@ class Status:
 
     @property
     def done(self) -> bool:
-        return self._status in [MaaStatusEnum.succeeded, MaaStatusEnum.failed]
+        return self._status in (MaaStatusEnum.succeeded, MaaStatusEnum.failed, MaaStatusEnum.cancelled)
 
     @property
     def succeeded(self) -> bool:
@@ -960,6 +1008,10 @@ class Status:
     @property
     def failed(self) -> bool:
         return self._status == MaaStatusEnum.failed
+
+    @property
+    def cancelled(self) -> bool:
+        return self._status == MaaStatusEnum.cancelled
 
     @property
     def pending(self) -> bool:
@@ -1071,6 +1123,7 @@ class ActionEnum(StrEnum):
     ClickKey = "ClickKey"
     LongPressKey = "LongPressKey"
     InputText = "InputText"
+    BindTarget = "BindTarget"
     StartApp = "StartApp"
     StopApp = "StopApp"
     Scroll = "Scroll"
@@ -1180,8 +1233,8 @@ class RecognitionDetail:
     best_result: Optional[RecognitionResult]
 
     raw_detail: dict[str, Any]
-    raw_image: numpy.ndarray  # only valid in debug mode
-    draw_images: list[numpy.ndarray]  # only valid in debug mode
+    raw_image: numpy.ndarray  # available when enabled and retained by the image cache
+    draw_images: list[numpy.ndarray]  # available when enabled and retained by the image cache
 
 
 @dataclass
@@ -1233,6 +1286,12 @@ class InputTextActionResult:
 
 
 @dataclass
+class BindTargetActionResult:
+    win32: dict[str, str]
+    bind_timeout: int
+
+
+@dataclass
 class AppActionResult:
     package: str
 
@@ -1267,6 +1326,7 @@ ActionResult = Union[
     ClickKeyActionResult,
     LongPressKeyActionResult,
     InputTextActionResult,
+    BindTargetActionResult,
     AppActionResult,
     ScrollActionResult,
     TouchActionResult,
@@ -1283,6 +1343,7 @@ ActionResultDict = {
     ActionEnum.ClickKey: ClickKeyActionResult,
     ActionEnum.LongPressKey: LongPressKeyActionResult,
     ActionEnum.InputText: InputTextActionResult,
+    ActionEnum.BindTarget: BindTargetActionResult,
     ActionEnum.StartApp: AppActionResult,
     ActionEnum.StopApp: AppActionResult,
     ActionEnum.Scroll: ScrollActionResult,

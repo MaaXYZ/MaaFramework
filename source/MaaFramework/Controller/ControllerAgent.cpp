@@ -1,5 +1,10 @@
 #include "ControllerAgent.h"
 
+#include <algorithm>
+#include <cmath>
+#include <compare>
+#include <optional>
+
 #include "Global/OptionMgr.h"
 #include "Global/PluginMgr.h"
 #include "MaaFramework/MaaMsg.h"
@@ -9,27 +14,45 @@
 
 MAA_CTRL_NS_BEGIN
 
+namespace
+{
+constexpr auto kSwipeInterval = std::chrono::milliseconds(10);
+
+cv::Point
+    interpolate_swipe_point(cv::Point begin, cv::Point end, std::chrono::steady_clock::duration elapsed, std::chrono::milliseconds duration)
+{
+    const double progress = std::chrono::duration<double, std::milli>(elapsed).count() / duration.count();
+    return { static_cast<int>(std::lerp(begin.x, end.x, progress)), static_cast<int>(std::lerp(begin.y, end.y, progress)) };
+}
+} // namespace
+
 ControllerAgent::ControllerAgent(std::shared_ptr<MAA_CTRL_UNIT_NS::ControlUnitAPI> control_unit)
     : control_unit_(std::move(control_unit))
 {
     LogFunc << VAR(control_unit_);
 
     auto& plugin_mgr = MAA_GLOBAL_NS::PluginMgr::get_instance();
+    plugin_mgr.instance_created();
     LogInfo << VAR(plugin_mgr.get_names());
 
     for (const auto& sink : plugin_mgr.get_ctrl_sinks()) {
-        add_sink(sink, this);
+        notifier_.add_plugin_sink(sink, this);
     }
 
     action_runner_ =
         std::make_unique<AsyncRunner<Action>>(std::bind(&ControllerAgent::run_action, this, std::placeholders::_1, std::placeholders::_2));
+    notifier_.notify_plugins(this, MaaMsg_Controller_Created, json::object { });
 }
 
 ControllerAgent::~ControllerAgent()
 {
     LogFunc;
 
+    action_runner_->release();
+
     auto_release_pressed();
+    notifier_.notify_plugins(this, MaaMsg_Controller_Destroying, json::object { });
+    MAA_GLOBAL_NS::PluginMgr::get_instance().instance_destroyed();
 }
 
 bool ControllerAgent::set_option(MaaCtrlOption key, MaaOptionValue value, MaaOptionValueSize val_size)
@@ -60,15 +83,13 @@ bool ControllerAgent::set_option(MaaCtrlOption key, MaaOptionValue value, MaaOpt
 
 MaaCtrlId ControllerAgent::post_connection()
 {
-    auto id = post({ .type = Action::Type::connect });
-    return focus_id(id);
+    return post_notified({ .type = Action::Type::connect });
 }
 
 MaaCtrlId ControllerAgent::post_click(int x, int y, int contact, int pressure)
 {
     ClickParam p { .point = { x, y }, .contact = contact, .pressure = pressure };
-    auto id = post({ .type = Action::Type::click, .param = std::move(p) });
-    return focus_id(id);
+    return post_notified({ .type = Action::Type::click, .param = std::move(p) });
 }
 
 MaaCtrlId ControllerAgent::post_swipe(int x1, int y1, int x2, int y2, int duration, int contact, int pressure)
@@ -78,104 +99,89 @@ MaaCtrlId ControllerAgent::post_swipe(int x1, int y1, int x2, int y2, int durati
                    .duration = { static_cast<uint>(duration) },
                    .contact = contact,
                    .pressure = pressure };
-    auto id = post({ .type = Action::Type::swipe, .param = std::move(p) });
-    return focus_id(id);
+    return post_notified({ .type = Action::Type::swipe, .param = std::move(p) });
 }
 
 MaaCtrlId ControllerAgent::post_click_key(int keycode)
 {
     ClickKeyParam p { .keycode = { keycode } };
-    auto id = post({ .type = Action::Type::click_key, .param = std::move(p) });
-    return focus_id(id);
+    return post_notified({ .type = Action::Type::click_key, .param = std::move(p) });
 }
 
 MaaCtrlId ControllerAgent::post_input_text(const std::string& text)
 {
     InputTextParam p { .text = text };
-    auto id = post({ .type = Action::Type::input_text, .param = std::move(p) });
-    return focus_id(id);
+    return post_notified({ .type = Action::Type::input_text, .param = std::move(p) });
 }
 
 MaaCtrlId ControllerAgent::post_start_app(const std::string& intent)
 {
     AppParam p { .package = intent };
-    auto id = post({ .type = Action::Type::start_app, .param = std::move(p) });
-    return focus_id(id);
+    return post_notified({ .type = Action::Type::start_app, .param = std::move(p) });
 }
 
 MaaCtrlId ControllerAgent::post_stop_app(const std::string& intent)
 {
     AppParam p { .package = intent };
-    auto id = post({ .type = Action::Type::stop_app, .param = std::move(p) });
-    return focus_id(id);
+    return post_notified({ .type = Action::Type::stop_app, .param = std::move(p) });
 }
 
 MaaCtrlId ControllerAgent::post_screencap()
 {
-    auto id = post({ .type = Action::Type::screencap });
-    return focus_id(id);
+    return post_notified({ .type = Action::Type::screencap });
 }
 
 MaaCtrlId ControllerAgent::post_touch_down(int contact, int x, int y, int pressure)
 {
     TouchParam p { .contact = contact, .point = { x, y }, .pressure = pressure };
-    auto id = post({ .type = Action::Type::touch_down, .param = std::move(p) });
-    return focus_id(id);
+    return post_notified({ .type = Action::Type::touch_down, .param = std::move(p) });
 }
 
 MaaCtrlId ControllerAgent::post_touch_move(int contact, int x, int y, int pressure)
 {
     TouchParam p { .contact = contact, .point = { x, y }, .pressure = pressure };
-    auto id = post({ .type = Action::Type::touch_move, .param = std::move(p) });
-    return focus_id(id);
+    return post_notified({ .type = Action::Type::touch_move, .param = std::move(p) });
 }
 
 MaaCtrlId ControllerAgent::post_touch_up(int contact)
 {
     TouchParam p { .contact = contact };
-    auto id = post({ .type = Action::Type::touch_up, .param = std::move(p) });
-    return focus_id(id);
+    return post_notified({ .type = Action::Type::touch_up, .param = std::move(p) });
 }
 
 MaaCtrlId ControllerAgent::post_relative_move(int dx, int dy)
 {
     RelativeMoveParam p { .dx = dx, .dy = dy };
-    auto id = post({ .type = Action::Type::relative_move, .param = std::move(p) });
-    return focus_id(id);
+    return post_notified({ .type = Action::Type::relative_move, .param = std::move(p) });
 }
 
 MaaCtrlId ControllerAgent::post_key_down(int keycode)
 {
     ClickKeyParam p { .keycode = { keycode } };
-    auto id = post({ .type = Action::Type::key_down, .param = std::move(p) });
-    return focus_id(id);
+    return post_notified({ .type = Action::Type::key_down, .param = std::move(p) });
 }
 
 MaaCtrlId ControllerAgent::post_key_up(int keycode)
 {
     ClickKeyParam p { .keycode = { keycode } };
-    auto id = post({ .type = Action::Type::key_up, .param = std::move(p) });
-    return focus_id(id);
+    return post_notified({ .type = Action::Type::key_up, .param = std::move(p) });
 }
 
 MaaCtrlId ControllerAgent::post_scroll(int dx, int dy)
 {
     ScrollParam p { .dx = dx, .dy = dy };
-    auto id = post({ .type = Action::Type::scroll, .param = std::move(p) });
-    return focus_id(id);
+    return post_notified({ .type = Action::Type::scroll, .param = std::move(p) });
 }
 
 MaaCtrlId ControllerAgent::post_shell(const std::string& cmd, int64_t timeout)
 {
     ShellParam p { .cmd = cmd, .shell_timeout = timeout };
-    auto id = post({ .type = Action::Type::shell, .param = std::move(p) });
-    return focus_id(id);
+    return post_notified({ .type = Action::Type::shell, .param = std::move(p) });
 }
 
 MaaCtrlId ControllerAgent::post_inactive()
 {
-    auto id = post({ .type = Action::Type::inactive });
-    return focus_id(id);
+    return post_notified({ .type = Action::Type::inactive });
 }
 
 MaaStatus ControllerAgent::status(MaaCtrlId ctrl_id) const
@@ -231,6 +237,7 @@ std::string ControllerAgent::get_uuid()
 
 bool ControllerAgent::get_resolution(int32_t& width, int32_t& height) const
 {
+    std::unique_lock lock(image_mutex_);
     if (image_raw_width_ == 0 || image_raw_height_ == 0) {
         return false;
     }
@@ -365,6 +372,12 @@ cv::Mat ControllerAgent::screencap()
     return cached_image();
 }
 
+bool ControllerAgent::bind_target(MAA_CTRL_UNIT_NS::BindTargetParam p)
+{
+    auto id = post({ .type = Action::Type::bind_target, .param = std::move(p) });
+    return wait(id) == MaaStatus_Succeeded;
+}
+
 bool ControllerAgent::start_app(AppParam p)
 {
     auto id = post({ .type = Action::Type::start_app, .param = std::move(p) });
@@ -420,14 +433,10 @@ MaaCtrlId ControllerAgent::post(Action action)
     return action_runner_->post(std::move(action));
 }
 
-MaaCtrlId ControllerAgent::focus_id(MaaCtrlId id)
+MaaCtrlId ControllerAgent::post_notified(Action action)
 {
-    if (id == MaaInvalidId) {
-        return id;
-    }
-
-    std::unique_lock lock { focus_ids_mutex_ };
-    return *focus_ids_.emplace(id).first;
+    action.notify = true;
+    return post(std::move(action));
 }
 
 bool ControllerAgent::handle_connect()
@@ -455,8 +464,7 @@ bool ControllerAgent::handle_click(const ClickParam& param)
 
     bool ret = true;
     if (control_unit_->get_features() & MaaControllerFeature_UseMouseDownAndUpInsteadOfClick) {
-        remember_touch_down(param.contact, true);
-        ret &= control_unit_->touch_down(param.contact, point.x, point.y, param.pressure);
+        ret &= dispatch_touch_down(param.contact, point, param.pressure, true);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
         ret &= release_touch_if_held(param.contact);
     }
@@ -478,8 +486,7 @@ bool ControllerAgent::handle_long_press(const LongPressParam& param)
 
     bool ret = true;
     if (control_unit_->get_features() & MaaControllerFeature_UseMouseDownAndUpInsteadOfClick) {
-        remember_touch_down(param.contact, true);
-        ret &= control_unit_->touch_down(param.contact, point.x, point.y, param.pressure);
+        ret &= dispatch_touch_down(param.contact, point, param.pressure, true);
         std::this_thread::sleep_for(std::chrono::milliseconds(param.duration));
         ret &= release_touch_if_held(param.contact);
     }
@@ -499,7 +506,7 @@ bool ControllerAgent::handle_swipe(const SwipeParam& param)
     }
 
     const bool use_touch_down_up = control_unit_->get_features() & MaaControllerFeature_UseMouseDownAndUpInsteadOfClick;
-    if (!use_touch_down_up) {
+    if (!use_touch_down_up && !param.only_hover) {
         LogWarn << "touch not supported, use swipe instead. some features can not work";
     }
 
@@ -507,14 +514,11 @@ bool ControllerAgent::handle_swipe(const SwipeParam& param)
     bool ret = !param.end.empty();
 
     if (!param.only_hover && use_touch_down_up) {
-        remember_touch_down(param.contact, true);
-        ret &= control_unit_->touch_down(param.contact, begin.x, begin.y, param.pressure);
+        ret &= dispatch_touch_down(param.contact, begin, param.pressure, true);
     }
 
-    bool stopped = false;
     for (size_t i = 0; i < param.end.size(); ++i) {
         if (need_to_stop_) {
-            stopped = true;
             break;
         }
 
@@ -522,44 +526,28 @@ bool ControllerAgent::handle_swipe(const SwipeParam& param)
         const uint duration = param.duration.empty() ? 200 : (i < param.duration.size()) ? param.duration.at(i) : param.duration.back();
         const uint end_hold = param.end_hold.empty() ? 0 : (i < param.end_hold.size()) ? param.end_hold.at(i) : param.end_hold.back();
 
-        if (use_touch_down_up) {
-            constexpr double kInterval = 10; // ms
-            const std::chrono::milliseconds delay(static_cast<int>(kInterval));
+        if (param.only_hover || use_touch_down_up) {
+            if (param.only_hover && i == 0 && !control_unit_->touch_move(param.contact, begin.x, begin.y, param.pressure)) {
+                return false;
+            }
 
-            const double total_step = duration / kInterval;
-            const double x_step_len = (end.x - begin.x) / total_step;
-            const double y_step_len = (end.y - begin.y) / total_step;
-
-            auto now = std::chrono::steady_clock::now();
-
-            for (int step = 1; step < total_step; ++step) {
-                std::this_thread::sleep_until(now + delay);
-                if (need_to_stop_) {
-                    stopped = true;
+            using Clock = std::chrono::steady_clock;
+            const auto segment_duration = std::chrono::milliseconds(duration);
+            const auto start = Clock::now();
+            const auto deadline = start + segment_duration;
+            for (auto now = start; now < deadline && !need_to_stop_; now = Clock::now()) {
+                std::this_thread::sleep_until(std::min(now + kSwipeInterval, deadline));
+                now = Clock::now();
+                if (now >= deadline || need_to_stop_) {
                     break;
                 }
-
-                int mx = static_cast<int>(begin.x + step * x_step_len);
-                int my = static_cast<int>(begin.y + step * y_step_len);
-
-                now = std::chrono::steady_clock::now();
-                ret &= control_unit_->touch_move(param.contact, mx, my, param.pressure);
+                const auto point = interpolate_swipe_point(begin, end, now - start, segment_duration);
+                ret &= control_unit_->touch_move(param.contact, point.x, point.y, param.pressure);
             }
-
-            if (stopped) {
-                break;
-            }
-
-            std::this_thread::sleep_until(now + delay);
             if (need_to_stop_) {
-                stopped = true;
                 break;
             }
-
-            now = std::chrono::steady_clock::now();
             ret &= control_unit_->touch_move(param.contact, end.x, end.y, param.pressure);
-
-            std::this_thread::sleep_until(now + delay);
         }
         else {
             ret &= control_unit_->swipe(begin.x, begin.y, end.x, end.y, duration);
@@ -567,7 +555,6 @@ bool ControllerAgent::handle_swipe(const SwipeParam& param)
 
         std::this_thread::sleep_for(std::chrono::milliseconds(end_hold));
         if (need_to_stop_) {
-            stopped = true;
             break;
         }
 
@@ -593,32 +580,52 @@ bool ControllerAgent::handle_multi_swipe(const MultiSwipeParam& param)
         return false;
     }
 
-    constexpr double kInterval = 10; // ms
-    const std::chrono::milliseconds delay(static_cast<int>(kInterval));
+    using Clock = std::chrono::steady_clock;
 
-    struct SegmentOperating
+    struct Segment
     {
-        cv::Point begin { };
-        cv::Point end { };
-        double total_step = 0;
-        double x_step_len = 0;
-        double y_step_len = 0;
-        size_t step_index = 0;
-        uint duration = 0;
-        uint end_hold = 0;
+        cv::Point begin;
+        cv::Point end;
+        std::chrono::milliseconds duration;
+        std::chrono::milliseconds end_hold;
     };
 
-    struct CotactOperating
+    enum class Phase
     {
-        std::vector<SegmentOperating> seg;
-        size_t seg_index = 0;
+        Begin,
+        Moving,
+        Holding,
     };
 
-    // contact index < end index < op >>
-    std::vector<CotactOperating> operating(param.swipes.size());
+    struct ContactState
+    {
+        int contact = 0;
+        std::vector<Segment> segments;
+        size_t segment_index = 0;
+        std::optional<size_t> previous;
+        Phase phase = Phase::Begin;
+        Clock::time_point segment_start;
+        Clock::time_point next_event;
+    };
+
+    struct ContactWindow
+    {
+        int contact;
+        std::chrono::milliseconds begin;
+        std::chrono::milliseconds end;
+        size_t index;
+        auto operator<=>(const ContactWindow&) const = default;
+    };
+
+    std::vector<ContactState> contacts(param.swipes.size());
+    std::vector<ContactWindow> windows;
 
     for (size_t s_i = 0; s_i < param.swipes.size(); ++s_i) {
         const SwipeParam& s = param.swipes.at(s_i);
+        auto& state = contacts[s_i];
+        state.contact = s.contact != 0 ? s.contact : static_cast<int>(s_i);
+        const auto start = std::chrono::milliseconds(s.starting);
+        auto finish = start;
 
         cv::Point begin = preproc_touch_point(s.begin);
         for (size_t e_i = 0; e_i < s.end.size(); ++e_i) {
@@ -626,92 +633,108 @@ bool ControllerAgent::handle_multi_swipe(const MultiSwipeParam& param)
             const uint duration = s.duration.empty() ? 200 : (e_i < s.duration.size()) ? s.duration.at(e_i) : s.duration.back();
             const uint end_hold = s.end_hold.empty() ? 0 : (e_i < s.end_hold.size()) ? s.end_hold.at(e_i) : s.end_hold.back();
 
-            SegmentOperating o;
-            o.begin = begin;
-            o.end = end;
-            o.total_step = duration / kInterval;
-            o.x_step_len = (end.x - begin.x) / o.total_step;
-            o.y_step_len = (end.y - begin.y) / o.total_step;
-            o.step_index = 0;
-            o.duration = duration;
-            o.end_hold = end_hold;
-
-            operating.at(s_i).seg.emplace_back(std::move(o));
-            operating.at(s_i).seg_index = 0;
+            const auto& segment =
+                state.segments.emplace_back(begin, end, std::chrono::milliseconds(duration), std::chrono::milliseconds(end_hold));
+            finish += segment.duration + segment.end_hold;
 
             begin = end;
         }
+        windows.emplace_back(state.contact, start, finish, s_i);
     }
 
-    const auto starting = std::chrono::steady_clock::now();
-    auto now = starting;
+    // Sort zero-duration paths first when a contact is reused at the same start time.
+    std::ranges::sort(windows);
+    for (size_t i = 1; i < windows.size(); ++i) {
+        const auto& previous = windows[i - 1];
+        const auto& current = windows[i];
+        if (current.contact != previous.contact) {
+            continue;
+        }
+        if (current.begin < previous.end) {
+            LogError << "overlapping multi-swipe paths on the same contact" << VAR(current.contact) << VAR(previous.index)
+                     << VAR(current.index);
+            return false;
+        }
+        contacts[current.index].previous = previous.index;
+    }
+
+    const auto starting = Clock::now();
+    for (size_t i = 0; i < contacts.size(); ++i) {
+        contacts[i].next_event = starting + std::chrono::milliseconds(param.swipes[i].starting);
+    }
 
     bool ret = !param.swipes.empty();
-    size_t over_count = 0;
-    while (over_count < param.swipes.size()) {
-        if (need_to_stop_) {
+    while (!need_to_stop_) {
+        auto wake_at = Clock::time_point::max();
+        for (size_t i = 0; i < contacts.size() && !need_to_stop_; ++i) {
+            auto& state = contacts[i];
+            if (state.segment_index == state.segments.size()) {
+                continue;
+            }
+            if (state.previous) {
+                const auto& previous = contacts[*state.previous];
+                if (previous.segment_index < previous.segments.size()) {
+                    continue;
+                }
+            }
+            const auto now = Clock::now();
+            if (now < state.next_event) {
+                wake_at = std::min(wake_at, state.next_event);
+                continue;
+            }
+
+            const auto& s = param.swipes[i];
+            const int contact = state.contact;
+            const auto& segment = state.segments[state.segment_index];
+            if (state.phase == Phase::Begin) {
+                if (s.only_hover) {
+                    ret &= control_unit_->touch_move(contact, segment.begin.x, segment.begin.y, s.pressure);
+                }
+                else {
+                    ret &= dispatch_touch_down(contact, segment.begin, s.pressure, true);
+                }
+                state.phase = Phase::Moving;
+                state.segment_start = Clock::now();
+                state.next_event = state.segment_start + std::min(kSwipeInterval, segment.duration);
+            }
+            else if (state.phase == Phase::Holding) {
+                if (++state.segment_index == state.segments.size()) {
+                    if (!s.only_hover) {
+                        ret &= release_touch_if_held(contact);
+                    }
+                    wake_at = now; // Another swipe may now reuse this contact.
+                    continue;
+                }
+                state.phase = Phase::Moving;
+                state.segment_start = state.next_event;
+                state.next_event += std::min(kSwipeInterval, state.segments[state.segment_index].duration);
+            }
+            else if (now >= state.segment_start + segment.duration) {
+                ret &= control_unit_->touch_move(contact, segment.end.x, segment.end.y, s.pressure);
+                state.phase = Phase::Holding;
+                state.next_event = Clock::now() + segment.end_hold;
+            }
+            else {
+                const auto point = interpolate_swipe_point(segment.begin, segment.end, now - state.segment_start, segment.duration);
+                ret &= control_unit_->touch_move(contact, point.x, point.y, s.pressure);
+                state.next_event = std::min(now + kSwipeInterval, state.segment_start + segment.duration);
+            }
+            wake_at = std::min(wake_at, state.next_event);
+        }
+        if (need_to_stop_ || wake_at == Clock::time_point::max()) {
             break;
         }
-
-        uint now_point = static_cast<uint>(std::chrono::duration_cast<std::chrono::milliseconds>(now - starting).count());
-
-        for (size_t i = 0; i < param.swipes.size(); ++i) {
-            const SwipeParam& s = param.swipes.at(i);
-            if (now_point < s.starting) {
-                continue;
-            }
-
-            int contact = s.contact != 0 ? s.contact : static_cast<int>(i);
-
-            if (i >= operating.size()) {
-                LogError << "Invalid contact index" << VAR(i) << VAR(operating.size());
-                continue;
-            }
-            auto& contact_op = operating.at(i);
-
-            if (contact_op.seg_index >= contact_op.seg.size()) {
-                continue; // all segments done
-            }
-            auto& seg_op = contact_op.seg.at(contact_op.seg_index);
-
-            if (seg_op.step_index == 0) {
-                if (!s.only_hover) {
-                    remember_touch_down(contact, true);
-                    ret &= control_unit_->touch_down(contact, seg_op.begin.x, seg_op.begin.y, s.pressure);
-                }
-                ++seg_op.step_index;
-            }
-            else if (seg_op.step_index < seg_op.total_step) {
-                int mx = static_cast<int>(seg_op.begin.x + seg_op.step_index * seg_op.x_step_len);
-                int my = static_cast<int>(seg_op.begin.y + seg_op.step_index * seg_op.y_step_len);
-                ret &= control_unit_->touch_move(contact, mx, my, s.pressure);
-                ++seg_op.step_index;
-            }
-            else if (seg_op.step_index == seg_op.total_step) {
-                if (!s.only_hover) {
-                    ret &= release_touch_if_held(contact);
-                }
-                ++seg_op.step_index;
-                ++over_count;
-            }
-            else { // step_index > total
-                ++contact_op.seg_index;
-                continue;
-            }
-        }
-
-        std::this_thread::sleep_until(now + delay);
-        now = std::chrono::steady_clock::now();
+        std::this_thread::sleep_until(std::min(wake_at, Clock::now() + kSwipeInterval));
     }
 
     if (need_to_stop_) {
         for (size_t i = 0; i < param.swipes.size(); ++i) {
             const SwipeParam& s = param.swipes.at(i);
-            if (s.only_hover) {
+            const auto& state = contacts.at(i);
+            if (s.only_hover || state.phase == Phase::Begin || state.segment_index == state.segments.size()) {
                 continue;
             }
-            int contact = s.contact != 0 ? s.contact : static_cast<int>(i);
-            ret &= release_touch_if_held(contact);
+            ret &= release_touch_if_held(state.contact);
         }
     }
 
@@ -726,14 +749,7 @@ bool ControllerAgent::handle_touch_down(const TouchParam& param)
     }
 
     cv::Point point = preproc_touch_point(param.point);
-    remember_touch_down(param.contact, param.auto_up);
-    bool ret = control_unit_->touch_down(param.contact, point.x, point.y, param.pressure);
-
-    if (param.auto_up && need_to_stop_) {
-        ret &= release_touch_if_held(param.contact);
-    }
-
-    return ret;
+    return dispatch_touch_down(param.contact, point, param.pressure, param.auto_up);
 }
 
 bool ControllerAgent::handle_touch_move(const TouchParam& param)
@@ -869,6 +885,25 @@ bool ControllerAgent::handle_screencap()
     return ret;
 }
 
+bool ControllerAgent::handle_bind_target(const MAA_CTRL_UNIT_NS::BindTargetParam& target)
+{
+    auto unit = std::dynamic_pointer_cast<MAA_CTRL_UNIT_NS::BindableUnit>(control_unit_);
+    if (!unit) {
+        LogError << "BindTarget is not supported for this controller type";
+        return false;
+    }
+    if (!unit->bind_target(target, need_to_stop_)) {
+        return false;
+    }
+
+    std::unique_lock lock(image_mutex_);
+    image_.release();
+    image_raw_width_ = 0;
+    image_raw_height_ = 0;
+    clear_target_image_size();
+    return true;
+}
+
 bool ControllerAgent::handle_start_app(const AppParam& param)
 {
     if (!control_unit_) {
@@ -997,16 +1032,26 @@ bool ControllerAgent::check_stop()
     return true;
 }
 
-void ControllerAgent::remember_touch_down(int contact, bool auto_up)
+bool ControllerAgent::dispatch_touch_down(int contact, const cv::Point& point, int pressure, bool auto_up)
 {
-    std::unique_lock lock(pressed_mutex_);
-    held_contacts_.insert(contact);
-    if (auto_up) {
-        auto_up_contacts_.insert(contact);
-    }
-    else {
+    {
+        std::unique_lock lock(pressed_mutex_);
+        held_contacts_.insert(contact);
+        // A stop may run inside the controller callback, before the device receives the down.
         auto_up_contacts_.erase(contact);
     }
+    bool ret = control_unit_->touch_down(contact, point.x, point.y, pressure);
+    if (!auto_up) {
+        return ret;
+    }
+    {
+        std::unique_lock lock(pressed_mutex_);
+        auto_up_contacts_.insert(contact);
+    }
+    if (need_to_stop_) {
+        ret &= release_touch_if_held(contact);
+    }
+    return ret;
 }
 
 bool ControllerAgent::take_touch(int contact)
@@ -1108,12 +1153,7 @@ void ControllerAgent::auto_release_pressed()
 bool ControllerAgent::run_action(typename AsyncRunner<Action>::Id id, Action action)
 {
     bool ret = false;
-
-    bool notify = false;
-    {
-        std::unique_lock lock { focus_ids_mutex_ };
-        notify = focus_ids_.erase(id) > 0;
-    }
+    const bool notify = action.notify;
 
     const json::value cb_detail = {
         { "ctrl_id", id },
@@ -1179,6 +1219,10 @@ bool ControllerAgent::run_action(typename AsyncRunner<Action>::Id id, Action act
         ret = handle_screencap();
         break;
 
+    case Action::Type::bind_target:
+        ret = handle_bind_target(std::get<MAA_CTRL_UNIT_NS::BindTargetParam>(action.param));
+        break;
+
     case Action::Type::start_app:
         ret = handle_start_app(std::get<AppParam>(action.param));
         break;
@@ -1242,6 +1286,7 @@ cv::Point ControllerAgent::preproc_touch_point(const cv::Point& p)
 
 bool ControllerAgent::postproc_screenshot(const cv::Mat& raw)
 {
+    std::unique_lock lock(image_mutex_);
     if (raw.empty()) {
         image_ = cv::Mat();
         LogError << "Empty screenshot";

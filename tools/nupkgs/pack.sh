@@ -21,4 +21,17 @@ for nuspec in Maa.Framework.Runtime*.nuspec; do
     nuget pack "${nuspec}" \
         -Verbosity detailed \
         -Properties "version=${version//-post/};year=$(date +%Y);branch=$(git rev-parse --abbrev-ref HEAD);commit=$(git rev-parse HEAD);root_path=..\.."
+    case "$rid" in
+        win-x64|win-arm64)
+            python - "${pid}".*.nupkg <<'PY'
+import sys
+import zipfile
+
+for path in sys.argv[1:]:
+    with zipfile.ZipFile(path) as package:
+        if "bin/MaaControllerProvider.exe" not in package.namelist():
+            sys.exit(f"{path}: missing bin/MaaControllerProvider.exe")
+PY
+            ;;
+    esac
 done

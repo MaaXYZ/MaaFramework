@@ -38,24 +38,6 @@ MAA_CTRL_UNIT_NS_BEGIN
 // loop 等待与持锁
 // ---------------------------------------------------------------------------
 
-// 需持 loop 锁调用; 唤醒可能不来自目标事件, 谓词不成立就继续等
-template <typename Pred>
-static bool loop_wait_until(pw_thread_loop* loop, int timeout_sec, Pred pred)
-{
-    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(timeout_sec);
-    while (!pred()) {
-        auto remain = deadline - std::chrono::steady_clock::now();
-        if (remain <= std::chrono::seconds(0)) {
-            return pred();
-        }
-        int remain_sec = std::max(1, static_cast<int>(std::chrono::duration_cast<std::chrono::seconds>(remain).count()));
-        if (pw_thread_loop_timed_wait(loop, remain_sec) < 0) {
-            return pred();
-        }
-    }
-    return true;
-}
-
 // RAII 持锁: 析构解锁兜底所有返回路径; unlock() 可提前释放 (幂等)
 class LoopLocker
 {
@@ -75,6 +57,24 @@ public:
 
     LoopLocker(const LoopLocker&) = delete;
     LoopLocker& operator=(const LoopLocker&) = delete;
+
+    // 需持 loop 锁调用; 唤醒可能不来自目标事件, 谓词不成立就继续等
+    template <typename Pred>
+    bool wait_until(int timeout_sec, Pred pred) const
+    {
+        auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(timeout_sec);
+        while (!pred()) {
+            auto remain = deadline - std::chrono::steady_clock::now();
+            if (remain <= std::chrono::seconds(0)) {
+                return pred();
+            }
+            int remain_sec = std::max(1, static_cast<int>(std::chrono::duration_cast<std::chrono::seconds>(remain).count()));
+            if (pw_thread_loop_timed_wait(loop_, remain_sec) < 0) {
+                return pred();
+            }
+        }
+        return true;
+    }
 
     void unlock()
     {
@@ -172,24 +172,6 @@ static void parse_video_format(const struct spa_pod* param, uint32_t& width, uin
 // 缓冲区 CPU 映射
 // ---------------------------------------------------------------------------
 
-// CPU 读 dma-buf 映射前后必须用 DMA_BUF_IOCTL_SYNC 成对打括号:
-// 驱动对 buffer 可能给缓存映射, 不显式同步会读到设备未写完的残帧 (实测出现过)
-static bool dma_buf_sync_access(int fd, bool start)
-{
-    struct dma_buf_sync sync = {
-        .flags = static_cast<__u64>(DMA_BUF_SYNC_READ | (start ? DMA_BUF_SYNC_START : DMA_BUF_SYNC_END)),
-    };
-    if (ioctl(fd, DMA_BUF_IOCTL_SYNC, &sync) < 0) {
-        static bool warned = false;
-        if (!warned) {
-            warned = true;
-            LogWarn << "DMA_BUF_IOCTL_SYNC failed: " << strerror(errno);
-        }
-        return false;
-    }
-    return true;
-}
-
 // RAII: mmap 与 DMA_BUF_IOCTL_SYNC 括号的成对管理, 失败时 ptr() 为空
 class ScopedBufferMap
 {
@@ -224,7 +206,7 @@ public:
             }
             else {
                 fd_ = data.fd;
-                synced_ = dma_buf_sync_access(data.fd, true);
+                synced_ = dma_buf_sync_access(true);
             }
         }
         else {
@@ -239,7 +221,7 @@ public:
         }
         // 读完后先 END 同步再 munmap, 保证 ioctl 括号成对
         if (synced_) {
-            dma_buf_sync_access(fd_, false);
+            dma_buf_sync_access(false);
         }
         munmap(ptr_, size_);
     }
@@ -250,6 +232,24 @@ public:
     void* ptr() const { return ptr_; }
 
 private:
+    // CPU 读 dma-buf 映射前后必须用 DMA_BUF_IOCTL_SYNC 成对打括号:
+    // 驱动对 buffer 可能给缓存映射, 不显式同步会读到设备未写完的残帧 (实测出现过)
+    bool dma_buf_sync_access(bool start) const
+    {
+        struct dma_buf_sync sync = {
+            .flags = static_cast<__u64>(DMA_BUF_SYNC_READ | (start ? DMA_BUF_SYNC_START : DMA_BUF_SYNC_END)),
+        };
+        if (ioctl(fd_, DMA_BUF_IOCTL_SYNC, &sync) < 0) {
+            static bool warned = false;
+            if (!warned) {
+                warned = true;
+                LogWarn << "DMA_BUF_IOCTL_SYNC failed: " << strerror(errno);
+            }
+            return false;
+        }
+        return true;
+    }
+
     void* ptr_ = nullptr;
     int fd_ = -1;
     size_t size_ = 0;
@@ -378,7 +378,7 @@ bool PipeWireScreencap::init()
     bool negotiated = false;
     {
         LoopLocker lock(pw_thread_loop_);
-        negotiated = loop_wait_until(pw_thread_loop_, kNegotiationTimeoutSec, [this]() { return frame_width_ > 0 && frame_height_ > 0; });
+        negotiated = lock.wait_until(kNegotiationTimeoutSec, [this]() { return frame_width_ > 0 && frame_height_ > 0; });
     }
     if (!negotiated) {
         // close_internal 会等 loop 线程退出, 不能在持锁状态下调用
@@ -418,17 +418,6 @@ void PipeWireScreencap::inactive()
 // Screencap
 // ===========================================================================
 
-// 需持 loop 锁调用; 置位 frame_wanted_ 等新帧, 超时取消请求
-bool PipeWireScreencap::wait_for_frame_locked(int timeout_sec)
-{
-    frame_wanted_ = true;
-    bool got_frame = loop_wait_until(pw_thread_loop_, timeout_sec, [this]() { return !frame_wanted_; });
-    if (!got_frame) {
-        frame_wanted_ = false;
-    }
-    return got_frame;
-}
-
 bool PipeWireScreencap::screencap(cv::Mat& image)
 {
     if (!connected_) {
@@ -443,7 +432,9 @@ bool PipeWireScreencap::screencap(cv::Mat& image)
     // 每次截图都需新帧, 上一帧仅作超时回退
     static constexpr int kFrameTimeoutSec = 3;
     static constexpr int kMaxConsecutiveFrameTimeouts = 3;
-    if (!wait_for_frame_locked(kFrameTimeoutSec)) {
+    frame_wanted_ = true;
+    if (!lock.wait_until(kFrameTimeoutSec, [this]() { return !frame_wanted_; })) {
+        frame_wanted_ = false;
         if (!connected_) {
             LogError << "PipeWire connection lost while waiting for frame";
             return false;

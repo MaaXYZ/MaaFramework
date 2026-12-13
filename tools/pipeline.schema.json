@@ -706,10 +706,10 @@
         },
         "jsonTargetList": {
             "type": "array",
+            "minItems": 1,
             "items": {
                 "$ref": "#/$defs/jsonTarget"
-            },
-            "default": []
+            }
         },
         "jsonTargetOrList": {
             "anyOf": [
@@ -721,6 +721,22 @@
                 }
             ],
             "default": true
+        },
+        "jsonPointMethod": {
+            "type": "string",
+            "enum": [
+                "Gaussian",
+                "Uniform",
+                "UniformInset",
+                "Center"
+            ],
+            "enumDescriptions": [
+                "中心附近命中概率更高的高斯随机点。",
+                "矩形内每个像素等概率。",
+                "左右各留出四分之一宽度，上下各留出四分之一高度（向下取整），在剩余矩形内均匀取点。",
+                "矩形中心像素。"
+            ],
+            "default": "Gaussian"
         },
         "jsonInt32OrStringOrList": {
             "anyOf": [
@@ -1185,6 +1201,17 @@
         "Ocr": {
             "type": "object",
             "properties": {
+                "engine": {
+                    "title": "Engine Property",
+                    "description": "OCR 引擎。可选，默认 Default（PPOCR），推荐用于常规场景。WeChatOCR 在大多数场景下效果不如 PPOCR，仅供少数特殊场景按实际效果尝试。",
+                    "type": "string",
+                    "enum": [
+                        "Default",
+                        "WeChatOCR"
+                    ],
+                    "default": "Default",
+                    "markdownDescription": "*string*\n\nOCR 引擎。可选，默认 `Default`（PPOCR），推荐用于常规场景。`WeChatOCR` 在大多数场景下效果不如 PPOCR，仅供少数特殊场景按实际效果尝试。\n\n`WeChatOCR` 支持 Windows x64 和 Linux x64，需在本地 Resource 加载资源前配置。要求 `only_rec: false`、`model` 为空，且不参与 batch 优化。`score: -1` 表示置信度未知，仅在 `threshold: 0` 时允许通过。"
+                },
                 "roi": {
                     "$ref": "#/$defs/TemplateMatch/properties/roi"
                 },
@@ -1196,6 +1223,18 @@
                     "description": "期望的结果，支持正则。可选，默认匹配所有结果。",
                     "$ref": "#/$defs/jsonRegexOrList",
                     "markdownDescription": "*string* | *list<string, >*\n\n期望的结果，支持正则。可选，默认匹配所有结果。"
+                },
+                "condition": {
+                    "title": "Condition Property",
+                    "description": "数值比较条件，如 $2 > 50 或 $1 == $2。$0 为整个正则匹配，$1、$2 等为捕获组。可选，空字符串表示不比较。",
+                    "type": "string",
+                    "default": "",
+                    "examples": [
+                        "$2 > 50",
+                        "$1 == $2",
+                        "$0 >= -1.5"
+                    ],
+                    "markdownDescription": "*string*\n\n数值比较条件，格式为 `数字或捕获组 比较符 数字或捕获组`，支持 `>`、`>=`、`<`、`<=`、`==`、`!=`。可选，空字符串表示不比较。\n\n`$0` 为整个正则匹配，`$1`、`$2` 等为捕获组；未设置 `expected` 或其为空列表时，`$0` 为完整 OCR 文本。对 `replace` 后的文本进行匹配和数值比较，捕获组不存在、未匹配或不能完整转换为有限数值时视为未命中。条件格式错误时加载失败。"
                 },
                 "threshold": {
                     "title": "Threshold Property",
@@ -1247,6 +1286,26 @@
                     "description": "颜色过滤。填写某个 ColorMatch 节点名，先使用该节点的颜色参数对图像进行二值化，再送入 OCR 识别。可选，默认为空。",
                     "type": "string",
                     "markdownDescription": "*string*\n\n颜色过滤。填写某个 `ColorMatch` 节点名，先使用该节点的颜色参数（`method`、`lower`、`upper`）对图像进行二值化，再送入 OCR 识别。可选，默认为空。\n\n仅使用该节点的颜色二值化逻辑，不依赖其 `count`、`order_by` 等结果参数。\n\n设置了该字段的 OCR 节点不参与 batch 优化。"
+                }
+            },
+            "if": {
+                "required": [
+                    "engine"
+                ],
+                "properties": {
+                    "engine": {
+                        "const": "WeChatOCR"
+                    }
+                }
+            },
+            "then": {
+                "properties": {
+                    "only_rec": {
+                        "const": false
+                    },
+                    "model": {
+                        "const": ""
+                    }
                 }
             }
         },
@@ -1933,6 +1992,13 @@
                         }
                     ]
                 },
+                "engine": {
+                    "anyOf": [
+                        {
+                            "$ref": "#/$defs/Ocr/properties/engine"
+                        }
+                    ]
+                },
                 "model": {
                     "anyOf": [
                         {
@@ -2281,13 +2347,18 @@
                     "title": "Target Property",
                     "description": "点击目标的位置。可选，默认 true 。",
                     "$ref": "#/$defs/jsonTarget",
-                    "markdownDescription": "*true* | *string* | *array<int, 2>* | *array<int, 4>*\n\n点击目标的位置。可选，默认 true 。\n\n- *true*: 目标为本节点中刚刚识别到的位置（即自身）。\n\n- *string*: 填写节点名，目标为之前执行过的某节点识别到的位置。也支持 `[Anchor]锚点名` 格式引用锚点对应的节点。若引用的前置节点或锚点识别结果为空，则视为动作失败。\n\n- *array<int, 2>*: 固定坐标点 [x, y]。\n\n- *array<int, 4>*: 固定坐标区域 [x, y, w, h]，会在矩形内随机选取一点（越靠近中心概率越高，边缘概率相对较低），若希望全屏可设为 [0, 0, 0, 0] 。"
+                    "markdownDescription": "*true* | *string* | *array<int, 2>* | *array<int, 4>*\n\n点击目标的位置。可选，默认 true 。\n\n- *true*: 目标为本节点中刚刚识别到的位置（即自身）。\n\n- *string*: 填写节点名，目标为之前执行过的某节点识别到的位置。也支持 `[Anchor]锚点名` 格式引用锚点对应的节点。若引用的前置节点或锚点识别结果为空，则视为动作失败。\n\n- *array<int, 2>*: 固定坐标点 [x, y]。\n\n- *array<int, 4>*: 固定坐标区域 [x, y, w, h]，由 `target_method` 选择矩形内的点，若希望全屏可设为 [0, 0, 0, 0] 。"
                 },
                 "target_offset": {
                     "title": "Target Offset Property",
                     "description": "在 `target` 的基础上额外移动再作为点击目标，四个值分别相加。可选，默认 [0, 0, 0, 0] 。",
                     "$ref": "#/$defs/jsonRect",
                     "markdownDescription": "*array<int, 4>*\n\n在 `target` 的基础上额外移动再作为点击目标，四个值分别相加。可选，默认 [0, 0, 0, 0] 。"
+                },
+                "target_method": {
+                    "title": "Target Method Property",
+                    "description": "应用偏移后，在目标矩形内取点的方法。默认 Gaussian。",
+                    "$ref": "#/$defs/jsonPointMethod"
                 },
                 "contact": {
                     "title": "Contact Property",
@@ -2342,13 +2413,18 @@
                     "title": "Target Property",
                     "description": "长按目标的位置。可选，默认 true 。",
                     "$ref": "#/$defs/jsonTarget",
-                    "markdownDescription": "*true* | *string* | *array<int, 2>* | *array<int, 4>*\n\n长按目标的位置。可选，默认 true 。\n\n- *true*: 目标为本节点中刚刚识别到的位置（即自身）。\n\n- *string*: 填写节点名，目标为之前执行过的某节点识别到的位置。也支持 `[Anchor]锚点名` 格式引用锚点对应的节点。若引用的前置节点或锚点识别结果为空，则视为动作失败。\n\n- *array<int, 2>*: 固定坐标点 [x, y]。\n\n- *array<int, 4>*: 固定坐标区域 [x, y, w, h]，会在矩形内随机选取一点（越靠近中心概率越高，边缘概率相对较低），若希望全屏可设为 [0, 0, 0, 0] 。"
+                    "markdownDescription": "*true* | *string* | *array<int, 2>* | *array<int, 4>*\n\n长按目标的位置。可选，默认 true 。\n\n- *true*: 目标为本节点中刚刚识别到的位置（即自身）。\n\n- *string*: 填写节点名，目标为之前执行过的某节点识别到的位置。也支持 `[Anchor]锚点名` 格式引用锚点对应的节点。若引用的前置节点或锚点识别结果为空，则视为动作失败。\n\n- *array<int, 2>*: 固定坐标点 [x, y]。\n\n- *array<int, 4>*: 固定坐标区域 [x, y, w, h]，由 `target_method` 选择矩形内的点，若希望全屏可设为 [0, 0, 0, 0] 。"
                 },
                 "target_offset": {
                     "title": "Target Offset Property",
                     "description": "在 `target` 的基础上额外移动再作为长按目标，四个值分别相加。可选，默认 [0, 0, 0, 0] 。",
                     "$ref": "#/$defs/jsonRect",
                     "markdownDescription": "*array<int, 4>*\n\n在 `target` 的基础上额外移动再作为长按目标，四个值分别相加。可选，默认 [0, 0, 0, 0] 。"
+                },
+                "target_method": {
+                    "title": "Target Method Property",
+                    "description": "应用偏移后，在目标矩形内取点的方法。默认 Gaussian。",
+                    "$ref": "#/$defs/jsonPointMethod"
                 },
                 "duration": {
                     "title": "Duration Property",
@@ -2410,7 +2486,7 @@
                     "title": "Begin Property",
                     "description": "滑动起点。可选，默认 true 。",
                     "$ref": "#/$defs/jsonTarget",
-                    "markdownDescription": "*true* | *string* | *array<int, 2>* | *array<int, 4>*\n\n滑动起点。可选，默认 true 。\n\n- *true*: 目标为本节点中刚刚识别到的位置（即自身）。\n\n- *string*: 填写节点名，目标为之前执行过的某节点识别到的位置。也支持 `[Anchor]锚点名` 格式引用锚点对应的节点。若引用的前置节点或锚点识别结果为空，则视为动作失败。\n\n- *array<int, 2>*: 固定坐标点 [x, y]。\n\n- *array<int, 4>*: 固定坐标区域 [x, y, w, h]，会在矩形内随机选取一点（越靠近中心概率越高，边缘概率相对较低），若希望全屏可设为 [0, 0, 0, 0] 。"
+                    "markdownDescription": "*true* | *string* | *array<int, 2>* | *array<int, 4>*\n\n滑动起点。可选，默认 true 。\n\n- *true*: 目标为本节点中刚刚识别到的位置（即自身）。\n\n- *string*: 填写节点名，目标为之前执行过的某节点识别到的位置。也支持 `[Anchor]锚点名` 格式引用锚点对应的节点。若引用的前置节点或锚点识别结果为空，则视为动作失败。\n\n- *array<int, 2>*: 固定坐标点 [x, y]。\n\n- *array<int, 4>*: 固定坐标区域 [x, y, w, h]，由 `begin_method` 选择矩形内的点，若希望全屏可设为 [0, 0, 0, 0] 。"
                 },
                 "begin_offset": {
                     "title": "Begin Offset Property",
@@ -2418,17 +2494,27 @@
                     "$ref": "#/$defs/jsonRect",
                     "markdownDescription": "*array<int, 4>*\n\n在 `begin` 的基础上额外移动再作为起点，四个值分别相加。可选，默认 [0, 0, 0, 0] 。"
                 },
+                "begin_method": {
+                    "title": "Begin Method Property",
+                    "description": "应用偏移后，在滑动起点矩形内取点的方法。默认 Gaussian。",
+                    "$ref": "#/$defs/jsonPointMethod"
+                },
                 "end": {
                     "title": "End Property",
                     "description": "滑动终点。可选，默认 true 。",
                     "$ref": "#/$defs/jsonTargetOrList",
-                    "markdownDescription": "*true* | *string* | *array<int, 2>* | *array<int, 4>* | *list<true | string | array<int, 2> | array<int, 4>>*\n\n滑动终点。可选，默认 true 。\n\n- *true*: 目标为本节点中刚刚识别到的位置（即自身）。\n\n- *string*: 填写节点名，目标为之前执行过的某节点识别到的位置。也支持 `[Anchor]锚点名` 格式引用锚点对应的节点。若引用的前置节点或锚点识别结果为空，则视为动作失败。\n\n- *array<int, 2>*: 固定坐标点 [x, y]。\n\n- *array<int, 4>*: 固定坐标区域 [x, y, w, h]，会在矩形内随机选取一点（越靠近中心概率越高，边缘概率相对较低），若希望全屏可设为 [0, 0, 0, 0] 。\n\n- *list<...>*: v4.5.x 版本新增支持，可配置滑动途径点，列表内各项不抬手连续滑动。"
+                    "markdownDescription": "*true* | *string* | *array<int, 2>* | *array<int, 4>* | *list<true | string | array<int, 2> | array<int, 4>>*\n\n滑动终点。可选，默认 true 。\n\n- *true*: 目标为本节点中刚刚识别到的位置（即自身）。\n\n- *string*: 填写节点名，目标为之前执行过的某节点识别到的位置。也支持 `[Anchor]锚点名` 格式引用锚点对应的节点。若引用的前置节点或锚点识别结果为空，则视为动作失败。\n\n- *array<int, 2>*: 固定坐标点 [x, y]。\n\n- *array<int, 4>*: 固定坐标区域 [x, y, w, h]，由 `end_method` 选择矩形内的点，若希望全屏可设为 [0, 0, 0, 0] 。\n\n- *list<...>*: v4.5.x 版本新增支持，可配置滑动途径点，列表内各项不抬手连续滑动。"
                 },
                 "end_offset": {
                     "title": "End Offset Property",
                     "description": "在 `end` 的基础上额外移动再作为终点，四个值分别相加。可选，默认 [0, 0, 0, 0] 。",
                     "$ref": "#/$defs/jsonRectOrList",
                     "markdownDescription": "*array<int, 4>* | *list<array<int, 4>>*\n\n在 `end` 的基础上额外移动再作为终点，四个值分别相加。可选，默认 [0, 0, 0, 0] 。"
+                },
+                "end_method": {
+                    "title": "End Method Property",
+                    "description": "应用偏移后，在滑动的所有途经点和终点矩形内使用同一种方法取点。默认 Gaussian。",
+                    "$ref": "#/$defs/jsonPointMethod"
                 },
                 "duration": {
                     "title": "Duration Property",
@@ -2439,9 +2525,9 @@
                 },
                 "end_hold": {
                     "title": "End Hold Property",
-                    "description": "滑动到终点后，额外等待一定时间再抬起，单位 ms。可选，默认 0。",
+                    "description": "到达每段终点后等待的毫秒数，等待结束后继续移动或抬起。列表较短时，后续终点沿用最后一项。可选，默认 0。",
                     "$ref": "#/$defs/jsonUInt32OrList",
-                    "markdownDescription": "*uint* | *list<uint,>*\n\n滑动到终点后，额外等待一定时间再抬起，单位 ms。可选，默认 0。",
+                    "markdownDescription": "*uint* | *list<uint,>*\n\n到达每段终点后等待的毫秒数，等待结束后继续移动或抬起。列表较短时，后续终点沿用最后一项。可选，默认 0。",
                     "default": 0
                 },
                 "only_hover": {
@@ -2530,7 +2616,7 @@
                     "title": "Swipes Property",
                     "description": "多个滑动的数组。必选。",
                     "$ref": "#/$defs/SwipeList",
-                    "markdownDescription": "*list<object,>*\n\n多个滑动的数组。必选。\n\n数组元素顺序没有影响，只基于 `starting` 确定顺序。"
+                    "markdownDescription": "*list<object,>*\n\n多个滑动的数组。必选。\n\n每条滑动按 `starting` 指定的时间开始。使用同一触点编号的路径，其时段（含各段 `end_hold`）必须互不重叠。"
                 }
             },
             "anyOf": [
@@ -2595,13 +2681,18 @@
                     "title": "Target Property",
                     "description": "触控目标的位置。可选，默认 true 。",
                     "$ref": "#/$defs/jsonTarget",
-                    "markdownDescription": "*true* | *string* | *array<int, 4>*\n\n触控目标的位置。可选，默认 true 。\n\n- *true*: 目标为本节点中刚刚识别到的位置（即自身）。\n\n- *string*: 填写节点名，目标为之前执行过的某节点识别到的位置。也支持 `[Anchor]锚点名` 格式引用锚点对应的节点。若引用的前置节点或锚点识别结果为空，则视为动作失败。\n\n- *array<int, 4>*: 目标为固定坐标区域内随机一点，[x, y, w, h]，若希望全屏可设为 [0, 0, 0, 0] 。"
+                    "markdownDescription": "*true* | *string* | *array<int, 2>* | *array<int, 4>*\n\n触控目标的位置。可选，默认 true 。\n\n- *true*: 目标为本节点中刚刚识别到的位置（即自身）。\n\n- *string*: 填写节点名，目标为之前执行过的某节点识别到的位置。也支持 `[Anchor]锚点名` 格式引用锚点对应的节点。若引用的前置节点或锚点识别结果为空，则视为动作失败。\n\n- *array<int, 2>*: 固定坐标点 [x, y]。\n\n- *array<int, 4>*: 固定坐标区域 [x, y, w, h]，由 `target_method` 选择矩形内的点，若希望全屏可设为 [0, 0, 0, 0] 。"
                 },
                 "target_offset": {
                     "title": "Target Offset Property",
                     "description": "在 `target` 的基础上额外移动再作为触控目标，四个值分别相加。可选，默认 [0, 0, 0, 0] 。",
                     "$ref": "#/$defs/jsonRect",
                     "markdownDescription": "*array<int, 4>*\n\n在 `target` 的基础上额外移动再作为触控目标，四个值分别相加。可选，默认 [0, 0, 0, 0] 。"
+                },
+                "target_method": {
+                    "title": "Target Method Property",
+                    "description": "应用偏移后，在目标矩形内取点的方法。默认 Gaussian。",
+                    "$ref": "#/$defs/jsonPointMethod"
                 },
                 "pressure": {
                     "title": "Pressure Property",
@@ -2728,13 +2819,18 @@
                     "title": "Target Property",
                     "description": "滚动目标的位置，鼠标会先移动到该位置再进行滚动。可选，默认 true 。",
                     "$ref": "#/$defs/jsonTarget",
-                    "markdownDescription": "*true* | *string* | *array<int, 4>*\n\n滚动目标的位置，鼠标会先移动到该位置再进行滚动。可选，默认 true 。\n\n- *true*: 目标为本节点中刚刚识别到的位置（即自身）。\n\n- *string*: 填写节点名，目标为之前执行过的某节点识别到的位置。也支持 `[Anchor]锚点名` 格式引用锚点对应的节点。若引用的前置节点或锚点识别结果为空，则视为动作失败。\n\n- *array<int, 4>*: 目标为固定坐标区域内随机一点，[x, y, w, h]，若希望全屏可设为 [0, 0, 0, 0] 。"
+                    "markdownDescription": "*true* | *string* | *array<int, 2>* | *array<int, 4>*\n\n滚动目标的位置，鼠标会先移动到该位置再进行滚动。可选，默认 true 。\n\n- *true*: 目标为本节点中刚刚识别到的位置（即自身）。\n\n- *string*: 填写节点名，目标为之前执行过的某节点识别到的位置。也支持 `[Anchor]锚点名` 格式引用锚点对应的节点。若引用的前置节点或锚点识别结果为空，则视为动作失败。\n\n- *array<int, 2>*: 固定坐标点 [x, y]。\n\n- *array<int, 4>*: 固定坐标区域 [x, y, w, h]，由 `target_method` 选择矩形内的点，若希望全屏可设为 [0, 0, 0, 0] 。"
                 },
                 "target_offset": {
                     "title": "Target Offset Property",
                     "description": "在 `target` 的基础上额外移动再作为滚动目标，四个值分别相加。可选，默认 [0, 0, 0, 0] 。",
                     "$ref": "#/$defs/jsonRect",
                     "markdownDescription": "*array<int, 4>*\n\n在 `target` 的基础上额外移动再作为滚动目标，四个值分别相加。可选，默认 [0, 0, 0, 0] 。"
+                },
+                "target_method": {
+                    "title": "Target Method Property",
+                    "description": "应用偏移后，在目标矩形内取点的方法。默认 Gaussian。",
+                    "$ref": "#/$defs/jsonPointMethod"
                 },
                 "dx": {
                     "title": "Scroll Dx Property",
@@ -3105,6 +3201,74 @@
                 }
             }
         },
+        "BindTarget": {
+            "type": "object",
+            "properties": {
+                "win32": {
+                    "title": "Win32 Target",
+                    "type": "object",
+                    "properties": {
+                        "method": {
+                            "title": "Win32 Target Method",
+                            "description": "Window 按正则表达式查找窗口，Desktop 绑定整个桌面。",
+                            "enum": [
+                                "Window",
+                                "Desktop"
+                            ],
+                            "default": "Window"
+                        },
+                        "class_regex": {
+                            "title": "Window Class Regex",
+                            "description": "用于搜索窗口类名的正则表达式。",
+                            "$ref": "#/$defs/jsonRegex"
+                        },
+                        "window_regex": {
+                            "title": "Window Title Regex",
+                            "description": "用于搜索窗口标题的正则表达式。",
+                            "$ref": "#/$defs/jsonRegex"
+                        }
+                    },
+                    "$ref": "#/$defs/jsonComments",
+                    "unevaluatedProperties": false
+                },
+                "bind_timeout": {
+                    "title": "Bind Timeout",
+                    "description": "等待目标出现的最长毫秒数。0 表示只查找一次。",
+                    "default": 20000,
+                    "$ref": "#/$defs/jsonNInt32"
+                }
+            }
+        },
+        "BindTargetV1": {
+            "properties": {
+                "action": {
+                    "const": "BindTarget"
+                }
+            },
+            "allOf": [
+                {
+                    "$ref": "#/$defs/BindTarget"
+                }
+            ]
+        },
+        "BindTargetV2": {
+            "properties": {
+                "type": {
+                    "const": "BindTarget"
+                },
+                "param": {
+                    "unevaluatedProperties": false,
+                    "allOf": [
+                        {
+                            "$ref": "#/$defs/BindTarget"
+                        },
+                        {
+                            "$ref": "#/$defs/jsonComments"
+                        }
+                    ]
+                }
+            }
+        },
         "StartApp": {
             "type": "object",
             "properties": {
@@ -3330,9 +3494,9 @@
             "properties": {
                 "cmd": {
                     "title": "Shell Command Property",
-                    "description": "要执行的 shell 命令。必选。仅对 ADB 控制器有效。",
+                    "description": "要执行的 shell 命令。必选。对 ADB、HarmonyOS 控制器以及实现了 shell 的自定义控制器有效。",
                     "type": "string",
-                    "markdownDescription": "*string*\n\n要执行的 shell 命令。必选。\n\n例如 `getprop ro.build.version.sdk` 或 `settings put global animator_duration_scale 0`。\n\n> 注意：此动作仅对 ADB 控制器有效。"
+                    "markdownDescription": "*string*\n\n要执行的 shell 命令。必选。\n\n例如 `getprop ro.build.version.sdk` 或 `settings put global animator_duration_scale 0`。\n\n> 注意：此动作对 ADB、HarmonyOS 控制器以及实现了 `shell` 的自定义控制器有效。"
                 },
                 "shell_timeout": {
                     "title": "Shell Timeout Property",
@@ -3573,6 +3737,7 @@
                 "KeyDown",
                 "KeyUp",
                 "InputText",
+                "BindTarget",
                 "StartApp",
                 "StopApp",
                 "StopTask",
@@ -3615,6 +3780,9 @@
                             "$ref": "#/$defs/CustomAction/properties/target_offset"
                         }
                     ]
+                },
+                "target_method": {
+                    "$ref": "#/$defs/Click/properties/target_method"
                 },
                 "contact": {
                     "anyOf": [
@@ -3669,6 +3837,9 @@
                         }
                     ]
                 },
+                "begin_method": {
+                    "$ref": "#/$defs/Swipe/properties/begin_method"
+                },
                 "end": {
                     "anyOf": [
                         {
@@ -3682,6 +3853,9 @@
                             "$ref": "#/$defs/Swipe/properties/end_offset"
                         }
                     ]
+                },
+                "end_method": {
+                    "$ref": "#/$defs/Swipe/properties/end_method"
                 },
                 "swipes": {
                     "anyOf": [
@@ -3712,6 +3886,12 @@
                             "$ref": "#/$defs/InputText/properties/input_text"
                         }
                     ]
+                },
+                "win32": {
+                    "$ref": "#/$defs/BindTarget/properties/win32"
+                },
+                "bind_timeout": {
+                    "$ref": "#/$defs/BindTarget/properties/bind_timeout"
                 },
                 "package": {
                     "anyOf": [
@@ -4108,6 +4288,9 @@
                     "$ref": "#/$defs/InputTextV1"
                 },
                 {
+                    "$ref": "#/$defs/BindTargetV1"
+                },
+                {
                     "$ref": "#/$defs/StartAppV1"
                 },
                 {
@@ -4193,6 +4376,9 @@
                         },
                         {
                             "$ref": "#/$defs/InputTextV2"
+                        },
+                        {
+                            "$ref": "#/$defs/BindTargetV2"
                         },
                         {
                             "$ref": "#/$defs/StartAppV2"
@@ -4372,7 +4558,7 @@
                     "title": "Action Property",
                     "description": "执行的动作。可选，默认 `DoNothing` 。",
                     "$ref": "#/$defs/ActionProperty",
-                    "markdownDescription": "*string* | *object* (v2)\n\n执行的动作。可选，默认 `DoNothing` 。\n\n可选的值：`DoNothing` | `Click` | `LongPress` | `Swipe` | `MultiSwipe` | `TouchDown` | `TouchMove` | `TouchUp` | `ClickKey` | `LongPressKey` | `KeyDown` | `KeyUp` | `InputText` | `StartApp` | `StopApp` | `StopTask` | `Command` | `Custom`\n\n详见 [动作类型](#动作类型)。"
+                    "markdownDescription": "*string* | *object* (v2)\n\n执行的动作。可选，默认 `DoNothing` 。\n\n可选的值：`DoNothing` | `Click` | `LongPress` | `Swipe` | `MultiSwipe` | `TouchDown` | `TouchMove` | `TouchUp` | `ClickKey` | `LongPressKey` | `KeyDown` | `KeyUp` | `InputText` | `BindTarget` | `StartApp` | `StopApp` | `StopTask` | `Command` | `Custom`\n\n详见 [动作类型](#动作类型)。"
                 },
                 "next": {
                     "title": "Next Property",

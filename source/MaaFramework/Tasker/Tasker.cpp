@@ -20,21 +20,27 @@ Tasker::Tasker()
     LogFunc;
 
     auto& plugin_mgr = MAA_GLOBAL_NS::PluginMgr::get_instance();
+    plugin_mgr.instance_created();
     LogInfo << VAR(plugin_mgr.get_names());
 
     for (const auto& sink : plugin_mgr.get_tasker_sinks()) {
-        add_sink(sink, this);
+        notifier_.add_plugin_sink(sink, this);
     }
     for (const auto& sink : plugin_mgr.get_ctx_sinks()) {
-        add_context_sink(sink, this);
+        context_notifier_.add_plugin_sink(sink, this);
     }
 
     task_runner_ = std::make_unique<AsyncRunner<TaskPtr>>(std::bind(&Tasker::run_task, this, std::placeholders::_1, std::placeholders::_2));
+    notifier_.notify_plugins(this, MaaMsg_Tasker_Created, json::object { });
 }
 
 Tasker::~Tasker()
 {
     LogFunc;
+
+    task_runner_->release();
+    notifier_.notify_plugins(this, MaaMsg_Tasker_Destroying, json::object { });
+    MAA_GLOBAL_NS::PluginMgr::get_instance().instance_destroyed();
 }
 
 bool Tasker::bind_resource(MaaResource* resource)
@@ -86,10 +92,6 @@ MaaTaskId Tasker::post_task(const std::string& entry, const json::value& pipelin
 {
     LogInfo << VAR(entry) << VAR(pipeline_override);
 
-    if (!check_stop()) {
-        return MaaInvalidId;
-    }
-
     auto task_ptr = std::make_shared<MAA_TASK_NS::PipelineTask>(entry, this);
     return post_task(std::move(task_ptr), pipeline_override);
 }
@@ -97,10 +99,6 @@ MaaTaskId Tasker::post_task(const std::string& entry, const json::value& pipelin
 MaaTaskId Tasker::post_recognition(const std::string& reco_type, const json::value& reco_param, const cv::Mat& image)
 {
     LogInfo << VAR(reco_type) << VAR(reco_param) << VAR(image);
-
-    if (!check_stop()) {
-        return MaaInvalidId;
-    }
 
     std::string entry = std::format("recognition/{}/{}", reco_type, make_uuid());
 
@@ -119,10 +117,6 @@ MaaTaskId Tasker::post_action(
 {
     LogInfo << VAR(action_type) << VAR(action_param) << VAR(box) << VAR(reco_detail);
 
-    if (!check_stop()) {
-        return MaaInvalidId;
-    }
-
     std::string entry = std::format("action/{}/{}", action_type, make_uuid());
 
     json::value pipeline_override;
@@ -138,8 +132,10 @@ MaaStatus Tasker::status(MaaTaskId task_id) const
         LogError << "task_runner is nullptr";
         return MaaStatus_Invalid;
     }
-    RunnerId runner_id = task_id_to_runner_id(task_id);
-    return static_cast<MaaStatus>(task_runner_->status(runner_id));
+    if (task_id_to_runner_id(task_id) == MaaInvalidId) {
+        return MaaStatus_Invalid;
+    }
+    return runtime_cache_.get_task_status(task_id);
 }
 
 MaaStatus Tasker::wait(MaaTaskId task_id) const
@@ -149,8 +145,18 @@ MaaStatus Tasker::wait(MaaTaskId task_id) const
         return MaaStatus_Invalid;
     }
     RunnerId runner_id = task_id_to_runner_id(task_id);
+    if (runner_id == MaaInvalidId) {
+        return MaaStatus_Invalid;
+    }
+    // A synchronous terminal sink is still on this worker's stack.
+    if (task_runner_->on_worker_thread()) {
+        auto result = runtime_cache_.get_task_status(task_id);
+        if (result != MaaStatus_Pending && result != MaaStatus_Running) {
+            return result;
+        }
+    }
     task_runner_->wait(runner_id);
-    return status(task_id);
+    return runtime_cache_.get_task_status(task_id);
 }
 
 bool Tasker::running() const
@@ -162,12 +168,11 @@ MaaTaskId Tasker::post_stop()
 {
     LogFunc;
 
-    need_to_stop_ = true;
-
-    if (task_runner_) {
-        if (task_runner_->running()) {
-            task_runner_->clear();
-        }
+    {
+        // Serialize admission with stopping. Leave queued jobs on the worker so
+        // their terminal callbacks run in order, before the stop request finishes.
+        std::unique_lock lock(task_id_mapping_mutex_);
+        ++stop_requests_;
         if (auto running_task = task_runner_->get_running()) {
             (*running_task)->post_stop();
         }
@@ -180,13 +185,24 @@ MaaTaskId Tasker::post_stop()
     }
 
     static const std::string kStopEntry = "MaaTaskerPostStop";
-    auto task_ptr = std::make_shared<MAA_TASK_NS::EmptyTask>(kStopEntry, this);
-    return post_task(std::move(task_ptr), json::object { });
+    auto stop = std::make_shared<MAA_TASK_NS::EmptyTask>(kStopEntry, this);
+    const auto id = post_task(stop, json::object { });
+    if (id == MaaInvalidId) {
+        std::unique_lock lock(task_id_mapping_mutex_);
+        if (task_runner_->running()) {
+            // Keep cancellation in effect until the previously admitted jobs have drained.
+            task_runner_->post(stop);
+        }
+        else {
+            --stop_requests_;
+        }
+    }
+    return id;
 }
 
 bool Tasker::stopping() const
 {
-    return need_to_stop_ && running();
+    return stop_requests_ != 0;
 }
 
 MAA_RES_NS::ResourceMgr* Tasker::resource() const
@@ -203,12 +219,20 @@ void Tasker::clear_cache()
 {
     LogTrace;
 
-    {
-        std::unique_lock lock(task_id_mapping_mutex_);
-        task_id_mapping_.clear();
-    }
+    // Serialize with post_task so a queued job cannot lose its initial detail.
+    std::unique_lock lock(task_id_mapping_mutex_);
+    std::set<MaaTaskId> retained_task_ids;
+    std::erase_if(task_id_mapping_, [this, &retained_task_ids](const auto& item) {
+        auto status = task_runner_->status(item.second);
+        if (status == AsyncRunner<TaskPtr>::Status::pending || status == AsyncRunner<TaskPtr>::Status::running) {
+            retained_task_ids.insert(item.first);
+            return false;
+        }
+        return true;
+    });
 
-    runtime_cache().clear();
+    runtime_cache().clear(retained_task_ids);
+    task_runner_->clear_completed();
 }
 
 std::optional<MAA_TASK_NS::TaskDetail> Tasker::get_task_detail(MaaTaskId task_id) const
@@ -302,12 +326,13 @@ MaaTaskId Tasker::post_task(TaskPtr task_ptr, const json::value& pipeline_overri
         return MaaInvalidId;
     }
 
-    runtime_cache_.set_task_detail(
-        task_id,
-        MAA_TASK_NS::TaskDetail { .task_id = task_id, .entry = task_ptr->entry(), .status = MaaStatus_Pending });
-
     std::unique_lock lock(task_id_mapping_mutex_);
+    if (stopping() && !task_ptr->is_stop_request()) {
+        LogError << "stopping, ignore new post";
+        return MaaInvalidId;
+    }
 
+    runtime_cache_.set_task_status(task_id, task_ptr->entry(), MaaStatus_Pending);
     RunnerId runner_id = task_runner_->post(task_ptr);
     task_id_mapping_.emplace(task_id, runner_id);
 
@@ -316,7 +341,7 @@ MaaTaskId Tasker::post_task(TaskPtr task_ptr, const json::value& pipeline_overri
 
 bool Tasker::run_task(RunnerId runner_id, TaskPtr task_ptr)
 {
-    if (!need_to_stop_) {
+    if (!stopping()) {
         MAA_LOG_NS::Logger::get_instance().flush();
     }
 
@@ -327,49 +352,56 @@ bool Tasker::run_task(RunnerId runner_id, TaskPtr task_ptr)
         return false;
     }
 
-    if (need_to_stop_) {
-        task_ptr->post_stop();
-    }
-
     MaaTaskId task_id = task_ptr->task_id();
+    const bool stop_request = task_ptr->is_stop_request();
+    if (stop_request) {
+        std::shared_lock lock(task_id_mapping_mutex_);
+        if (!task_id_mapping_.contains(task_id)) {
+            --stop_requests_;
+            return true;
+        }
+    }
     const std::string& entry = task_ptr->entry();
-    const json::value cb_detail = {
+    json::value cb_detail = {
         { "task_id", task_id },
         { "entry", entry },
         { "hash", resource_ ? resource_->get_hash() : std::string() },
         { "uuid", controller_ ? controller_->get_uuid() : std::string() },
     };
 
-    LogInfo << "task start:" << VAR(cb_detail);
+    bool succeeded = false;
+    if (stop_request || !stopping()) {
+        LogInfo << "task start:" << VAR(cb_detail);
+        runtime_cache_.set_task_status(task_id, entry, MaaStatus_Running);
+        notifier_.notify(this, MaaMsg_Tasker_Task_Starting, cb_detail);
 
-    {
-        // value_or 的默认值用于在 post 之后调用方手动 clear cache 了的情况
-        auto task_detail = runtime_cache_.get_task_detail(task_id).value_or(MAA_TASK_NS::TaskDetail { .task_id = task_id, .entry = entry });
-        task_detail.status = MaaStatus_Running;
-        runtime_cache_.set_task_detail(task_id, std::move(task_detail));
-    }
-    notifier_.notify(this, MaaMsg_Tasker_Task_Starting, cb_detail);
-
-    bool ret = task_ptr->run();
-
-    if (controller_) {
-        controller_->auto_release_pressed();
+        succeeded = task_ptr->run();
+        if (controller_) {
+            controller_->auto_release_pressed();
+        }
     }
 
-    LogInfo << "task end:" << VAR(cb_detail) << VAR(ret);
-    {
-        // value_or 的默认值用于 run 到一半调用方手动 clear cache 了的情况
-        auto task_detail = runtime_cache_.get_task_detail(task_id).value_or(MAA_TASK_NS::TaskDetail { .task_id = task_id, .entry = entry });
-        task_detail.status = ret ? MaaStatus_Succeeded : MaaStatus_Failed;
-        runtime_cache_.set_task_detail(task_id, std::move(task_detail));
+    std::unique_lock lock(task_id_mapping_mutex_);
+    if (stop_request) {
+        --stop_requests_;
     }
-    notifier_.notify(this, ret ? MaaMsg_Tasker_Task_Succeeded : MaaMsg_Tasker_Task_Failed, cb_detail);
+    const bool cancelled = !stop_request && stopping();
+    const MaaStatus result = cancelled ? MaaStatus_Cancelled : (succeeded ? MaaStatus_Succeeded : MaaStatus_Failed);
+    cb_detail["status"] = result;
+    cb_detail["reason"] = cancelled ? "cancelled" : task_ptr->termination_reason(succeeded);
+    runtime_cache_.set_task_status(task_id, entry, result);
+    lock.unlock();
+
+    LogInfo << "task end:" << VAR(cb_detail);
+    // Keep waking clients that subscribe by the legacy terminal names during the migration.
+    notifier_.notify(this, succeeded ? MaaMsg_Tasker_Task_Succeeded : MaaMsg_Tasker_Task_Failed, cb_detail);
 
     if (controller_ && !task_runner_->pending()) {
         controller_->wait(controller_->post_inactive());
     }
 
-    return ret;
+    MAA_LOG_NS::Logger::get_instance().cleanup();
+    return succeeded;
 }
 
 bool Tasker::override_pipeline(MaaTaskId task_id, const json::value& pipeline_override)
@@ -388,21 +420,6 @@ bool Tasker::override_pipeline(MaaTaskId task_id, const json::value& pipeline_ov
     }
 
     return (*task_ptr_opt)->override_pipeline(pipeline_override);
-}
-
-bool Tasker::check_stop()
-{
-    if (!need_to_stop_) {
-        return true;
-    }
-
-    if (running()) {
-        LogError << "stopping, ignore new post";
-        return false;
-    }
-
-    need_to_stop_ = false;
-    return true;
 }
 
 Tasker::RunnerId Tasker::task_id_to_runner_id(MaaTaskId task_id) const

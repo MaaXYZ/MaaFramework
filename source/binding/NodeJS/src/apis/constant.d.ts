@@ -1,6 +1,6 @@
 declare global {
     namespace maa {
-        const Status: Record<'Invalid' | 'Pending' | 'Running' | 'Succeeded' | 'Failed', Status>
+        const Status: Record<'Invalid' | 'Pending' | 'Running' | 'Succeeded' | 'Failed' | 'Cancelled', Status>
 
         /**
          * Adb screencap method flags.
@@ -21,7 +21,7 @@ declare global {
          * | RawByNetcat           | Fast       | Low           | Lossless |                                   |
          * | MinicapDirect         | Fast       | Low           | Lossy    |                                   |
          * | MinicapStream         | Very Fast  | Low           | Lossy    |                                   |
-         * | EmulatorExtras        | Very Fast  | Low           | Lossless | Emulators only: MuMu 12, LDPlayer 9 |
+         * | EmulatorExtras        | Very Fast  | Low           | Lossless | Emulators only: MuMu 12, LDPlayer 9, AVD, Androws, ModAVD |
          */
         const AdbScreencapMethod: Record<
             | 'EncodeToFileAndPull'
@@ -51,12 +51,21 @@ declare global {
          * | AdbShell             | Slow  | High          |                                       |
          * | MinitouchAndAdbKey   | Fast  | Medium        | Key press still uses AdbShell         |
          * | Maatouch             | Fast  | Medium        |                                       |
-         * | EmulatorExtras       | Fast  | Low           | Emulators only: MuMu 12               |
+         * | EmulatorExtras       | Fast  | Low           | Emulators only: MuMu 12, Androws, ModAVD       |
          */
         const AdbInputMethod: Record<
             'AdbShell' | 'MinitouchAndAdbKey' | 'Maatouch' | 'EmulatorExtras' | 'All' | 'Default',
             ScreencapOrInputMethods
         >
+
+        /** HarmonyOS HDC capture flags. SnapshotDisplayAndRecv is preferred before ScreenCap. */
+        const HarmonyOSScreencapMethod: Record<
+            'SnapshotDisplayAndRecv' | 'ScreenCap' | 'All' | 'Default',
+            ScreencapOrInputMethods
+        >
+
+        /** HarmonyOS HDC Shell input flags. Independent down/up primitives are unsupported. */
+        const HarmonyOSInputMethod: Record<'HdcShell' | 'All' | 'Default', ScreencapOrInputMethods>
 
         const IOSConnectionMethod: Record<'Auto' | 'USB' | 'WiFi', number>
 
@@ -191,10 +200,12 @@ declare global {
          * |-------------|---------------|--------------------|--------------------|----------------------------------|
          * | GlobalEvent | High          | Accessibility      | No                 |                                  |
          * | PostToPid   | Medium        | Accessibility      | Yes                |                                  |
+         * | Gesture     | Experimental  | Accessibility      | Yes                | Native iOS apps; contact 0 only  |
          */
         const MacOSInputMethod: Record<
             | 'GlobalEvent'
-            | 'PostToPid',
+            | 'PostToPid'
+            | 'Gesture',
             ScreencapOrInputMethods
         >
 
@@ -205,15 +216,18 @@ declare global {
          *
          * No default value. Client should choose one as default.
          *
-         * | Method    | Description                                                           |
-         * |-----------|-----------------------------------------------------------------------|
-         * | Wlr       | Screencap using `wlr-screencopy-unstable-v1` protocol                 |
-         * | PipeWire  | Screencap using PipeWire (portal fd or session-daemon node)           |
+         * | Method    | Description                                                       |
+         * |-----------|-------------------------------------------------------------------|
+         * | Wlr       | Screencap using `wlr-screencopy-unstable-v1` protocol (deprecated upstream, prefer ExtImage) |
+         * | ExtImage  | Screencap using `ext-image-copy-capture-v1` protocol              |
+         * | PipeWire  | Screencap using PipeWire (portal fd or session-daemon node)      |
+         * | Weston    | Output capture using the privileged `weston_capture_v1` protocol |
          */
         const LinuxScreencapMethod: Record<
             | 'Wlr'
             | 'ExtImage'
-            | 'PipeWire',
+            | 'PipeWire'
+            | 'Weston',
             ScreencapOrInputMethods
         >
 

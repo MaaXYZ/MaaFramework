@@ -5,3 +5,4 @@
   <files>
     <file src="buildTransitive/Maa.Framework.Runtime.win-arm64.targets" target="buildTransitive" />
     <file src="$root_path$\assets\MAA-win-aarch64\bin\**\*.dll*" target="bin" />
+    <file src="$root_path$\assets\MAA-win-aarch64\bin\MaaControllerProvider.exe" target="bin" />

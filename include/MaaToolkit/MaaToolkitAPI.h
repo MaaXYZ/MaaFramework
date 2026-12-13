@@ -9,3 +9,4 @@
 #include "IOSDevice/MaaToolkitIOSDevice.h"
 #include "MacOS/MaaToolkitMacOS.h"
 #include "Portal/MaaToolkitPortal.h"
+#include "Win32ChildSession/MaaToolkitWin32ChildSession.h"

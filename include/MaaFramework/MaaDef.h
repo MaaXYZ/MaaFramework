@@ -50,6 +50,7 @@ enum MaaStatusEnum
     MaaStatus_Succeeded = 3000,
     MaaStatus_Failed = 4000,
     // MaaStatus_Timeout = 5000,
+    MaaStatus_Cancelled = 6000,
 };
 
 typedef int32_t MaaLoggingLevel;
@@ -126,6 +127,15 @@ enum MaaGlobalOptionEnum
     /// value: size_t, eg: 4096; val_size: sizeof(size_t)
     /// default value is 4096
     MaaGlobalOption_RecoImageCacheLimit = 9,
+
+    /// Preserve recognition input PNGs. value: bool. Unset follows DebugMode.
+    MaaGlobalOption_RecoImageRaw = 10,
+    /// Generate recognition annotation images. value: bool. Unset follows SaveDraw/DebugMode and Debug-build defaults.
+    MaaGlobalOption_RecoImageDraws = 11,
+    /// Encoded recognition image byte limit per Tasker. value: size_t. Zero disables new image caching; default unlimited.
+    MaaGlobalOption_RecoImageCacheBytes = 12,
+    /// Include the effective pipeline in recognition/action notifications. value: bool; default false.
+    MaaGlobalOption_CaptureConfig = 13,
 };
 
 typedef MaaOption MaaResOption;
@@ -207,6 +217,15 @@ enum MaaResOptionEnum
     /// value: MaaInferenceExecutionProvider, eg: 0; val_size: sizeof(MaaInferenceExecutionProvider)
     /// default value is MaaInferenceExecutionProvider_Auto
     MaaResOption_InferenceExecutionProvider = 2,
+
+    /// Configure the optional WeChatOCR engine (Windows x64 and Linux x64).
+    /// value: UTF-8 JSON bytes; val_size excludes the optional terminating NUL.
+    /// Empty JSON {} enables SDK/runtime discovery. sdk_path is optional; runtime_dir and
+    /// ocr_path must be supplied together or both omitted. Explicit paths must be absolute.
+    /// Configure a local Resource before any MaaResourcePost* call; remote resources do not support it.
+    /// MaaResourceClear resets the configuration. Select engine="WeChatOCR" in OCR nodes.
+    /// Configuration options: https://github.com/MaaXYZ/WeChatOCR-SDK#readme
+    MaaResOption_WeChatOCR = 3,
 };
 
 typedef MaaOption MaaCtrlOption;
@@ -305,7 +324,7 @@ enum MaaTaskerOptionEnum
  * | RawByNetcat           | Fast       | Low           | Lossless |                                   |
  * | MinicapDirect         | Fast       | Low           | Lossy    |                                   |
  * | MinicapStream         | Very Fast  | Low           | Lossy    |                                   |
- * | EmulatorExtras        | Very Fast  | Low           | Lossless | Emulators only: MuMu 12, LDPlayer 9 |
+ * | EmulatorExtras        | Very Fast  | Low           | Lossless | Emulators only: MuMu 12, LDPlayer 9, AVD, Androws, ModAVD |
  */
 typedef uint64_t MaaAdbScreencapMethod;
 #define MaaAdbScreencapMethod_EncodeToFileAndPull 1ULL
@@ -338,7 +357,7 @@ typedef uint64_t MaaAdbScreencapMethod;
  * | AdbShell             | Slow  | High          |                                       |
  * | MinitouchAndAdbKey   | Fast  | Medium        | Key press still uses AdbShell         |
  * | Maatouch             | Fast  | Medium        |                                       |
- * | EmulatorExtras       | Fast  | Low           | Emulators only: MuMu 12               |
+ * | EmulatorExtras       | Fast  | Low           | Emulators only: MuMu 12, Androws, ModAVD       |
  */
 typedef uint64_t MaaAdbInputMethod;
 #define MaaAdbInputMethod_AdbShell 1ULL
@@ -349,6 +368,33 @@ typedef uint64_t MaaAdbInputMethod;
 #define MaaAdbInputMethod_None 0ULL
 #define MaaAdbInputMethod_All (~MaaAdbInputMethod_None)
 #define MaaAdbInputMethod_Default (MaaAdbInputMethod_All & (~MaaAdbInputMethod_EmulatorExtras))
+
+// MaaHarmonyOSScreencapMethod:
+/**
+ * @brief HarmonyOS screencap method flags.
+ *
+ * These flags select HDC CLI capture strategies. When both are enabled,
+ * SnapshotDisplayAndRecv is preferred and ScreenCap is the per-capture fallback.
+ */
+typedef uint64_t MaaHarmonyOSScreencapMethod;
+#define MaaHarmonyOSScreencapMethod_None 0ULL
+#define MaaHarmonyOSScreencapMethod_SnapshotDisplayAndRecv 1ULL
+#define MaaHarmonyOSScreencapMethod_ScreenCap (1ULL << 1)
+#define MaaHarmonyOSScreencapMethod_All (MaaHarmonyOSScreencapMethod_SnapshotDisplayAndRecv | MaaHarmonyOSScreencapMethod_ScreenCap)
+#define MaaHarmonyOSScreencapMethod_Default MaaHarmonyOSScreencapMethod_All
+
+// MaaHarmonyOSInputMethod:
+/**
+ * @brief HarmonyOS input method flags.
+ *
+ * HdcShell uses the HDC CLI for click, swipe, mapped key and text input.
+ * Independent touch down/move/up and key down/up are not supported.
+ */
+typedef uint64_t MaaHarmonyOSInputMethod;
+#define MaaHarmonyOSInputMethod_None 0ULL
+#define MaaHarmonyOSInputMethod_HdcShell 1ULL
+#define MaaHarmonyOSInputMethod_All MaaHarmonyOSInputMethod_HdcShell
+#define MaaHarmonyOSInputMethod_Default MaaHarmonyOSInputMethod_HdcShell
 
 // MaaIOSScreencapMethod:
 /**
@@ -511,11 +557,13 @@ typedef uint64_t MaaMacOSScreencapMethod;
  * |-----------------|------------------------------------------------|
  * | GlobalEvent     | Injects into the global HID event stream via CGEventPost(kCGHIDEventTap), dispatched by the OS to the front window |
  * | PostToPid       | Directly send to target process using CGEventPostToPid |
+ * | Gesture         | Posts SkyLight gesture events to native iOS apps in the background (experimental, contact 0 only) |
  */
 typedef uint64_t MaaMacOSInputMethod;
 #define MaaMacOSInputMethod_None 0ULL
 #define MaaMacOSInputMethod_GlobalEvent 1ULL
 #define MaaMacOSInputMethod_PostToPid (1ULL << 1)
+#define MaaMacOSInputMethod_Gesture (1ULL << 2)
 
 // MaaLinuxScreencapMethod:
 /**
@@ -525,14 +573,17 @@ typedef uint64_t MaaMacOSInputMethod;
  *
  * | Method          | Description                                                              |
  * |-----------------|--------------------------------------------------------------------------|
- * | Wlr             | Screencap using `wlr-screencopy-unstable-v1` protocol                    |
+ * | Wlr             | Screencap using `wlr-screencopy-unstable-v1` protocol (deprecated upstream, prefer ExtImage) |
+ * | ExtImage        | Screencap using `ext-image-copy-capture-v1` protocol                    |
  * | PipeWire        | Screencap using PipeWire (portal fd or session-daemon node)              |
+ * | Weston          | Output capture using the privileged `weston_capture_v1` protocol        |
  */
 typedef uint64_t MaaLinuxScreencapMethod;
 #define MaaLinuxScreencapMethod_None 0ULL
 #define MaaLinuxScreencapMethod_Wlr 1ULL
 #define MaaLinuxScreencapMethod_ExtImage (1ULL << 1)
 #define MaaLinuxScreencapMethod_PipeWire (1ULL << 2)
+#define MaaLinuxScreencapMethod_Weston (1ULL << 3)
 
 // MaaLinuxInputMethod:
 /**

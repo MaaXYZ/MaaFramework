@@ -7,21 +7,23 @@
 #include "Common/MaaTypes.h"
 #include "Resource/PipelineTypes.h"
 #include "Task/Context.h"
-#include "Task/PipelineTask.h"
 #include "Tasker/Tasker.h"
-#include "Vision/OCRer.h"
+#include "Vision/OCRTypes.h"
+
+MAA_VISION_NS_BEGIN
+struct NeuralNetworkCache;
+MAA_VISION_NS_END
 
 MAA_TASK_NS_BEGIN
 
 class Recognizer
 {
 public:
-public:
     Recognizer(
         Tasker* tasker,
         Context& context,
         const cv::Mat& image,
-        std::shared_ptr<MAA_VISION_NS::OCRCache> ocr_batch_cache = nullptr,
+        std::shared_ptr<MAA_VISION_NS::OCRCache> ocr_cache = nullptr,
         std::shared_ptr<MAA_VISION_NS::NeuralNetworkCache> nn_cache = nullptr);
     Recognizer(const Recognizer& recognizer);
 
@@ -30,7 +32,7 @@ public:
 
     RecoResult recognize(MAA_RES_NS::Recognition::Type type, const MAA_RES_NS::Recognition::Param& param, const std::string& name);
 
-    void prefetch_batch_ocr(const std::vector<BatchOCREntry>& entries);
+    void prefetch_batch_ocr(const std::vector<MAA_VISION_NS::OCRerParam>& params);
 
     MaaRecoId get_id() const { return reco_id_; }
 
@@ -55,16 +57,6 @@ private:
     void register_sub_result_in_cache(const RecoResult& res);
 
 private:
-    struct BatchOcrCluster
-    {
-        cv::Rect union_roi;
-        std::string batch_name;
-        std::unordered_map<std::string, std::vector<cv::Rect>> node_rois;
-    };
-
-    std::vector<BatchOcrCluster> cluster_batch_ocr(const std::vector<BatchOCREntry>& entries, int max_side_len);
-
-private:
     bool debug_mode() const;
     MAA_RES_NS::ResourceMgr* resource();
 
@@ -79,7 +71,7 @@ private:
     std::shared_ptr<std::unordered_map<std::string, std::vector<cv::Rect>>> sub_filtered_boxes_;
     std::shared_ptr<std::unordered_map<std::string, cv::Rect>> sub_best_box_;
 
-    std::shared_ptr<MAA_VISION_NS::OCRCache> ocr_batch_cache_;
+    std::shared_ptr<MAA_VISION_NS::OCRCache> ocr_cache_;
     std::shared_ptr<MAA_VISION_NS::NeuralNetworkCache> nn_cache_;
 };
 

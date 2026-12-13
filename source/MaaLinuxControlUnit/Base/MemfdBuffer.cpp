@@ -1,17 +1,20 @@
 #include "MemfdBuffer.h"
 
+#include <fcntl.h>
+#include <format>
+#include <sys/mman.h>
+#include <unistd.h>
+
 #include "MaaUtils/Logger.h"
 #include "MaaUtils/Uuid.h"
 
-#include <sys/mman.h>
-
 MAA_CTRL_UNIT_NS_BEGIN
 
-MemfdBuffer::MemfdBuffer(int size)
+MemfdBuffer::MemfdBuffer(int size, Protection protection)
     : size_(size)
 {
     LogDebug << "Creating new shm buffer" << VAR(size);
-    if (create_buffer()) {
+    if (create_buffer(protection)) {
         available_ = true;
     }
     else {
@@ -23,7 +26,7 @@ MemfdBuffer::MemfdBuffer(int width, int height, int stride)
     : size_(height * stride)
 {
     LogDebug << "Creating new shm buffer" << VAR(width) << VAR(height) << VAR(stride);
-    if (create_buffer()) {
+    if (create_buffer(Protection::None)) {
         available_ = true;
     }
     else {
@@ -33,7 +36,7 @@ MemfdBuffer::MemfdBuffer(int width, int height, int stride)
 
 MemfdBuffer::~MemfdBuffer()
 {
-    if (!fd_) {
+    if (fd_ < 0) {
         return;
     }
     LogDebug << "Closing buffer" << VAR(fd_);
@@ -44,11 +47,13 @@ MemfdBuffer::~MemfdBuffer()
     close(fd_);
 }
 
-bool MemfdBuffer::create_buffer()
+bool MemfdBuffer::create_buffer(Protection protection)
 {
     constexpr std::string_view kDefaultBufferName = "maafw-wl-buffer-{}";
     const std::string name = std::format(kDefaultBufferName, make_uuid());
-    fd_ = memfd_create(name.c_str(), 0);
+    const bool seal_shrink = protection == Protection::SealShrink;
+    const unsigned int flags = seal_shrink ? MFD_CLOEXEC | MFD_ALLOW_SEALING : MFD_CLOEXEC;
+    fd_ = memfd_create(name.c_str(), flags);
     if (fd_ < 0) {
         LogError << "Failed to create memfd";
         return false;
@@ -57,6 +62,10 @@ bool MemfdBuffer::create_buffer()
         LogError << "Failed to allocate buffer";
         close(fd_);
         fd_ = -1;
+        return false;
+    }
+    if (seal_shrink && fcntl(fd_, F_ADD_SEALS, F_SEAL_SHRINK) < 0) {
+        LogError << "Failed to seal memfd against shrinking";
         return false;
     }
     ptr_ = mmap(nullptr, size_, PROT_READ | PROT_WRITE, MAP_SHARED, fd_, 0);

@@ -7,6 +7,7 @@ set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 include(source/MaaUtils/MaaUtils.cmake)
 
 option(WITH_ADB_CONTROLLER "build with adb controller" ON)
+option(WITH_HARMONYOS_CONTROLLER "build with HarmonyOS controller via HDC" ON)
 option(WITH_IOS_CONTROLLER "build with iOS controller via XDeviceBridge" ON)
 option(WITH_WIN32_CONTROLLER "build with win32 controller" ON)
 option(WITH_MACOS_CONTROLLER "build with macOS controller" ON)
@@ -23,6 +24,7 @@ option(WITH_NODEJS_BINDING "build with nodejs binding" OFF)
 option(WITH_QUICKJS_BINDING "build with quickjs binding" OFF)
 
 option(WITH_MAA_AGENT "build with MaaAgent" ON)
+option(WITH_IPC_CONTROLLER "build with IPC controller" ${WITH_MAA_AGENT})
 option(WITH_NCNN "build with ncnn inference backend (Android only)" ${ANDROID})
 
 option(BUILD_SAMPLE "build a demo" OFF)
@@ -32,7 +34,9 @@ option(BUILD_NODE_TEST "build node test" OFF)
 option(BUILD_MACOS_TEST "build macOS test" OFF)
 option(BUILD_LINUX_TEST "build Linux test" OFF)
 option(BUILD_IOS_TEST "build iOS test" OFF)
+option(BUILD_HARMONYOS_TEST "build HarmonyOS control-unit tests" OFF)
 option(BUILD_ADB_PIPE_TESTING "build POSIX ADB child-pipe regression tests" OFF)
+option(BUILD_TOOLKIT_VBOX_TESTING "build VBox emulator discovery regression tests" OFF)
 
 option(ENABLE_CCACHE "enable ccache if possible" ON)
 option(ENABLE_HASH_VERSION "enable hash version from git" OFF)
@@ -50,6 +54,16 @@ endif()
 if(NOT WITH_IOS_CONTROLLER)
     message(STATUS "iOS controller is disabled, disable BUILD_IOS_TEST")
     set(BUILD_IOS_TEST OFF)
+endif()
+
+if(WITH_HARMONYOS_CONTROLLER AND ANDROID)
+    message(STATUS "HarmonyOS HDC controller is host-side only, disable WITH_HARMONYOS_CONTROLLER for Android")
+    set(WITH_HARMONYOS_CONTROLLER OFF)
+endif()
+
+if(NOT WITH_HARMONYOS_CONTROLLER)
+    message(STATUS "HarmonyOS controller is disabled, disable BUILD_HARMONYOS_TEST")
+    set(BUILD_HARMONYOS_TEST OFF)
 endif()
 
 # check options
@@ -89,7 +103,7 @@ if (WITH_LINUX_CONTROLLER AND (NOT LINUX OR ANDROID))
     set(WITH_LINUX_CONTROLLER OFF)
 endif ()
 
-if(WITH_MAA_AGENT)
+if(WITH_MAA_AGENT OR WITH_IPC_CONTROLLER)
     find_package(cppzmq REQUIRED)
 endif()
 
@@ -100,6 +114,10 @@ add_subdirectory(tools)
 target_include_directories(
     MaaUtils
     PUBLIC $<BUILD_INTERFACE:${MAAUTILS_DIR}/include> $<INSTALL_INTERFACE:include>)
+# Both public C++ interfaces include UTF-8 meojson headers.
+foreach(target MaaUtils MaaControlUnit)
+    target_compile_options(${target} INTERFACE $<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/utf-8>)
+endforeach()
 # MaaUtils public headers expose Boost and OpenCV types.
 target_link_libraries(
     MaaUtils PUBLIC Boost::headers Boost::system ${OpenCV_LIBS})
@@ -114,8 +132,11 @@ if(BUILD_SAMPLE)
 endif()
 
 if(BUILD_PIPELINE_TESTING)
+    enable_testing()
+    add_subdirectory(test/plugin)
     add_subdirectory(test/pipeline)
     add_subdirectory(test/TestingDataSet)
+    add_subdirectory(test/wechat_ocr)
     if(WITH_MAA_AGENT)
         add_subdirectory(test/agent)
     endif()
@@ -133,21 +154,33 @@ if(BUILD_ADB_PIPE_TESTING)
     add_subdirectory(test/adb_pipe)
 endif()
 
+if(BUILD_TOOLKIT_VBOX_TESTING)
+    enable_testing()
+    add_subdirectory(test/toolkit_vbox)
+endif()
+
 if(BUILD_NODE_TEST)
     add_subdirectory(tools/NodeTest)
 endif()
 
 if(BUILD_MACOS_TEST)
+    enable_testing()
     add_subdirectory(test/macos_test)
 endif()
 
 if (BUILD_LINUX_TEST)
+    enable_testing()
     add_subdirectory(test/linux_test)
 endif ()
 
 if(BUILD_IOS_TEST)
     enable_testing()
     add_subdirectory(test/ios_test)
+endif()
+
+if(BUILD_HARMONYOS_TEST)
+    enable_testing()
+    add_subdirectory(test/harmonyos_test)
 endif()
 
 option(BUILD_WIN32_GEOMETRY_TESTING "build Windows window geometry regression tests" OFF)
@@ -159,7 +192,7 @@ endif()
 maadeps_install(bin)
 
 install(
-    TARGETS MaaUtils
+    TARGETS MaaUtils MaaControlUnit
     EXPORT MaaFrameworkTargets
     RUNTIME DESTINATION bin
     LIBRARY DESTINATION bin
@@ -170,7 +203,7 @@ install(DIRECTORY "${MAAUTILS_DIR}/include/MaaUtils" DESTINATION "include")
 install(DIRECTORY "${MAAUTILS_DIR}/include/meojson" DESTINATION "include")
 
 if(WIN32)
-    install(FILES $<TARGET_PDB_FILE:MaaUtils> DESTINATION symbol OPTIONAL)
+    install(FILES $<TARGET_PDB_FILE:MaaUtils> $<TARGET_PDB_FILE:MaaControlUnit> DESTINATION symbol OPTIONAL)
 endif()
 
 install(

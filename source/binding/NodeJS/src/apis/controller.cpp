@@ -13,6 +13,9 @@
 #include "ext.h"
 #include "ios.h"
 #include "portal.h"
+#ifdef MAA_JS_WITH_TOOLKIT
+#include "win32_child_session.h"
+#endif
 
 namespace
 {
@@ -504,6 +507,32 @@ maajs::ValueType load_adb_controller(maajs::EnvType env)
     return ctor;
 }
 
+HarmonyOSControllerImpl* HarmonyOSControllerImpl::ctor(const maajs::CallbackInfo& info)
+{
+    auto [hdc_path, hdc_serial, screencap_methods, input_methods, config, agent_path] =
+        maajs::UnWrapArgs<HarmonyOSControllerCtorParam, void>(info);
+    auto ctrl = MaaHarmonyOSControllerCreate(
+        hdc_path.c_str(),
+        hdc_serial.c_str(),
+        screencap_methods.value_or(MaaHarmonyOSScreencapMethod_Default),
+        input_methods.value_or(MaaHarmonyOSInputMethod_Default),
+        config.value_or("{}").c_str(),
+        agent_path.value_or("").c_str());
+    return ctrl ? new HarmonyOSControllerImpl(ctrl, true) : nullptr;
+}
+
+void HarmonyOSControllerImpl::init_proto(maajs::ObjectType, maajs::FunctionType)
+{
+}
+
+maajs::ValueType load_harmonyos_controller(maajs::EnvType env)
+{
+    maajs::FunctionType ctor;
+    maajs::NativeClass<HarmonyOSControllerImpl>::init<ControllerImpl>(env, ctor, &ExtContext::get(env)->controllerCtor);
+    ExtContext::get(env)->harmonyosControllerCtor = maajs::PersistentFunction(ctor);
+    return ctor;
+}
+
 maajs::PromiseType IOSControllerImpl::find(
     maajs::EnvType env,
     maajs::OptionalParam<int32_t> timeout_ms,
@@ -558,6 +587,36 @@ maajs::ValueType load_ios_controller(maajs::EnvType env)
     return ctor;
 }
 
+IpcControllerImpl* IpcControllerImpl::ctor(const maajs::CallbackInfo& info)
+{
+    auto [connection] = maajs::UnWrapArgs<std::tuple<std::string>, void>(info);
+    if (connection.find('\0') != std::string::npos) {
+        throw maajs::MaaError { "connection contains a NUL character" };
+    }
+    auto* ctrl = MaaIpcControllerCreate(connection.c_str());
+    return ctrl ? new IpcControllerImpl(ctrl, true) : nullptr;
+}
+
+maajs::ValueType load_ipc_controller(maajs::EnvType env)
+{
+    maajs::FunctionType ctor;
+    maajs::NativeClass<IpcControllerImpl>::init<ControllerImpl>(env, ctor, &ExtContext::get(env)->controllerCtor);
+    ExtContext::get(env)->ipcControllerCtor = maajs::PersistentFunction(ctor);
+    return ctor;
+}
+
+maajs::PromiseType Win32ControllerImpl::start_child_session_provider(maajs::EnvType env)
+{
+#ifdef MAA_JS_WITH_TOOLKIT
+    auto worker = new maajs::AsyncWork<std::optional<Win32ChildSession>>(env, Win32ChildSession::start);
+    worker->Queue();
+    return worker->Promise();
+#else
+    std::ignore = env;
+    throw_toolkit_unavailable("Win32Controller.start_child_session_provider");
+#endif
+}
+
 maajs::PromiseType Win32ControllerImpl::find(maajs::EnvType env)
 {
 #ifdef MAA_JS_WITH_TOOLKIT
@@ -595,7 +654,7 @@ maajs::PromiseType Win32ControllerImpl::find(maajs::EnvType env)
 Win32ControllerImpl* Win32ControllerImpl::ctor(const maajs::CallbackInfo& info)
 {
     auto [hwnd, screencap_method, mouse_method, keyboard_method] = maajs::UnWrapArgs<Win32ControllerCtorParam, void>(info);
-    auto ctrl = MaaWin32ControllerCreate(reinterpret_cast<void*>(hwnd), screencap_method, mouse_method, keyboard_method);
+    auto ctrl = MaaWin32ControllerCreate(reinterpret_cast<void*>(hwnd.value_or(0)), screencap_method, mouse_method, keyboard_method);
     if (!ctrl) {
         return nullptr;
     }
@@ -605,6 +664,7 @@ Win32ControllerImpl* Win32ControllerImpl::ctor(const maajs::CallbackInfo& info)
 void Win32ControllerImpl::init_proto(maajs::ObjectType, maajs::FunctionType ctor)
 {
     MAA_BIND_FUNC(ctor, "find", find);
+    MAA_BIND_FUNC(ctor, "start_child_session_provider", start_child_session_provider);
 }
 
 maajs::ValueType load_win32_controller(maajs::EnvType env)
@@ -612,6 +672,11 @@ maajs::ValueType load_win32_controller(maajs::EnvType env)
     maajs::FunctionType ctor;
     maajs::NativeClass<Win32ControllerImpl>::init<ControllerImpl>(env, ctor, &ExtContext::get(env)->controllerCtor);
     ExtContext::get(env)->win32ControllerCtor = maajs::PersistentFunction(ctor);
+#ifdef MAA_JS_WITH_TOOLKIT
+    maajs::FunctionType session_ctor;
+    maajs::NativeClass<Win32ChildSessionImpl>::init(env, session_ctor);
+    ExtContext::get(env)->win32ChildSessionCtor = maajs::PersistentFunction(session_ctor);
+#endif
     return ctor;
 }
 
@@ -1002,13 +1067,25 @@ void CustomControllerImpl::gc_mark(maajs::NativeMarkerFunc marker)
 
 CustomControllerImpl* CustomControllerImpl::ctor(const maajs::CallbackInfo& info)
 {
+    if (info.Length() > 0 && info[0].IsString()) {
+        using LibraryArgs = std::tuple<std::string, maajs::OptionalParam<std::string>>;
+        auto [path, config] = maajs::UnWrapArgs<LibraryArgs, void>(info);
+        auto json = config.value_or("{}");
+        if (path.find('\0') != std::string::npos || json.find('\0') != std::string::npos) {
+            throw maajs::MaaError { "library_path and config must not contain a NUL character" };
+        }
+
+        auto ctrl = MaaCustomControllerCreateFromLibrary(path.c_str(), json.c_str());
+        return ctrl ? new CustomControllerImpl(ctrl, true) : nullptr;
+    }
+
     if (info.Length() != 1) {
         return nullptr;
     }
 
     auto actor = std::make_shared<maajs::ObjectRefType>(maajs::PersistentObject(info[0].As<maajs::ObjectType>()));
     auto context = std::make_unique<CustomControllerContext>();
-    auto ctrl = MaaCustomControllerCreate(&CustomCallbacks, context.get());
+    auto ctrl = MaaCustomControllerCreateV2(&CustomCallbacks, context.get(), MAA_CUSTOM_CONTROLLER_ABI_VERSION, sizeof(CustomCallbacks));
     if (!ctrl) {
         return nullptr;
     }
@@ -1059,6 +1136,6 @@ maajs::ValueType load_custom_controller(maajs::EnvType env)
 {
     maajs::FunctionType ctor;
     maajs::NativeClass<CustomControllerImpl>::init<ControllerImpl>(env, ctor, &ExtContext::get(env)->controllerCtor);
-    ExtContext::get(env)->win32ControllerCtor = maajs::PersistentFunction(ctor);
+    ExtContext::get(env)->customControllerCtor = maajs::PersistentFunction(ctor);
     return ctor;
 }

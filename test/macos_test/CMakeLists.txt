@@ -22,3 +22,12 @@ find_library(FOUNDATION Foundation REQUIRED)
 find_library(APPKIT AppKit REQUIRED)
 find_library(CARBON Carbon REQUIRED)
 target_link_libraries(macos_test MaaFramework MaaToolkit ${CORE_GRAPHICS} ${APPLICATION_SERVICES} ${FOUNDATION} ${APPKIT} ${CARBON})
+
+if(WITH_MACOS_CONTROLLER)
+    add_executable(macos_gesture_test GestureTest.cpp)
+    add_test(NAME macos_gesture COMMAND macos_gesture_test)
+    set_tests_properties(macos_gesture PROPERTIES TIMEOUT 30)
+    target_include_directories(macos_gesture_test PRIVATE
+        ${PROJECT_SOURCE_DIR}/source/MaaFramework ${PROJECT_SOURCE_DIR}/source/MaaMacOSControlUnit ${MAA_PRIVATE_INC})
+    target_link_libraries(macos_gesture_test PRIVATE MaaFramework MaaMacOSControlUnit MaaUtils HeaderOnlyLibraries ${OpenCV_LIBS})
+endif()

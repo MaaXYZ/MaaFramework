@@ -57,7 +57,7 @@ void FeatureMatcher::analyze()
 FeatureMatcher::ResultsVec
     FeatureMatcher::feature_match(const cv::Mat& templ, const std::vector<cv::KeyPoint>& keypoints_1, const cv::Mat& descriptors_1) const
 {
-    auto [keypoints_2, descriptors_2] = detect(image_, create_mask(image_, roi_));
+    auto [keypoints_2, descriptors_2] = detect(image_, create_roi_mask());
 
     auto match_points = match(descriptors_1, descriptors_2);
 
@@ -70,6 +70,13 @@ FeatureMatcher::ResultsVec
     }
 
     return results;
+}
+
+cv::Mat FeatureMatcher::create_roi_mask() const
+{
+    cv::Mat mask = cv::Mat::zeros(image_.size(), CV_8UC1);
+    mask(roi_) = 255;
+    return mask;
 }
 
 cv::Ptr<cv::Feature2D> FeatureMatcher::create_detector() const

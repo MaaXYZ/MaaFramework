@@ -39,6 +39,7 @@ private:
         Scancode = 2,
     };
 
+    std::pair<int, int> logical_to_mode(int x, int y) const;
     bool pointer(EventPhase phase, int x, int y, int contact);
     bool input_key(EventPhase phase, int key);
     bool switch_keymap(Keymap new_map);
@@ -60,6 +61,7 @@ private:
     int current_locked_modifiers_ = 0;
 
     std::pair<int, int> screen_size_ { 0, 0 };
+    uint32_t output_transform_ = WL_OUTPUT_TRANSFORM_NORMAL;
 };
 
 MAA_CTRL_UNIT_NS_END

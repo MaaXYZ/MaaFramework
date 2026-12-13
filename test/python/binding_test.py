@@ -21,6 +21,7 @@ import ctypes
 import numpy
 import io
 from typing import Optional
+from unittest.mock import patch
 
 # Fix encoding issues on Windows
 if sys.stdout.encoding != "utf-8":
@@ -44,22 +45,25 @@ if str(binding_dir) not in sys.path:
 
 from maa.library import Library
 from maa.resource import Resource, ResourceEventSink
-from maa.controller import DbgController, CustomController, Win32Controller, KWinController, ControllerEventSink
+from maa.controller import (
+    ControllerEventSink, CustomController, DbgController, IpcController, KWinController, Win32Controller,
+)
 from maa.tasker import Tasker, TaskerEventSink
 from maa.toolkit import Toolkit
 from maa.custom_action import CustomAction
 from maa.custom_recognition import CustomRecognition
-from maa.buffer import ImageBuffer
+from maa.buffer import ImageBuffer, StringBuffer
 from maa.define import (
     LoggingLevelEnum,
     MaaWin32InputMethodEnum,
     MaaBool,
     MaaControllerHandle,
     MaaCtrlId,
+    MaaStatusEnum,
     MaaStringBufferHandle,
 )
 from maa.context import Context, ContextEventSink
-from maa.event_sink import EventSink
+from maa.event_sink import EventSink, NotificationType
 from maa.pipeline import JRecognitionType, JActionType, JOCR, JClick, JTemplateMatch
 
 analyzed: bool = False
@@ -282,6 +286,19 @@ def test_resource_api():
     r1.use_cpu()
     # NCNN 仅在 Android 构建中可用，这里运行的桌面端构建应设置失败
     assert not r1.use_ncnn()
+
+    # 无效配置和缺失运行时应明确返回 False。
+    assert not r1.configure_wechat_ocr({"runtime_dir": str(Path.cwd().resolve())})
+    assert not r1.configure_wechat_ocr(
+        {"sdk_path": "relative.dll", "runtime_dir": "relative", "ocr_path": "relative.exe"}
+    )
+    assert not r1.configure_wechat_ocr(
+        {
+            "sdk_path": "/test/WeChatOCR.dll",
+            "runtime_dir": "/test/runtime",
+            "ocr_path": "/test/runtime/WeChatOCR.exe",
+        }
+    )
 
     r2 = Resource()
     r2.use_directml(0)
@@ -1111,6 +1128,28 @@ def test_toolkit():
     print("  PASS: toolkit")
 
 
+def test_ipc_bindings():
+    connection = '{"endpoint":"tcp://127.0.0.1:49321","token":"test-token"}'
+    for invalid, error in (("{}", RuntimeError), (connection + "\0ignored", ValueError)):
+        with numpy.testing.assert_raises(error):
+            IpcController(invalid)
+
+    # Exercise ownership without requesting an interactive child desktop during CI.
+    with patch.object(Library, "toolkit") as toolkit:
+        api = toolkit.return_value
+
+        def start_provider(output):
+            assert StringBuffer(output).set(connection)
+            return 123
+
+        api.MaaToolkitWin32ChildSessionStartProvider.side_effect = start_provider
+        with Toolkit.start_win32_child_session_provider() as session:
+            assert session.connection == connection
+            api.MaaToolkitWin32ChildSessionDestroy.assert_not_called()
+        session.close()
+        api.MaaToolkitWin32ChildSessionDestroy.assert_called_once_with(123)
+
+
 def test_background_managed_keys_api():
     print("\n=== test_background_managed_keys_api ===")
 
@@ -1264,7 +1303,8 @@ def test_binding_init_thread_safety():
     child = textwrap.dedent(
         """
         import ctypes, sys, threading
-        from maa.controller import AdbController
+        from contextlib import suppress
+        from maa.controller import AdbController, CustomController
 
         N = 8
         barrier, errors = threading.Barrier(N), []
@@ -1272,6 +1312,9 @@ def test_binding_init_thread_safety():
         def worker(i):
             barrier.wait()          # 最大化重叠在动态库懒加载上
             try:
+                if i % 2 == 0:
+                    with suppress(RuntimeError):
+                        CustomController.from_library("missing-controller-library")
                 ctrl = AdbController(adb_path="adb", address=f"127.0.0.1:{16384 + i * 32}")
                 ctrl.post_connection().wait()
             except (ctypes.ArgumentError, OSError) as e:
@@ -1313,6 +1356,226 @@ def test_binding_init_thread_safety():
         raise RuntimeError(f"binding init race (#629): {detail}")
 
     print("  PASS: 8 threads initialised the binding concurrently")
+
+
+def test_tasker_clear_cache():
+    """Clearing history must preserve running and queued jobs (#1578)."""
+    import tempfile
+    import threading
+
+    print("\n=== test_tasker_clear_cache ===")
+    entered = {name: threading.Event() for name in ("Gate", "Pending")}
+    release = {name: threading.Event() for name in entered}
+    calls = []
+    errors = []
+    nested_task_ids = {}
+    events = {}
+    terminals = {}
+    resumed = []
+
+    class CaptureTask(TaskerEventSink):
+        def on_raw_notification(self, tasker, msg, details):
+            events.setdefault(details["task_id"], []).append(msg.rsplit(".", 1)[-1])
+
+        def on_tasker_task(self, tasker, kind, detail):
+            if kind != NotificationType.Starting:
+                waited = Library.framework().MaaTaskerWait(tasker._handle, detail.task_id)
+                terminals.setdefault(detail.task_id, []).append((kind.name.lower(), detail.reason, waited))
+                if detail.entry == "MaaTaskerPostStop" and not resumed:
+                    resumed.append(tasker.post_task("Finished", pipeline))
+
+    class Capture(ContextEventSink):
+        def on_raw_notification(self, context, msg, details):
+            if msg in ("Node.PipelineNode.Starting", "Node.RecognitionNode.Succeeded"):
+                if details["name"] in ("NestedTask", "Nested"):
+                    nested_task_ids[details["name"]] = details["task_id"]
+
+    class Gate(CustomAction):
+        def run(self, context, argv):
+            entered[argv.node_name].set()
+            return release[argv.node_name].wait(10)
+
+    class Clear(CustomRecognition):
+        def analyze(self, context, argv):
+            try:
+                assert context.tasker.clear_cache()
+                detail = context.tasker.get_task_detail(argv.task_detail.task_id)
+                assert detail is not None and detail.status.running
+                assert detail.entry == "Entry" and not detail.node_id_list
+                nested = context.clone().run_recognition("Nested", argv.image)
+                assert nested is not None and nested.hit
+                subtask = context.run_task("NestedTask")
+                assert subtask is not None and subtask.status.succeeded
+                assert context.tasker.clear_cache()
+                # Completed Context tasks and recognition-only histories must not leak.
+                for task_id in nested_task_ids.values():
+                    assert context.tasker.get_task_detail(task_id) is None
+                calls.append("clear")
+            except Exception as exc:
+                errors.append(repr(exc))
+            return None
+
+    class Hit(CustomRecognition):
+        def analyze(self, context, argv):
+            calls.append(argv.node_name)
+            return (0, 0, 1, 1)
+
+    class Finish(CustomAction):
+        def run(self, context, argv):
+            calls.append("action")
+            return argv.task_detail.status.running
+
+    class ClearSubtask(CustomAction):
+        def run(self, context, argv):
+            try:
+                assert context.tasker.clear_cache()
+                detail = context.tasker.get_task_detail(nested_task_ids["NestedTask"])
+                assert detail is not None and detail.status.running
+                assert detail.entry == "NestedTask" and not detail.node_id_list
+                return True
+            except Exception as exc:
+                errors.append(repr(exc))
+                return False
+
+    waiters = []
+    results = {}
+
+    def start_waiter(name, job):
+        started = threading.Event()
+        done = threading.Event()
+
+        def wait():
+            started.set()
+            # Check the actual C return value as C# clients do, too.
+            results[name] = Library.framework().MaaTaskerWait(tasker._handle, job.job_id)
+            done.set()
+
+        thread = threading.Thread(target=wait, daemon=True)
+        waiters.append(thread)
+        thread.start()
+        assert started.wait(5)
+        assert not done.wait(0.05), f"{name}: wait returned before the job ran"
+        return done
+
+    with tempfile.TemporaryDirectory() as temporary:
+        (Path(temporary) / "pipeline").mkdir()
+        (Path(temporary) / "pipeline" / "empty.json").write_text("{}", encoding="utf-8")
+        resource = Resource()
+        assert resource.use_cpu()
+        assert resource.post_bundle(Path(temporary)).wait().succeeded
+        assert resource.register_custom_action("Gate", Gate())
+        assert resource.register_custom_action("Finish", Finish())
+        assert resource.register_custom_action("ClearSubtask", ClearSubtask())
+        assert resource.register_custom_recognition("Clear", Clear())
+        assert resource.register_custom_recognition("Hit", Hit())
+        controller = MyController(numpy.zeros((32, 32, 3), dtype=numpy.uint8))
+        assert controller.post_connection().wait().succeeded
+        tasker = Tasker()
+        assert tasker.bind(resource, controller)
+        tasker.add_context_sink(Capture())
+        nodes = {
+            "Finished": {},
+            "Entry": {"next": ["Gate"]},
+            "Gate": {"action": "Custom", "custom_action": "Gate", "next": ["Clear", "Hit"]},
+            "Pending": {"action": "Custom", "custom_action": "Gate"},
+            "Clear": {"recognition": "Custom", "custom_recognition": "Clear"},
+            "Hit": {"recognition": "Custom", "custom_recognition": "Hit", "action": "Custom", "custom_action": "Finish"},
+            "Nested": {"recognition": "Custom", "custom_recognition": "Hit"},
+            "NestedTask": {"action": "Custom", "custom_action": "ClearSubtask"},
+        }
+        pipeline = {
+            name: {"pre_delay": 0, "post_delay": 0, "rate_limit": 0, "timeout": 2000, **node}
+            for name, node in nodes.items()
+        }
+        finished = tasker.post_task("Finished", pipeline).wait()
+        assert finished.succeeded
+        old_node = finished.get().nodes[0]
+        running = tasker.post_task("Entry", pipeline)
+        try:
+            assert entered["Gate"].wait(5)
+            pending = tasker.post_task("Pending", pipeline)
+            assert running.running and pending.pending
+            assert running.get().node_id_list
+            start_waiter("before_clear", running)
+
+            for _ in range(2):
+                assert tasker.clear_cache()
+                assert running.running, "clear_cache invalidated the running job"
+                assert pending.pending, "clear_cache invalidated the queued job"
+                for job, entry in ((running, "Entry"), (pending, "Pending")):
+                    detail = job.get()
+                    assert detail is not None and detail.entry == entry
+                    assert not detail.node_id_list
+                assert finished.get() is None
+                assert tasker.get_node_detail(old_node.node_id) is None
+                assert tasker.get_recognition_detail(old_node.recognition.reco_id) is None
+                assert tasker.get_latest_node("Finished") is None
+
+            assert running.override_pipeline({"Hit": {"focus": "after-clear"}})
+            assert pending.override_pipeline({"Pending": {"focus": "after-clear"}})
+            start_waiter("after_clear", running)
+            pending_done = start_waiter("pending", pending)
+            release["Gate"].set()
+            assert entered["Pending"].wait(5)
+            assert not pending_done.is_set()
+            release["Pending"].set()
+            for waiter in waiters:
+                waiter.join(5)
+                assert not waiter.is_alive(), "wait did not finish"
+            assert all(int(status) == 3000 for status in results.values()), results
+            assert running.succeeded and pending.succeeded
+            assert not errors, errors
+            assert calls == ["Nested", "clear", "Hit", "action"], calls
+            assert running.get().status.succeeded and pending.get().status.succeeded
+
+            assert tasker.clear_cache()
+            assert running.get() is None and pending.get() is None
+            for job in (running, pending):
+                assert Library.framework().MaaTaskerStatus(tasker._handle, job.job_id) == 0
+
+            assert tasker.add_sink(CaptureTask()) is not None
+            pipeline["Finished"].update(action="StopTask", next=["Pending"])
+            finished = tasker.post_task("Finished", pipeline).wait()
+            entered["Gate"].clear()
+            release["Gate"].clear()
+            entered["Pending"].clear()
+            running = tasker.post_task("Gate", pipeline)
+            assert entered["Gate"].wait(5)
+            queued = tasker.post_task("Pending", pipeline)
+            running_done = start_waiter("stop_running", running)
+            queued_done = start_waiter("stop_queued", queued)
+            stop = tasker.post_stop()
+            release["Gate"].set()
+            stop.wait()
+            assert running_done.wait(5) and queued_done.wait(5)
+            assert results["stop_running"] == results["stop_queued"] == MaaStatusEnum.cancelled
+            assert resumed[0].wait().succeeded and not entered["Pending"].is_set()
+            assert [node.name for node in finished.get().nodes if node.completed] == ["Finished"]
+
+            for job, status, messages in (
+                (finished, MaaStatusEnum.succeeded, ["Starting", "Succeeded"]),
+                (running, MaaStatusEnum.cancelled, ["Starting", "Succeeded"]),
+                (queued, MaaStatusEnum.cancelled, ["Failed"]),
+                (stop, MaaStatusEnum.succeeded, ["Starting", "Succeeded"]),
+            ):
+                assert Library.framework().MaaTaskerWait(tasker._handle, job.job_id) == status
+                assert job.done and getattr(job.status, status.name) and getattr(job.get().status, status.name)
+                assert events[job.job_id] == messages
+                reason = "cancelled" if status == MaaStatusEnum.cancelled else "completed"
+                assert terminals[job.job_id] == [(status.name, reason, status)]
+
+            assert tasker.clear_cache()
+            for job in (finished, running, queued, stop):
+                assert Library.framework().MaaTaskerWait(tasker._handle, job.job_id) == MaaStatusEnum.invalid
+                assert not job.done and job.get() is None
+        finally:
+            for event in release.values():
+                event.set()
+            tasker.post_stop().wait()
+            for waiter in waiters:
+                waiter.join(5)
+
+    print("  PASS: clear_cache preserves live jobs, callbacks and trimmed task details")
 
 
 def test_neural_network_cache():
@@ -1454,6 +1717,7 @@ if __name__ == "__main__":
 
     # 测试 Toolkit
     test_toolkit()
+    test_ipc_bindings()
 
     # 测试 BackgroundManagedKeys 选项
     test_background_managed_keys_api()
@@ -1472,6 +1736,9 @@ if __name__ == "__main__":
 
     # 回归：并发初始化线程安全 (#629)
     test_binding_init_thread_safety()
+    from runtime_events_test import test_runtime_event_bindings
+    test_runtime_event_bindings()
+    test_tasker_clear_cache()
     test_neural_network_cache()
 
     print("\n" + "=" * 50)

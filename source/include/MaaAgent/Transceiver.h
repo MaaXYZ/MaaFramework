@@ -46,7 +46,13 @@ public:
 
 protected:
     virtual bool handle_inserted_request(const json::value& j) = 0;
+
+    virtual void configure_pair_socket() { }
+
+    virtual bool poll(zmq::pollitem_t& pollitem);
+
     bool dispatch_inserted_request(const json::value& j);
+    bool handle_image(const ImageHeader& header);
     bool handle_image_header(const json::value& j);
     bool handle_image_encoded_header(const json::value& j);
 
@@ -56,7 +62,7 @@ protected:
 
     bool send(const json::value& j);
     bool send_no_wait(const json::value& j);
-    std::optional<json::value> recv();
+    std::optional<json::value> recv(bool log_poll_failure = true);
 
     bool alive();
     void set_timeout(const std::chrono::milliseconds& timeout);
@@ -64,9 +70,7 @@ protected:
 private:
     void create_pair_socket();
     bool send_impl(const json::value& j);
-    void handle_image(const ImageHeader& header);
     void handle_image_encoded(const ImageEncodedHeader& header);
-    bool poll(zmq::pollitem_t& pollitem);
 
     // is_untagged_response 只用于认领不带 _resp_id 的回包（老版本对端）
     std::optional<json::value> send_and_recv_impl(json::value req, bool (*is_untagged_response)(const json::value&));

@@ -25,9 +25,9 @@ struct NativePointerHolder
                 },
             .gc_mark =
                 +[](JSRuntime* rt, JSValueConst data, JS_MarkFunc* func) {
-                    take<NativeClassBase>(rt, data)->gc_mark([rt, func](const ValueType& value) {
-                        func(rt, reinterpret_cast<JSGCObjectHeader*>(JS_VALUE_GET_OBJ(value.value)));
-                    });
+                    if (auto* impl = take<NativeClassBase>(rt, data)) {
+                        impl->gc_mark([rt, func](const ValueType& value) { JS_MarkValue(rt, value.peek(), func); });
+                    }
                 },
             .call = nullptr,
             .exotic = nullptr,

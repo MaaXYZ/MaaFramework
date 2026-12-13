@@ -413,11 +413,4 @@ inline cv::Mat create_mask(const cv::Mat& image, bool green_mask)
     return mask;
 }
 
-inline cv::Mat create_mask(const cv::Mat& image, const cv::Rect& roi)
-{
-    cv::Mat mask = cv::Mat::zeros(image.size(), CV_8UC1);
-    mask(roi) = 255;
-    return mask;
-}
-
 MAA_VISION_NS_END

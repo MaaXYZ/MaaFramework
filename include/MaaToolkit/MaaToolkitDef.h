@@ -11,6 +11,8 @@ typedef struct MaaToolkitAdbDeviceList MaaToolkitAdbDeviceList;
 typedef struct MaaToolkitDesktopWindow MaaToolkitDesktopWindow;
 typedef struct MaaToolkitDesktopWindowList MaaToolkitDesktopWindowList;
 
+typedef struct MaaToolkitWin32ChildSession MaaToolkitWin32ChildSession;
+
 typedef struct MaaToolkitPortalHelper MaaToolkitPortalHelper;
 
 typedef struct MaaToolkitGamescopeInstance MaaToolkitGamescopeInstance;

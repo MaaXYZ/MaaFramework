@@ -76,6 +76,11 @@ _✨ 基于图像识别的自动化黑盒测试框架 ✨_
 - [MaaFwApp](https://github.com/Aliothmoon/MaaFwApp) ![kotlin](https://img.shields.io/badge/Kotlin-7F52FF?logo=kotlin&logoColor=white) ![android](https://img.shields.io/badge/Android-3DDC84?logo=android&logoColor=white) ![license](https://img.shields.io/github/license/Aliothmoon/MaaFwApp) ![activity](https://img.shields.io/github/commit-activity/m/Aliothmoon/MaaFwApp?color=%23ff69b4) ![stars](https://img.shields.io/github/stars/Aliothmoon/MaaFwApp?style=social)  
     基于 Kotlin + Jetpack Compose 的 Android 通用 GUI。由 MaaFramework 强力驱动！
 
+### 扩展插件
+
+- [MaaTrace](https://github.com/MaaXYZ/MaaTrace) ![C++](https://img.shields.io/badge/C++-00599C?logo=cplusplus&logoColor=white) ![license](https://img.shields.io/github/license/MaaXYZ/MaaTrace) ![activity](https://img.shields.io/github/commit-activity/m/MaaXYZ/MaaTrace?color=%23ff69b4) ![stars](https://img.shields.io/github/stars/MaaXYZ/MaaTrace?style=social)  
+    MaaFramework 运行记录插件，采集结构化任务执行记录，支持查看、校验与导出。
+
 ### 开发工具
 
 #### 编辑与调试
@@ -138,9 +143,6 @@ _✨ 基于图像识别的自动化黑盒测试框架 ✨_
 - [M9A](https://github.com/MaaXYZ/M9A) ![Pipeline](https://img.shields.io/badge/Pipeline-%23876f69?logo=paddypower&logoColor=%23FFFFFF) ![python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white) ![license](https://img.shields.io/github/license/MaaXYZ/M9A) ![activity](https://img.shields.io/github/commit-activity/m/MaaXYZ/M9A?color=%23ff69b4) ![stars](https://img.shields.io/github/stars/MaaXYZ/M9A?style=social) [![mirrorc](./docs/static/mirrorc-zh.svg)](https://mirrorchyan.com/zh/projects?source=maafw-badge) [![website](https://img.shields.io/badge/https://1999.fan-%234285F4)](https://1999.fan)  
     亿韭韭韭 小助手。图像技术 + 模拟控制，解放双手！由 MaaFramework 强力驱动！
 
-- [MSBA](https://github.com/overflow65537/MAA_SnowBreak) ![Pipeline](https://img.shields.io/badge/Pipeline-%23876f69?logo=paddypower&logoColor=%23FFFFFF) ![python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white) ![license](https://img.shields.io/github/license/overflow65537/MAA_SnowBreak) ![activity](https://img.shields.io/github/commit-activity/m/overflow65537/MAA_SnowBreak?color=%23ff69b4) ![stars](https://img.shields.io/github/stars/overflow65537/MAA_SnowBreak?style=social) [![mirrorc](./docs/static/mirrorc-zh.svg)](https://mirrorchyan.com/zh/projects?source=maafw-badge)  
-    尘白禁区 小助手。图像技术 + 模拟控制，解放双手！由 MaaFramework 强力驱动！
-
 - [MaaYYs](https://github.com/TanyaShue/MaaYYs) ![python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white) ![qt](https://img.shields.io/badge/Qt6-41CD52?logo=Qt&logoColor=white) ![license](https://img.shields.io/github/license/TanyaShue/MaaYYs) ![activity](https://img.shields.io/github/commit-activity/m/TanyaShue/MaaYYs?color=%23ff69b4) ![stars](https://img.shields.io/github/stars/TanyaShue/MaaYYs?style=social) [![mirrorc](./docs/static/mirrorc-zh.svg)](https://mirrorchyan.com/zh/projects?source=maafw-badge)  
     阴阳师小助手。图像技术 + 模拟控制，当赛博屯屯鼠，自动日常，解放你的双手！由 MaaFramework 强力驱动！
 
@@ -158,9 +160,6 @@ _✨ 基于图像识别的自动化黑盒测试框架 ✨_
 
 - [MaaGF2Exilium](https://github.com/DarkLingYun/MaaGF2Exilium) ![Pipeline](https://img.shields.io/badge/Pipeline-%23876f69?logo=paddypower&logoColor=%23FFFFFF) ![license](https://img.shields.io/github/license/DarkLingYun/MaaGF2Exilium) ![activity](https://img.shields.io/github/commit-activity/m/DarkLingYun/MaaGF2Exilium?color=%23ff69b4) ![stars](https://img.shields.io/github/stars/DarkLingYun/MaaGF2Exilium?style=social) [![mirrorc](./docs/static/mirrorc-zh.svg)](https://mirrorchyan.com/zh/projects?source=maafw-badge)  
     少女前线 2: 追放自动化助手。图像技术 + 模拟控制，解放双手！由 MaaFramework 强力驱动！
-
-- [MaaXuexi](https://github.com/ravizhan/MaaXuexi) ![python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white) ![Pipeline](https://img.shields.io/badge/Pipeline-%23876f69?logo=paddypower&logoColor=%23FFFFFF) ![license](https://img.shields.io/github/license/ravizhan/MaaXuexi) ![activity](https://img.shields.io/github/commit-activity/m/ravizhan/MaaXuexi?color=%23ff69b4) ![stars](https://img.shields.io/github/stars/ravizhan/MaaXuexi?style=social)  
-    学习强国 自动化助手。图像技术 + 模拟控制，解放双手！由 MaaFramework 强力驱动！
 
 - [MAA_MHXY_MG](https://github.com/gitlihang/Maa_MHXY_MG) ![Pipeline](https://img.shields.io/badge/Pipeline-%23876f69?logo=paddypower&logoColor=%23FFFFFF) ![license](https://img.shields.io/github/license/gitlihang/Maa_MHXY_MG) ![activity](https://img.shields.io/github/commit-activity/m/gitlihang/Maa_MHXY_MG?color=%23ff69b4) ![stars](https://img.shields.io/github/stars/gitlihang/Maa_MHXY_MG?style=social) [![mirrorc](./docs/static/mirrorc-zh.svg)](https://mirrorchyan.com/zh/projects?source=maafw-badge)
     梦幻西游手游 小助手。图像技术 + 模拟控制，解放双手！由 MaaFramework 强力驱动！
@@ -206,9 +205,6 @@ _✨ 基于图像识别的自动化黑盒测试框架 ✨_
 - [MaaEnd](https://github.com/MaaEnd/MaaEnd) ![Pipeline](https://img.shields.io/badge/Pipeline-%23876f69?logo=paddypower&logoColor=%23FFFFFF) ![Go](https://img.shields.io/badge/Go-007d9c?logo=go) ![license](https://img.shields.io/github/license/MaaEnd/MaaEnd) ![activity](https://img.shields.io/github/commit-activity/m/MaaEnd/MaaEnd?color=%23ff69b4) ![stars](https://img.shields.io/github/stars/MaaEnd/MaaEnd?style=social) [![mirrorc](./docs/static/mirrorc-zh.svg)](https://mirrorchyan.com/zh/projects?source=maafw-badge) [![website](https://img.shields.io/badge/https://maaend.com-%234285F4)](https://maaend.com)  
     终末地小助手。由 MaaFramework 与 MXU 驱动，绝赞开发中！
 
-- [MaaGFNeuralCloud](https://github.com/PinkMMF/MaaGFNeuralCloud) ![Pipeline](https://img.shields.io/badge/Pipeline-%23876f69?logo=paddypower&logoColor=%23FFFFFF) ![license](https://img.shields.io/github/license/PinkMMF/MaaGFNeuralCloud) ![activity](https://img.shields.io/github/commit-activity/m/PinkMMF/MaaGFNeuralCloud?color=%23ff69b4) ![stars](https://img.shields.io/github/stars/PinkMMF/MaaGFNeuralCloud?style=social)  
-    少女前线：云图计划自动化助手。图像技术 + 模拟控制，解放双手！由 MaaFramework 强力驱动！
-
 - [MaaFgo](https://github.com/xlxyvergil/MaaFgo)![Pipeline](https://img.shields.io/badge/Pipeline-%23876f69?logo=paddypower&logoColor=%23FFFFFF) ![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white) ![license](https://img.shields.io/github/license/xlxyvergil/MaaFgo) ![activity](https://img.shields.io/github/commit-activity/m/xlxyvergil/MaaFgo?color=%23ff69b4)  
     FGO 小助手。使用图像技术 + 模拟控制，解放双手！由 MaaFramework 强力驱动！
 
@@ -247,6 +243,18 @@ _✨ 基于图像识别的自动化黑盒测试框架 ✨_
 
 - [MaaBanG](https://github.com/hiaatcnd/MaaBanG) ![Pipeline](https://img.shields.io/badge/Pipeline-%23876f69?logo=paddypower&logoColor=%23FFFFFF) ![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white) ![C#](https://img.shields.io/badge/C%23-239120?logo=csharp&logoColor=white) ![license](https://img.shields.io/github/license/hiaatcnd/MaaBanG) ![activity](https://img.shields.io/github/commit-activity/m/hiaatcnd/MaaBanG?color=%23ff69b4) ![stars](https://img.shields.io/github/stars/hiaatcnd/MaaBanG?style=social)  
     BanG Dream! 少女乐团派对！中国服自动化助手，支持日常任务、自动演出与 Bestdori 档案同步。由 MaaFramework 强力驱动！
+
+- [MaaRacingMaster](https://github.com/d542Bb/MaaRacingMaster) ![Pipeline](https://img.shields.io/badge/Pipeline-%23876f69?logo=paddypower&logoColor=%23FFFFFF) ![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white) ![C#](https://img.shields.io/badge/C%23-239120?logo=csharp&logoColor=white) ![license](https://img.shields.io/github/license/d542Bb/MaaRacingMaster) ![activity](https://img.shields.io/github/commit-activity/m/d542Bb/MaaRacingMaster?color=%23ff69b4) ![stars](https://img.shields.io/github/stars/d542Bb/MaaRacingMaster?style=social)  
+    《巅峰极速》小助手。图像技术 + 模拟控制，自动完成活动全流程，解放双手！由 MaaFramework 强力驱动！
+
+- [MaaEOV (衍生版)](https://github.com/xingchenquq/MaaEOV) ![Pipeline](https://img.shields.io/badge/Pipeline-%23876f69?logo=paddypower&logoColor=%23FFFFFF) ![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white) ![license](https://img.shields.io/github/license/xingchenquq/MaaEOV) ![activity](https://img.shields.io/github/commit-activity/m/xingchenquq/MaaEOV?color=%23ff69b4) ![stars](https://img.shields.io/github/stars/xingchenquq/MaaEOV?style=social)  
+    异象回声 小助手（上游 [Tigerisu/MaaEOV](https://github.com/Tigerisu/MaaEOV) 的独立衍生发行版）。在原架构上重写并新增认知海域自动战斗、往期活动、活动双任务与补给站等任务，随游戏版本自维护更新。由 MaaFramework 强力驱动！
+
+- [MDA](https://github.com/1204244136/MDA) ![Pipeline](https://img.shields.io/badge/Pipeline-%23876f69?logo=paddypower&logoColor=%23FFFFFF) ![Go](https://img.shields.io/badge/Go-007d9c?logo=go) ![license](https://img.shields.io/github/license/1204244136/MDA) ![activity](https://img.shields.io/github/commit-activity/m/1204244136/MDA?color=%23ff69b4) ![stars](https://img.shields.io/github/stars/1204244136/MDA?style=social) [![mirrorc](./docs/static/mirrorc-zh.svg)](https://mirrorchyan.com/zh/projects?source=maafw-badge)  
+    《胜利女神：妮姬》(NIKKE) 小助手。使用图像识别 + 模拟控制，自动完成日常奖励、模拟室、竞技场、拦截战、活动及推图等任务，支持桌面端与 Android 端，解放双手！由 MaaFramework 强力驱动！
+
+- [E7M](https://github.com/Kirep-06/E7M) ![Pipeline](https://img.shields.io/badge/Pipeline-%23876f69?logo=paddypower&logoColor=%23FFFFFF) ![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white) ![license](https://img.shields.io/github/license/Kirep-06/E7M) ![activity](https://img.shields.io/github/commit-activity/m/Kirep-06/E7M?color=%23ff69b4) ![stars](https://img.shields.io/github/stars/Kirep-06/E7M?style=social)  
+    《第七史诗》(Epic Seven) 小助手，支持全日常、竞技场、副本连刷与秘密商店，模拟器与 Android 同步支持。由 MaaFramework 强力驱动！
 
 ## 生态共建
 
@@ -351,7 +359,7 @@ _请留意，仅当您准备开发 MaaFramework 本身时，才需要阅读本�
     **MaaFramework 参考了该项目中 ADB 控制器部分实现思路，但未使用其任何源代码。**
 - [ok-script](https://github.com/ok-oldking/ok-script)  
     全新 Python 游戏自动化框架(支持 Windows 和模拟器)  
-    **MaaFramework 参考该项目中 Win32 控制器部分实现思路，但未使用其任何源代码。**
+    **MaaFramework 参考了该项目中 Win32 控制器部分实现思路，但未使用其任何源代码。**
 
 ### 开发者
 

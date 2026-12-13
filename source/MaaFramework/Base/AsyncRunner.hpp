@@ -44,6 +44,15 @@ public:
     std::optional<Item> get_running() const;
 
     void clear();
+
+    void clear_completed()
+    {
+        std::unique_lock lock(status_mutex_);
+        std::erase_if(status_map_, [](const auto& item) { return item.second == Status::succeeded || item.second == Status::failed; });
+    }
+
+    bool on_worker_thread() const { return std::this_thread::get_id() == thread_.get_id(); }
+
     bool running() const;
     bool pending() const;
 
@@ -150,6 +159,8 @@ inline void AsyncRunner<Item>::working()
             std::unique_lock clear_lock(queue_mutex_);
             running_id_ = 0;
             running_item_ = { };
+            // Publish the busy state before completion can wake waiters.
+            running_ = !queue_.empty();
         }
 
         status_lock.lock();

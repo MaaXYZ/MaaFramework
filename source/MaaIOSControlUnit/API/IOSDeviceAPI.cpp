@@ -1,4 +1,4 @@
-#include "ControlUnit/IOSDeviceAPI.h"
+#include "MaaControlUnit/IOSDeviceAPI.h"
 #include "MaaUtils/Buffer/BufferTypes.hpp"
 #include "Session/XdbClient.h"
 #include <atomic>
@@ -68,7 +68,11 @@ public:
             }
             else {
                 maa::ios_unit::XdbClient client;
-                if (client.connect(config->to_string(), error)) {
+                if (client.connect(
+                        config->to_string(),
+                        error,
+                        cancel ? std::function<bool()>([&] { return cancel(userdata); }) : std::function<bool()>())
+                    && !(cancel && cancel(userdata))) {
                     CancellationMonitor monitor(client, cancel, userdata);
                     const char* transport = mode == MaaIOSConnectionMethod_USB    ? "usb"
                                             : mode == MaaIOSConnectionMethod_WiFi ? "wifi"

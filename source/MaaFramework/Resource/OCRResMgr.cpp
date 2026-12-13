@@ -4,12 +4,14 @@
 #include <ranges>
 
 #include "FastDeployOCRSession.h"
+#include "InferenceContext.h"
 #include "MaaUtils/File.hpp"
 #include "MaaUtils/Logger.h"
 #include "MaaUtils/Platform.h"
 #include "MaaUtils/StringMisc.hpp"
 #include "NcnnOCRSession.h"
 #include "NcnnSession.h"
+#include "WeChatOCRSession.h"
 
 MAA_RES_NS_BEGIN
 
@@ -135,12 +137,36 @@ void OCRResMgr::clear()
     recers_.clear();
     ocrers_.clear();
     sessions_.clear();
+    wechat_session_.reset();
 }
 
-MAA_VISION_NS::OCRSessionPtr OCRResMgr::session(const std::string& name)
+bool OCRResMgr::configure_wechat(const json::value& config)
+{
+    auto session = WeChatOCRSession::create(config);
+    if (!session) {
+        return false;
+    }
+    std::unique_lock lock(session_mutex_);
+    wechat_session_ = std::move(session);
+    return true;
+}
+
+MAA_VISION_NS::OCRSessionPtr OCRResMgr::session(const std::string& name, const std::string& engine)
 {
     // multiple taskers may share one resource, guard lookup + load + insert
     std::unique_lock lock(session_mutex_);
+
+    if (engine == "WeChatOCR") {
+        if (!name.empty() || !wechat_session_) {
+            LogError << "WeChatOCR needs a configured runtime and an empty model" << VAR(name);
+            return nullptr;
+        }
+        return wechat_session_;
+    }
+    if (engine != "Default") {
+        LogError << "Unknown OCR engine" << VAR(engine);
+        return nullptr;
+    }
 
     if (auto iter = sessions_.find(name); iter != sessions_.end()) {
         return iter->second;
@@ -263,7 +289,8 @@ std::shared_ptr<fastdeploy::vision::ocr::DBDetector> OCRResMgr::load_deter(const
         }
         LogDebug << VAR(model_path);
 
-        auto det = std::make_shared<fastdeploy::vision::ocr::DBDetector>(
+        const InferenceContext context(det_option_.device != fastdeploy::Device::CPU);
+        auto det = context.make_shared<fastdeploy::vision::ocr::DBDetector>(
             path_to_utf8_string(model_path),
             std::string(),
             det_option_,
@@ -293,7 +320,8 @@ std::shared_ptr<fastdeploy::vision::ocr::Recognizer> OCRResMgr::load_recer(const
         }
         LogDebug << VAR(model_path);
 
-        auto rec = std::make_shared<fastdeploy::vision::ocr::Recognizer>(
+        const InferenceContext context(rec_option_.device != fastdeploy::Device::CPU);
+        auto rec = context.make_shared<fastdeploy::vision::ocr::Recognizer>(
             path_to_utf8_string(model_path),
             std::string(),
             path_to_utf8_string(label_path),
@@ -322,7 +350,9 @@ std::shared_ptr<fastdeploy::pipeline::PPOCRv4> OCRResMgr::load_ocrer(const std::
         return nullptr;
     }
 
-    auto ocr = std::make_shared<fastdeploy::pipeline::PPOCRv4>(det.get(), rec.get());
+    const InferenceContext context(
+        det->runtime_option.device != fastdeploy::Device::CPU || rec->runtime_option.device != fastdeploy::Device::CPU);
+    auto ocr = context.make_shared<fastdeploy::pipeline::PPOCRv4>(det.get(), rec.get());
 
     if (!ocr || !ocr->Initialized()) {
         LogError << "Failed to load PPOCRv4:" << VAR(name) << VAR(ocr) << VAR(ocr->Initialized());

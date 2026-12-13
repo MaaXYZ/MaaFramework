@@ -10,6 +10,7 @@
 
 #include "Common/Conf.h"
 #include "MaaUtils/NoWarningCVMat.hpp"
+#include "OCRCondition.h"
 
 MAA_VISION_NS_BEGIN
 
@@ -78,9 +79,11 @@ struct OCRerParam : public RoiTargetParamBase
 {
     inline static constexpr double kDefaultThreshold = 0.3;
 
+    std::string engine = "Default";
     std::string model;
     bool only_rec = false;
     std::vector<std::wstring> expected;
+    OCRCondition condition;
     double threshold = kDefaultThreshold;
     std::vector<std::pair<std::wstring, std::wstring>> replace;
     std::string color_filter;

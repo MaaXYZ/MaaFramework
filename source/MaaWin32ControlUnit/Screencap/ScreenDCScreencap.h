@@ -21,6 +21,8 @@ public: // from ScreencapBase
     virtual std::optional<cv::Mat> screencap() override;
 
 private:
+    bool locate_client_area(RECT& rect, POINT& origin) const;
+
     HWND hwnd_ = nullptr;
 };
 

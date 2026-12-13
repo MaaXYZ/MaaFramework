@@ -13,7 +13,7 @@
 #include "Resource/ResourceMgr.h"
 #include "Tasker/RuntimeCache.h"
 #include "Tasker/Tasker.h"
-#include "Vision/OCRer.h"
+#include "Vision/OCRTypes.h"
 
 MAA_VISION_NS_BEGIN
 struct NeuralNetworkCache;
@@ -30,7 +30,9 @@ public:
 public:
     virtual bool run() { return true; }
 
-    virtual void post_stop() { }
+    virtual bool is_stop_request() const { return false; }
+
+    virtual void post_stop() { context_->need_to_stop() = true; }
 
 public:
     bool override_pipeline(const json::value& pipeline_override);
@@ -39,6 +41,7 @@ public:
     MaaTaskId task_id() const;
     const std::string& entry() const;
     static MaaNodeId generate_node_id();
+    std::string termination_reason(bool succeeded) const;
 
 protected:
     MAA_RES_NS::ResourceMgr* resource();
@@ -53,7 +56,6 @@ protected:
     ActionResult run_action(const RecoResult& reco, const PipelineData& data);
     cv::Mat screencap();
     void set_node_detail(MaaNodeId node_id, NodeDetail detail);
-    void set_task_detail(TaskDetail detail);
 
     void wait_freezes(
         const MAA_RES_NS::WaitFreezesParam& param,
@@ -62,6 +64,8 @@ protected:
         std::string_view phase,
         const json::value& focus);
     void sleep(std::chrono::milliseconds ms) const;
+
+    bool externally_stopped() const { return context_->need_to_stop() && tasker_->stopping(); }
 
     bool debug_mode() const;
     void notify(std::string_view msg, const json::value detail);
@@ -74,6 +78,7 @@ protected:
     std::string cur_node_;
 
     std::shared_ptr<Context> context_ = nullptr;
+    std::string failure_reason_ = "unknown";
 
 private:
     inline static std::atomic<MaaTaskId> s_global_task_id = kTaskIdBase;

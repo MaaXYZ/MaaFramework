@@ -20,6 +20,10 @@ if(WITH_ADB_CONTROLLER)
     target_compile_definitions(DlopenTesting PRIVATE WITH_ADB_CONTROLLER)
 endif()
 
+if(WITH_HARMONYOS_CONTROLLER)
+    target_compile_definitions(DlopenTesting PRIVATE WITH_HARMONYOS_CONTROLLER)
+endif()
+
 if(WITH_IOS_CONTROLLER)
     target_compile_definitions(DlopenTesting PRIVATE WITH_IOS_CONTROLLER)
 endif()

@@ -93,9 +93,11 @@ declare global {
         }
 
         type RecognitionOCR<Mode> = {
+            engine?: 'Default' | 'WeChatOCR'
             roi?: Rect | NodeName
             roi_offset?: Rect
             expected?: MaybeArray<string, Mode>
+            condition?: string
             threshold?: MaybeArray<number, Mode>
             replace?: MaybeArray<FixedArray<string, 2>, Mode>
             order_by?: OrderByMap['OCR']
@@ -212,44 +214,43 @@ declare global {
 
         type ActionDoNothing = {}
 
-        type ActionClick = {
-            target?: true | NodeName | Rect
+        type ActionTarget<Mode> = true | NodeName | Rect | RemoveIfDump<Point, Mode>
+        type PointMethod = 'Gaussian' | 'Uniform' | 'UniformInset' | 'Center'
+
+        type ActionClick<Mode = ModeFragment> = {
+            target?: ActionTarget<Mode>
             target_offset?: Rect
+            target_method?: PointMethod
             contact?: number
             pressure?: number
         }
 
-        type ActionLongPress = {
-            target?: true | NodeName | Rect
+        type ActionLongPress<Mode = ModeFragment> = {
+            target?: ActionTarget<Mode>
             target_offset?: Rect
+            target_method?: PointMethod
             duration?: number
             contact?: number
+            pressure?: number
         }
 
-        type ActionSwipe = {
-            begin?: true | NodeName | Rect
+        type ActionSwipe<Mode = ModeFragment> = {
+            begin?: ActionTarget<Mode>
             begin_offset?: Rect
-            end?: true | NodeName | Rect | (true | NodeName | Rect)[]
+            begin_method?: PointMethod
+            end?: MaybeArray<ActionTarget<Mode>, Mode>
             end_offset?: Rect | Rect[]
+            end_method?: PointMethod
             duration?: number | number[]
             end_hold?: number | number[]
             only_hover?: boolean
             contact?: number
+            pressure?: number
         }
 
         type ActionMultiSwipe<Mode> = RequiredIfStrict<
             {
-                swipes?: {
-                    starting?: number
-                    begin?: true | NodeName | Rect
-                    begin_offset?: Rect
-                    end?: true | NodeName | Rect | (true | NodeName | Rect)[]
-                    end_offset?: Rect | Rect[]
-                    duration?: number | number[]
-                    end_hold?: number | number[]
-                    only_hover?: boolean
-                    contact?: number
-                }[]
+                swipes?: (ActionSwipe<Mode> & { starting?: number })[]
             },
             'swipes',
             Mode
@@ -258,8 +259,9 @@ declare global {
         type ActionTouch<Mode> = RequiredIfStrict<
             {
                 contact?: number
-                target?: true | NodeName | Rect
+                target?: ActionTarget<Mode>
                 target_offset?: Rect
+                target_method?: PointMethod
                 pressure?: number
                 auto_up?: boolean
             },
@@ -309,6 +311,10 @@ declare global {
             Mode
         >
 
+        type ActionBindTarget<Mode> = Mode extends ModeDump
+            ? BindTargetParam
+            : { win32?: Partial<BindTargetParam['win32']>; bind_timeout?: number }
+
         type ActionStartApp<Mode> = RequiredIfStrict<
             {
                 package?: string
@@ -327,9 +333,10 @@ declare global {
 
         type ActionStopTask = {}
 
-        type ActionScroll = {
-            target?: true | NodeName | Rect
+        type ActionScroll<Mode = ModeFragment> = {
+            target?: ActionTarget<Mode>
             target_offset?: Rect
+            target_method?: PointMethod
             dx?: number
             dy?: number
         }
@@ -399,6 +406,7 @@ declare global {
             | 'KeyDown'
             | 'KeyUp'
             | 'InputText'
+            | 'BindTarget'
             | 'StartApp'
             | 'StopApp'
             | 'Scroll'
@@ -419,9 +427,9 @@ declare global {
                 Mode
             >
             | MixAct<'DoNothing', ActionDoNothing, Mode>
-            | MixAct<'Click', ActionClick, Mode>
-            | MixAct<'LongPress', ActionLongPress, Mode>
-            | MixAct<'Swipe', ActionSwipe, Mode>
+            | MixAct<'Click', ActionClick<Mode>, Mode>
+            | MixAct<'LongPress', ActionLongPress<Mode>, Mode>
+            | MixAct<'Swipe', ActionSwipe<Mode>, Mode>
             | MixAct<'MultiSwipe', ActionMultiSwipe<Mode>, Mode>
             | MixAct<'TouchDown', ActionTouch<Mode>, Mode>
             | MixAct<'TouchMove', ActionTouch<Mode>, Mode>
@@ -432,9 +440,10 @@ declare global {
             | MixAct<'KeyDown', ActionSingleKey<Mode>, Mode>
             | MixAct<'KeyUp', ActionSingleKey<Mode>, Mode>
             | MixAct<'InputText', ActionInputText<Mode>, Mode>
+            | MixAct<'BindTarget', ActionBindTarget<Mode>, Mode>
             | MixAct<'StartApp', ActionStartApp<Mode>, Mode>
             | MixAct<'StopApp', ActionStopApp<Mode>, Mode>
-            | MixAct<'Scroll', ActionScroll, Mode>
+            | MixAct<'Scroll', ActionScroll<Mode>, Mode>
             | MixAct<'StopTask', ActionStopTask, Mode>
             | MixAct<'Command', ActionCommand<Mode>, Mode>
             | MixAct<'Shell', ActionShell<Mode>, Mode>

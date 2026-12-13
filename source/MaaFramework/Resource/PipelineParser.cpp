@@ -704,6 +704,15 @@ bool PipelineParser::parse_ocrer_param(
         return false;
     }
 
+    if (!get_and_check_value(input, "engine", output.engine, default_value.engine)) {
+        LogError << "failed to get_and_check_value engine" << VAR(input);
+        return false;
+    }
+    if (output.engine != "Default" && output.engine != "WeChatOCR") {
+        LogError << "Unknown OCR engine" << VAR(output.engine);
+        return false;
+    }
+
     if (!get_and_check_value(input, "model", output.model, default_value.model)) {
         LogError << "failed to get_and_check_value model" << VAR(input);
         return false;
@@ -711,6 +720,10 @@ bool PipelineParser::parse_ocrer_param(
 
     if (!get_and_check_value(input, "only_rec", output.only_rec, default_value.only_rec)) {
         LogError << "failed to get_and_check_value only_rec" << VAR(input);
+        return false;
+    }
+    if (output.engine == "WeChatOCR" && (output.only_rec || !output.model.empty())) {
+        LogError << "WeChatOCR requires only_rec=false and an empty model" << VAR(input);
         return false;
     }
 
@@ -734,7 +747,20 @@ bool PipelineParser::parse_ocrer_param(
     else {
         u8_text = u8_default_text;
     }
+    output.expected.clear();
     std::ranges::transform(u8_text, std::back_inserter(output.expected), to_u16);
+
+    std::string condition;
+    if (!get_and_check_value(input, "condition", condition, default_value.condition.expression())) {
+        LogError << "failed to get_and_check_value condition" << VAR(input);
+        return false;
+    }
+    auto parsed_condition = MAA_VISION_NS::OCRCondition::parse(condition);
+    if (!parsed_condition) {
+        LogError << "invalid OCR condition, expected: operand >|>=|<|<=|==|!= operand" << VAR(condition);
+        return false;
+    }
+    output.condition = std::move(*parsed_condition);
 
     if (!get_and_check_value(input, "threshold", output.threshold, default_value.threshold)) {
         LogError << "failed to get_and_check_value threshold" << VAR(input);
@@ -1206,6 +1232,15 @@ bool PipelineParser::parse_action(
             same_type ? std::get<InputTextParam>(parent_param) : default_param);
     } break;
 
+    case Type::BindTarget: {
+        auto default_param = default_mgr.get_action_param<BindTargetParam>(Type::BindTarget);
+        out_param = default_param;
+        return parse_bind_target(
+            param_input,
+            std::get<BindTargetParam>(out_param),
+            same_type ? std::get<BindTargetParam>(parent_param) : default_param);
+    } break;
+
     case Type::StartApp: {
         auto default_param = default_mgr.get_action_param<AppParam>(Type::StartApp);
         out_param = default_param;
@@ -1269,6 +1304,29 @@ bool PipelineParser::parse_action(
     return false;
 }
 
+namespace
+{
+
+bool parse_point_method(const json::value& input, const std::string& key, Action::PointMethod& output, Action::PointMethod default_value)
+{
+    std::string name;
+    if (!get_and_check_value(input, key, name, Action::kPointMethodNames.at(default_value))) {
+        return false;
+    }
+
+    for (const auto& [method, method_name] : Action::kPointMethodNames) {
+        if (method_name == name) {
+            output = method;
+            return true;
+        }
+    }
+
+    LogError << "Unknown point method" << VAR(key) << VAR(name);
+    return false;
+}
+
+} // namespace
+
 bool PipelineParser::parse_click(const json::value& input, Action::ClickParam& output, const Action::ClickParam& default_value)
 {
     if (!parse_action_target(input, "target", output.target, default_value.target)) {
@@ -1286,7 +1344,7 @@ bool PipelineParser::parse_click(const json::value& input, Action::ClickParam& o
         return false;
     }
 
-    return true;
+    return parse_point_method(input, "target_method", output.target_method, default_value.target_method);
 }
 
 bool PipelineParser::parse_long_press(const json::value& input, Action::LongPressParam& output, const Action::LongPressParam& default_value)
@@ -1311,7 +1369,7 @@ bool PipelineParser::parse_long_press(const json::value& input, Action::LongPres
         return false;
     }
 
-    return true;
+    return parse_point_method(input, "target_method", output.target_method, default_value.target_method);
 }
 
 bool PipelineParser::parse_swipe(const json::value& input, Action::SwipeParam& output, const Action::SwipeParam& default_value)
@@ -1323,6 +1381,10 @@ bool PipelineParser::parse_swipe(const json::value& input, Action::SwipeParam& o
 
     if (!parse_action_target_obj_or_list(input, "end", output.end, default_value.end)) {
         LogError << "failed to parse_action_target end" << VAR(input);
+        return false;
+    }
+    if (output.end.empty()) {
+        LogError << "swipe end must contain at least one target" << VAR(input);
         return false;
     }
 
@@ -1367,7 +1429,8 @@ bool PipelineParser::parse_swipe(const json::value& input, Action::SwipeParam& o
         return false;
     }
 
-    return true;
+    return parse_point_method(input, "begin_method", output.begin_method, default_value.begin_method)
+           && parse_point_method(input, "end_method", output.end_method, default_value.end_method);
 }
 
 bool PipelineParser::parse_multi_swipe(
@@ -1440,7 +1503,7 @@ bool PipelineParser::parse_touch(const json::value& input, Action::TouchParam& o
         return false;
     }
 
-    return true;
+    return parse_point_method(input, "target_method", output.target_method, default_value.target_method);
 }
 
 bool PipelineParser::parse_touch_up(const json::value& input, Action::TouchUpParam& output, const Action::TouchUpParam& default_value)
@@ -1520,7 +1583,20 @@ bool PipelineParser::parse_scroll(const json::value& input, Action::ScrollParam&
         return false;
     }
 
-    return true;
+    return parse_point_method(input, "target_method", output.target_method, default_value.target_method);
+}
+
+bool PipelineParser::parse_bind_target(
+    const json::value& input,
+    Action::BindTargetParam& output,
+    const Action::BindTargetParam& default_value)
+{
+    const auto win32 = input.find("win32").value_or(json::object { });
+    return input.is_object() && win32.is_object() && get_and_check_value(win32, "method", output.win32.method, default_value.win32.method)
+           && (output.win32.method == "Window" || output.win32.method == "Desktop")
+           && get_and_check_value(win32, "class_regex", output.win32.class_regex, default_value.win32.class_regex)
+           && get_and_check_value(win32, "window_regex", output.win32.window_regex, default_value.win32.window_regex)
+           && get_and_check_value(input, "bind_timeout", output.bind_timeout, default_value.bind_timeout) && output.bind_timeout >= 0;
 }
 
 bool PipelineParser::parse_shell(const json::value& input, Action::ShellParam& output, const Action::ShellParam& default_value)

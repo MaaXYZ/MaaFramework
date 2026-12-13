@@ -20,6 +20,7 @@ from .library import Library
 
 __all__ = [
     "AdbController",
+    "HarmonyOSController",
     "DbgController",
     "ReplayController",
     "RecordController",
@@ -31,12 +32,13 @@ __all__ = [
     "LinuxController",
     "AndroidNativeController",
     "IOSController",
+    "IpcController",
     "CustomController",
 ]
 
 
 class Controller:
-    _handle: MaaControllerHandle
+    _handle: MaaControllerHandle = MaaControllerHandle()
     _own: bool
 
     def __init__(
@@ -902,6 +904,51 @@ class AdbController(Controller):
         ]
 
 
+class HarmonyOSController(Controller):
+    """Minimal HarmonyOS controller using an integrator-supplied HDC executable.
+
+    An empty serial requires exactly one discovered device. Independent touch
+    down/move/up and key down/up are unsupported and fail explicitly.
+    """
+
+    def __init__(
+        self,
+        hdc_path: Union[str, Path],
+        hdc_serial: str,
+        screencap_methods: int = MaaHarmonyOSScreencapMethodEnum.Default,
+        input_methods: int = MaaHarmonyOSInputMethodEnum.Default,
+        config: Optional[dict[str, Any]] = None,
+        agent_path: Union[str, Path] = "",
+    ):
+        self._handle = None
+        super().__init__()
+        self._set_harmonyos_api_properties()
+        self._handle = Library.framework().MaaHarmonyOSControllerCreate(
+            os.fsencode(os.fspath(hdc_path)),
+            hdc_serial.encode(),
+            MaaHarmonyOSScreencapMethod(screencap_methods),
+            MaaHarmonyOSInputMethod(input_methods),
+            json.dumps(config if config is not None else {}, ensure_ascii=False).encode(),
+            os.fsencode(os.fspath(agent_path)),
+        )
+        if not self._handle:
+            raise RuntimeError("Failed to create HarmonyOS controller")
+
+    def _set_harmonyos_api_properties(self):
+        api = Library.framework()
+        if not hasattr(api, "MaaHarmonyOSControllerCreate"):
+            raise RuntimeError("HarmonyOS controller is not available in the current build")
+        api.MaaHarmonyOSControllerCreate.restype = MaaControllerHandle
+        api.MaaHarmonyOSControllerCreate.argtypes = [
+            ctypes.c_char_p,
+            ctypes.c_char_p,
+            MaaHarmonyOSScreencapMethod,
+            MaaHarmonyOSInputMethod,
+            ctypes.c_char_p,
+            ctypes.c_char_p,
+        ]
+
+
 class IOSController(Controller):
     """iOS controller backed by a running xdb Server.
 
@@ -930,6 +977,21 @@ class IOSController(Controller):
         api.MaaIOSControllerCreate.restype = MaaControllerHandle
         api.MaaIOSControllerCreate.argtypes = [ctypes.c_char_p, MaaIOSScreencapMethod,
             MaaIOSConnectionMethod, ctypes.c_char_p]
+
+
+class IpcController(Controller):
+    """Attach to a Provider using the connection string it supplied."""
+
+    def __init__(self, connection: str):
+        super().__init__()
+        if "\0" in connection:
+            raise ValueError("connection contains a NUL character")
+        create = Library.framework().MaaIpcControllerCreate
+        create.restype = MaaControllerHandle
+        create.argtypes = [ctypes.c_char_p]
+        self._handle = create(connection.encode("utf-8"))
+        if not self._handle:
+            raise RuntimeError("Failed to create IPC controller")
 
 
 class Win32Controller(Controller):
@@ -1437,6 +1499,24 @@ class GamepadController(Controller):
 class CustomController(Controller):
     _callbacks: MaaCustomControllerCallbacks
 
+    @staticmethod
+    def from_library(library_path: Union[str, Path], config: Optional[dict[str, Any]] = None) -> Controller:
+        """从原生动态库创建控制器 / Create a controller backed by a native library."""
+        path = str(library_path)
+        if "\0" in path:
+            raise ValueError("library_path contains a NUL character")
+        path_bytes = path.encode()
+        config_json = json.dumps(config if config is not None else {}, ensure_ascii=False, allow_nan=False).encode()
+
+        controller = Controller()
+        create = Library.framework().MaaCustomControllerCreateFromLibrary
+        create.restype = MaaControllerHandle
+        create.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
+        controller._handle = create(path_bytes, config_json)
+        if not controller._handle:
+            raise RuntimeError(f"Failed to create custom controller from library: {path}")
+        return controller
+
     def __init__(self):
         super().__init__()
         self._set_custom_api_properties()
@@ -1465,9 +1545,11 @@ class CustomController(Controller):
             CustomController._c_get_info_agent,
         )
 
-        self._handle = Library.framework().MaaCustomControllerCreate(
+        self._handle = Library.framework().MaaCustomControllerCreateV2(
             self.c_handle,
             self.c_arg,
+            MaaCustomControllerCallbacks.ABI_VERSION,
+            ctypes.sizeof(self._callbacks),
         )
 
         if not self._handle:
@@ -1957,10 +2039,12 @@ class CustomController(Controller):
         return int(True)
 
     def _set_custom_api_properties(self):
-        Library.framework().MaaCustomControllerCreate.restype = MaaControllerHandle
-        Library.framework().MaaCustomControllerCreate.argtypes = [
+        Library.framework().MaaCustomControllerCreateV2.restype = MaaControllerHandle
+        Library.framework().MaaCustomControllerCreateV2.argtypes = [
             ctypes.POINTER(MaaCustomControllerCallbacks),
             ctypes.c_void_p,
+            ctypes.c_uint32,
+            ctypes.c_uint64,
         ]
 
 

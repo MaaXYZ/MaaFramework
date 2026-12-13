@@ -139,7 +139,8 @@ using Param = std::variant<
     AppParam,
     ScrollParam,
     ShellParam,
-    RelativeMoveParam>;
+    RelativeMoveParam,
+    MAA_CTRL_UNIT_NS::BindTargetParam>;
 
 struct Action
 {
@@ -166,9 +167,14 @@ struct Action
         shell,
         relative_move,
         inactive,
+        bind_target,
     } type = Type::invalid;
 
     Param param;
+
+    // 是否派发 Controller.Action.Starting / Succeeded（Failed 总会派发），仅公共 post_* 置位。
+    // 标记必须随动作一起入队：post 返回后再另行登记会与 worker 竞争，worker 先取走动作就会漏发事件
+    bool notify = false;
 };
 
 class ControllerAgent : public MaaController
@@ -245,6 +251,7 @@ public: // for Actuator
     bool input_text(InputTextParam p);
     cv::Mat screencap();
 
+    bool bind_target(MAA_CTRL_UNIT_NS::BindTargetParam p);
     bool start_app(AppParam p);
     bool stop_app(AppParam p);
 
@@ -267,6 +274,7 @@ private:
     bool handle_long_press_key(const LongPressKeyParam& param);
     bool handle_input_text(const InputTextParam& param);
     bool handle_screencap();
+    bool handle_bind_target(const MAA_CTRL_UNIT_NS::BindTargetParam& target);
     bool handle_start_app(const AppParam& param);
     bool handle_stop_app(const AppParam& param);
     bool handle_key_down(const ClickKeyParam& param);
@@ -275,7 +283,7 @@ private:
     bool handle_shell(const ShellParam& param);
     bool handle_inactive();
 
-    void remember_touch_down(int contact, bool auto_up);
+    bool dispatch_touch_down(int contact, const cv::Point& point, int pressure, bool auto_up);
     bool take_touch(int contact);
     bool release_touch_if_held(int contact);
     void remember_key_down(int keycode, bool auto_up);
@@ -283,7 +291,7 @@ private:
     bool release_key_if_held(int keycode);
 
     MaaCtrlId post(Action action);
-    MaaCtrlId focus_id(MaaCtrlId id);
+    MaaCtrlId post_notified(Action action);
     bool check_stop();
 
 private:
@@ -335,8 +343,6 @@ private:
 
     std::string uuid_cache_;
 
-    std::set<AsyncRunner<Action>::Id> focus_ids_;
-    std::mutex focus_ids_mutex_;
     std::unique_ptr<AsyncRunner<Action>> action_runner_ = nullptr;
 };
 

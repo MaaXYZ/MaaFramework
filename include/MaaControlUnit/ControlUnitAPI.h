@@ -1,22 +1,27 @@
 #pragma once
 
+#include <atomic>
 #include <chrono>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include <meojson/json.hpp>
 
 #include <opencv2/core/mat.hpp>
 
+#include "MaaControlUnit/BindTargetParam.h"
 #include "MaaControlUnit/MaaControlUnitDef.h"
 #include "MaaFramework/MaaDef.h"
 
+extern "C" MAA_CONTROL_UNIT_TYPES_API const char* MaaControlUnitGetVersion();
+
 MAA_CTRL_UNIT_NS_BEGIN
 
-class ControlUnitAPI
+class MAA_CONTROL_UNIT_TYPES_API ControlUnitAPI
 {
 public:
-    virtual ~ControlUnitAPI() = default;
+    virtual ~ControlUnitAPI();
 
     virtual bool connect() = 0;
     virtual bool connected() const = 0;
@@ -49,26 +54,34 @@ public:
 
 // Capability mixins: optional interfaces that controllers may support
 
-class ScrollableUnit
+class MAA_CONTROL_UNIT_TYPES_API BindableUnit
 {
 public:
-    virtual ~ScrollableUnit() = default;
+    virtual ~BindableUnit();
+
+    virtual bool bind_target(const BindTargetParam& target, const std::atomic_bool& stop) = 0;
+};
+
+class MAA_CONTROL_UNIT_TYPES_API ScrollableUnit
+{
+public:
+    virtual ~ScrollableUnit();
 
     virtual bool scroll(int dx, int dy) = 0;
 };
 
-class RelativeMovableUnit
+class MAA_CONTROL_UNIT_TYPES_API RelativeMovableUnit
 {
 public:
-    virtual ~RelativeMovableUnit() = default;
+    virtual ~RelativeMovableUnit();
 
     virtual bool relative_move(int dx, int dy) = 0;
 };
 
-class ShellableUnit
+class MAA_CONTROL_UNIT_TYPES_API ShellableUnit
 {
 public:
-    virtual ~ShellableUnit() = default;
+    virtual ~ShellableUnit();
 
     virtual bool
         shell(const std::string& cmd, std::string& output, std::chrono::milliseconds timeout = std::chrono::milliseconds(20000)) = 0;
@@ -76,107 +89,118 @@ public:
 
 // Platform-specific APIs, composed from base + capability mixins
 
-class AdbControlUnitAPI
+class MAA_CONTROL_UNIT_TYPES_API AdbControlUnitAPI
     : public ControlUnitAPI
     , public ShellableUnit
 {
 public:
-    virtual ~AdbControlUnitAPI() = default;
+    ~AdbControlUnitAPI() override;
 
     virtual bool find_device(/*out*/ std::vector<std::string>& devices) = 0;
 };
 
-class IOSControlUnitAPI : public ControlUnitAPI
+class MAA_CONTROL_UNIT_TYPES_API HarmonyOSControlUnitAPI
+    : public ControlUnitAPI
+    , public ShellableUnit
 {
 public:
-    virtual ~IOSControlUnitAPI() = default;
+    ~HarmonyOSControlUnitAPI() override;
+
+    virtual bool find_device(/*out*/ std::vector<std::string>& devices) = 0;
 };
 
-class AndroidNativeControlUnitAPI : public ControlUnitAPI
+class MAA_CONTROL_UNIT_TYPES_API IOSControlUnitAPI : public ControlUnitAPI
 {
 public:
-    ~AndroidNativeControlUnitAPI() override = default;
+    ~IOSControlUnitAPI() override;
 };
 
-class Win32ControlUnitAPI
+class MAA_CONTROL_UNIT_TYPES_API AndroidNativeControlUnitAPI : public ControlUnitAPI
+{
+public:
+    ~AndroidNativeControlUnitAPI() override;
+};
+
+class MAA_CONTROL_UNIT_TYPES_API Win32ControlUnitAPI
     : public ControlUnitAPI
     , public ScrollableUnit
     , public RelativeMovableUnit
 {
 public:
-    virtual ~Win32ControlUnitAPI() = default;
+    ~Win32ControlUnitAPI() override;
 
     virtual bool set_mouse_lock_follow(bool /*enabled*/) { return false; }
 
     virtual bool set_background_managed_keys_option(const int32_t* /*keycodes*/, size_t /*count*/) { return false; }
 };
 
-class MacOSControlUnitAPI
+class MAA_CONTROL_UNIT_TYPES_API MacOSControlUnitAPI
     : public ControlUnitAPI
     , public ScrollableUnit
     , public RelativeMovableUnit
 {
 public:
-    virtual ~MacOSControlUnitAPI() = default;
+    ~MacOSControlUnitAPI() override;
 };
 
-class WlRootsControlUnitAPI
+class MAA_CONTROL_UNIT_TYPES_API WlRootsControlUnitAPI
     : public ControlUnitAPI
     , public ScrollableUnit
     , public RelativeMovableUnit
 {
 public:
-    virtual ~WlRootsControlUnitAPI() = default;
+    ~WlRootsControlUnitAPI() override;
 };
 
-class KWinControlUnitAPI
+class MAA_CONTROL_UNIT_TYPES_API KWinControlUnitAPI
     : public ControlUnitAPI
     , public ScrollableUnit
     , public RelativeMovableUnit
 {
 public:
-    virtual ~KWinControlUnitAPI() = default;
+    ~KWinControlUnitAPI() override;
 };
 
-class LinuxControlUnitAPI
+class MAA_CONTROL_UNIT_TYPES_API LinuxControlUnitAPI
     : public ControlUnitAPI
     , public ScrollableUnit
     , public RelativeMovableUnit
 {
 public:
-    virtual ~LinuxControlUnitAPI() = default;
+    ~LinuxControlUnitAPI() override;
 };
 
-class CustomControlUnitAPI
-    : public ControlUnitAPI
-    , public ScrollableUnit
-    , public RelativeMovableUnit
-    , public ShellableUnit
-{
-public:
-    virtual ~CustomControlUnitAPI() = default;
-};
-
-class GamepadControlUnitAPI : public ControlUnitAPI
-{
-public:
-    virtual ~GamepadControlUnitAPI() = default;
-};
-
-class FullControlUnitAPI
+class MAA_CONTROL_UNIT_TYPES_API CustomControlUnitAPI
     : public ControlUnitAPI
     , public ScrollableUnit
     , public RelativeMovableUnit
     , public ShellableUnit
 {
 public:
-    virtual ~FullControlUnitAPI() = default;
+    ~CustomControlUnitAPI() override;
+};
+
+class MAA_CONTROL_UNIT_TYPES_API GamepadControlUnitAPI : public ControlUnitAPI
+{
+public:
+    ~GamepadControlUnitAPI() override;
+};
+
+class MAA_CONTROL_UNIT_TYPES_API FullControlUnitAPI
+    : public ControlUnitAPI
+    , public ScrollableUnit
+    , public RelativeMovableUnit
+    , public ShellableUnit
+{
+public:
+    ~FullControlUnitAPI() override;
 };
 
 MAA_CTRL_UNIT_NS_END
 
 using MaaControlUnitHandle = MAA_CTRL_UNIT_NS::ControlUnitAPI*;
 using MaaAdbControlUnitHandle = MAA_CTRL_UNIT_NS::AdbControlUnitAPI*;
+using MaaHarmonyOSControlUnitHandle = MAA_CTRL_UNIT_NS::HarmonyOSControlUnitAPI*;
 using MaaIOSControlUnitHandle = MAA_CTRL_UNIT_NS::IOSControlUnitAPI*;
 using MaaWin32ControlUnitHandle = MAA_CTRL_UNIT_NS::Win32ControlUnitAPI*;
 using MaaMacOSControlUnitHandle = MAA_CTRL_UNIT_NS::MacOSControlUnitAPI*;

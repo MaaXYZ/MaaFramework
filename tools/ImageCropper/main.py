@@ -28,10 +28,8 @@ def set_screenshot_target_side(c: Controller):
     c.set_screenshot_target_short_side(720)
 
 
-# ROI 放大方法
-def amplify(rect: list[int]) -> list[int]:
-    x, y, w, h = rect
-    return [x - 50, y - 50, w + 100, h + 100]
+# ROI 扩展边距
+roi_padding = 50
 
 
 # 颜色匹配方法
@@ -166,23 +164,13 @@ def show_roi(roi: Roimage):
     cv2.imshow(trackbars_name, trackbars_img)
 
 
-# 计算绘图四边形坐标
-# -rectPts 相对于 std_roimage 的两点坐标 ((left,top),(right,bottom))
-def count_draw_coordinate(rect_pts):
-    z = win_roimage.zoom
-    x, y = win_roimage.point
-    return (
-        (int(rect_pts[0][0] * z - x), int(rect_pts[0][1] * z - y)),
-        (int(rect_pts[1][0] * z - x), int(rect_pts[1][1] * z - y)))
-
-
 # 绘图
 # -rois 相对于 std_roimage 的 crop_roimage 列表
 def draw(rois: list[Roimage]) -> None:
     img = win_roimage.image.copy()
     for roi in rois:
-        pt1, pt2 = count_draw_coordinate(roi.rectanglePoints)
-        cv2.rectangle(img, pt1, pt2, (0, 255, 0), 2)
+        pt1, pt2 = roi.rectanglePoints
+        cv2.rectangle(img, win_roimage.pointFromParent(pt1), win_roimage.pointFromParent(pt2), (0, 255, 0), 2)
     cv2.imshow(win_name, img)
 
 
@@ -311,13 +299,6 @@ def get_std_roimage() -> Roimage:
     return roimage
 
 
-# 获取放大后的 Roi 四边形
-# -roi: 需要放大的 Roi
-def get_amplified_roi_rectangle(roi: Roimage) -> list[int]:
-    x, y, w, h = amplify(roi.rectangle)
-    return Roimage(w, h, x, y, roi.parent).rectangle
-
-
 def is_window_visible(win_name: str, destroyed: bool = False) -> bool:
     if destroyed:
         return False
@@ -398,16 +379,17 @@ while True:
     for roi in crop_list:
         print("")
         img = roi.image
+        amplified_rectangle = roi.getPaddedRectangle(roi_padding)
 
         if needSave:
             x1, y1, w1, h1 = roi.rectangle
-            x2, y2, w2, h2 = get_amplified_roi_rectangle(roi)
+            x2, y2, w2, h2 = amplified_rectangle
             dst_filename: str = f'{file_name}_{x1}_{y1}_{w1}_{h1}__{x2}_{y2}_{w2}_{h2}.png'
             print(f"dst: {os.getcwd()}\dst\{dst_filename}")
             cv2.imwrite('./dst/' + dst_filename, roi.image)
 
         print(f"original roi: {roi.rectangle}\n"
-              f"amplified roi: {get_amplified_roi_rectangle(roi)}")
+              f"amplified roi: {amplified_rectangle}")
 
         if needColorMatch:
             method, reverse, colors = match_color(img)

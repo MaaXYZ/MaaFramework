@@ -3,12 +3,14 @@ declare global {
         type ClickParam = {
             point: Point
             contact: number
+            pressure: number
         }
 
         type LongPressParam = {
             point: Point
             duration: number
             contact: number
+            pressure: number
         }
 
         type SwipeParam = {
@@ -19,6 +21,7 @@ declare global {
             only_hover: boolean
             starting: number
             contact: number
+            pressure: number
         }
 
         type MultiSwipeParam = {
@@ -29,10 +32,12 @@ declare global {
             contact: number
             point: Point
             pressure: number
+            auto_up: boolean
         }
 
         type ClickKeyParam = {
             keycode: number[]
+            auto_up: boolean
         }
 
         type LongPressKeyParam = {
@@ -44,11 +49,17 @@ declare global {
             text: string
         }
 
+        type BindTargetParam = {
+            win32: { method: 'Window' | 'Desktop'; class_regex: string; window_regex: string }
+            bind_timeout: number
+        }
+
         type AppParam = {
             package: string
         }
 
         type ScrollParam = {
+            point: Point
             dx: number
             dy: number
         }
@@ -56,6 +67,11 @@ declare global {
         type RelativeMoveParam = {
             dx: number
             dy: number
+        }
+
+        type ShellParam = {
+            cmd: string
+            shell_timeout: number
         }
 
         type ActionParam =
@@ -68,9 +84,11 @@ declare global {
             | ClickKeyParam
             | LongPressKeyParam
             | InputTextParam
+            | BindTargetParam
             | AppParam
             | ScrollParam
             | RelativeMoveParam
+            | ShellParam
 
         type ControllerNotify = {
             msg: NotifyMessage<'Action'>
@@ -80,7 +98,7 @@ declare global {
         } & (
             | {
                   action: 'connect'
-                  param?: never
+                  param: null
               }
             | {
                   action: 'click'
@@ -120,11 +138,15 @@ declare global {
               }
             | {
                   action: 'screencap'
-                  param?: never
+                  param: null
               }
             | {
                   action: 'inactive'
-                  param?: never
+                  param: null
+              }
+            | {
+                  action: 'bind_target'
+                  param: BindTargetParam
               }
             | {
                   action: 'start_app' | 'stop_app'
@@ -133,6 +155,10 @@ declare global {
             | {
                   action: 'scroll'
                   param: ScrollParam
+              }
+            | {
+                  action: 'shell'
+                  param: ShellParam
               }
         )
 
@@ -244,6 +270,18 @@ declare global {
             static find(adb?: string): Promise<AdbDevice[] | null>
         }
 
+        /** Minimal HarmonyOS HDC controller. An empty serial requires exactly one device. */
+        class HarmonyOSController extends Controller {
+            constructor(
+                hdc_path: string,
+                hdc_serial: string,
+                screencap_methods?: ScreencapOrInputMethods,
+                input_methods?: ScreencapOrInputMethods,
+                config?: string,
+                agent_path?: string,
+            )
+        }
+
         type IOSDevice = [name: string, udid: string, screencap_methods: ScreencapOrInputMethods, connections_json: string, state: string]
 
         /** Uses xdb Server. Credentials remain in xdb. Controller config accepts
@@ -256,17 +294,29 @@ declare global {
                 connection_method?: number, config?: string)
         }
 
+        /** Connect using the connection string supplied by a Controller Provider. */
+        class IpcController extends Controller {
+            constructor(connection: string)
+        }
+
+        interface Win32ChildSession {
+            readonly connection: string
+            /** Release the bound tasker and controller before destroying this session. */
+            destroy(): void
+        }
+
         type DesktopDevice = [handle: DesktopHandle, class_name: string, window_name: string]
 
         class Win32Controller extends Controller {
             constructor(
-                hwnd: DesktopHandle,
+                hwnd: DesktopHandle | null,
                 screencap_method: ScreencapOrInputMethods,
                 mouse_method: ScreencapOrInputMethods,
                 keyboard_method: ScreencapOrInputMethods,
             )
 
             static find(): Promise<DesktopDevice[] | null>
+            static start_child_session_provider(): Promise<Win32ChildSession | null>
         }
 
         class MacOSController extends Controller {
@@ -379,6 +429,11 @@ declare global {
              *   Wlroots required fields:
              *   - wlr_socket_path: wayland socket path (e.g. "/run/user/1000/wayland-0").
              *
+             *   Weston required fields:
+             *   - weston_socket_path: Wayland socket path (e.g. "/run/user/1000/wayland-0").
+             *     A relative name is resolved under XDG_RUNTIME_DIR by libwayland; discover
+             *     online compositors with find_wlr_compositor().
+             *
              *   PipeWire monitor capture (via xdg-desktop-portal):
              *   - pw_socket_fd: The PipeWire socket FD (from the ScreenCast portal).
              *   - pw_node_id: The PipeWire Node ID.
@@ -464,11 +519,17 @@ declare global {
             relative_move?(dx: number, dy: number): maa.MaybePromise<boolean>
             shell?(cmd: string, timeout: number): maa.MaybePromise<string | null>
             inactive?(): maa.MaybePromise<boolean>
+            /**
+             * 同步读取 controller.info 时必须同步返回；控制器动作事件支持 Promise。
+             * Return synchronously for controller.info; controller action events also support Promise results.
+             */
             get_info?(): maa.MaybePromise<string | null>
         }
 
         class CustomController extends Controller {
             constructor(actor: CustomControllerActor)
+            /** Load a native controller library with an optional JSON object encoded as a string. */
+            constructor(library_path: string, config?: string)
         }
     }
 }

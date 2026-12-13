@@ -1,5 +1,7 @@
 #include "MaaFramework/MaaAPI.h"
 
+#include <meojson/json.hpp>
+
 #include "Controller/ControllerAgent.h"
 #include "Global/OptionMgr.h"
 #include "Global/PluginMgr.h"
@@ -45,6 +47,48 @@ MaaController* MaaAdbControllerCreate(
     return new MAA_CTRL_NS::ControllerAgent(std::move(control_unit));
 }
 
+MaaController* MaaHarmonyOSControllerCreate(
+    const char* hdc_path,
+    const char* hdc_serial,
+    MaaHarmonyOSScreencapMethod screencap_methods,
+    MaaHarmonyOSInputMethod input_methods,
+    const char* config,
+    const char* agent_path)
+{
+    if (!hdc_path || !hdc_serial || !config || !agent_path) {
+        LogError << "hdc_path, hdc_serial, config and agent_path must not be null";
+        return nullptr;
+    }
+
+    if ((screencap_methods & ~MaaHarmonyOSScreencapMethod_All) != MaaHarmonyOSScreencapMethod_None
+        || (input_methods & ~MaaHarmonyOSInputMethod_All) != MaaHarmonyOSInputMethod_None) {
+        LogError << "Unknown HarmonyOS method flags";
+        return nullptr;
+    }
+
+    auto config_json = json::parse(config);
+    if (!config_json || !config_json->is_object()) {
+        LogError << "HarmonyOS config must be a JSON object";
+        return nullptr;
+    }
+
+    LogFunc << VAR(hdc_path) << VAR(hdc_serial) << VAR(screencap_methods) << VAR(input_methods) << VAR(config) << VAR(agent_path);
+
+    auto control_unit = MAA_NS::HarmonyOSControlUnitLibraryHolder::create_control_unit(
+        hdc_path,
+        hdc_serial,
+        screencap_methods,
+        input_methods,
+        config,
+        agent_path);
+    if (!control_unit) {
+        LogError << "Failed to create HarmonyOS control unit";
+        return nullptr;
+    }
+
+    return new MAA_CTRL_NS::ControllerAgent(std::move(control_unit));
+}
+
 MaaController* MaaIOSControllerCreate(
     const char* udid,
     MaaIOSScreencapMethod screencap_methods,
@@ -84,10 +128,6 @@ MaaController* MaaWin32ControllerCreate(
     return nullptr;
 
 #else
-
-    if (!hWnd) {
-        LogWarn << "hWnd is nullptr";
-    }
 
     auto control_unit = MAA_NS::Win32ControlUnitLibraryHolder::create_control_unit(hWnd, screencap_method, mouse_method, keyboard_method);
 
@@ -148,6 +188,18 @@ MaaController* MaaAndroidNativeControllerCreate(const char* config_json)
 #endif
 }
 
+MaaController* MaaIpcControllerCreate(const char* connection)
+{
+#ifdef MAA_WITH_IPC_CONTROLLER
+    auto unit = MAA_NS::IpcControlUnitLibraryHolder::create_control_unit(connection);
+    return unit ? new MAA_CTRL_NS::ControllerAgent(std::move(unit)) : nullptr;
+#else
+    std::ignore = connection;
+    LogError << "IPC controller support is disabled in this build";
+    return nullptr;
+#endif
+}
+
 MaaController* MaaCustomControllerCreate(MaaCustomControllerCallbacks* controller, void* controller_arg)
 {
     LogFunc << VAR(controller) << VAR(controller_arg);
@@ -161,6 +213,42 @@ MaaController* MaaCustomControllerCreate(MaaCustomControllerCallbacks* controlle
 
     if (!control_unit) {
         LogError << "Failed to create control unit";
+        return nullptr;
+    }
+
+    return new MAA_CTRL_NS::ControllerAgent(std::move(control_unit));
+}
+
+MaaController* MaaCustomControllerCreateV2(
+    const MaaCustomControllerCallbacks* controller,
+    void* controller_arg,
+    uint32_t abi_version,
+    MaaSize struct_size)
+{
+    if (abi_version != MAA_CUSTOM_CONTROLLER_ABI_VERSION) {
+        LogError << "Unsupported custom controller callback ABI" << VAR(abi_version);
+        return nullptr;
+    }
+
+    auto control_unit = MAA_NS::CustomControlUnitLibraryHolder::create_control_unit(controller, controller_arg, struct_size);
+    if (!control_unit) {
+        return nullptr;
+    }
+    return new MAA_CTRL_NS::ControllerAgent(std::move(control_unit));
+}
+
+MaaController* MaaCustomControllerCreateFromLibrary(const char* library_path, const char* config_json)
+{
+    if (!library_path || !*library_path) {
+        LogError << "Custom controller library path is required";
+        return nullptr;
+    }
+    LogFunc << VAR(library_path);
+
+    auto control_unit = MAA_NS::CustomControlUnitLibraryHolder::create_control_unit_from_library(
+        MAA_NS::path(library_path),
+        config_json ? config_json : "{}");
+    if (!control_unit) {
         return nullptr;
     }
 
@@ -430,6 +518,31 @@ MaaBool MaaGlobalLoadPlugin(const char* library_path)
     }
 
     return MAA_GLOBAL_NS::PluginMgr::get_instance().load(MAA_NS::path(library_path));
+}
+
+MaaBool MaaGlobalGetPluginList(MaaStringListBuffer* buffer)
+{
+    if (!buffer) {
+        return false;
+    }
+    MaaStringListBufferClear(buffer);
+    auto* item = MaaStringBufferCreate();
+    for (const auto& name : MAA_GLOBAL_NS::PluginMgr::get_instance().get_names()) {
+        MaaStringBufferSet(item, name.c_str());
+        MaaStringListBufferAppend(buffer, item);
+    }
+    MaaStringBufferDestroy(item);
+    return true;
+}
+
+MaaBool MaaGlobalFlushPlugins()
+{
+    return MAA_GLOBAL_NS::PluginMgr::get_instance().flush();
+}
+
+MaaBool MaaGlobalShutdownPlugins()
+{
+    return MAA_GLOBAL_NS::PluginMgr::get_instance().shutdown();
 }
 
 MaaBool MaaSetGlobalOption(MaaGlobalOption key, MaaOptionValue value, MaaOptionValueSize val_size)

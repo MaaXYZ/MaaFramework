@@ -15,6 +15,7 @@ export using ::MaaToolkitDesktopWindowList;
 export using ::MaaToolkitGamescopeInstance;
 export using ::MaaToolkitGamescopeInstanceList;
 export using ::MaaToolkitPortalHelper;
+export using ::MaaToolkitWin32ChildSession;
 
 // AdbDevice/MaaToolkitAdbDevice.h
 
@@ -63,6 +64,11 @@ export using ::MaaToolkitDesktopWindowListAt;
 export using ::MaaToolkitDesktopWindowGetHandle;
 export using ::MaaToolkitDesktopWindowGetClassName;
 export using ::MaaToolkitDesktopWindowGetWindowName;
+
+// Win32ChildSession/MaaToolkitWin32ChildSession.h
+
+export using ::MaaToolkitWin32ChildSessionStartProvider;
+export using ::MaaToolkitWin32ChildSessionDestroy;
 
 // Gamescope/MaaToolkitGamescope.h
 

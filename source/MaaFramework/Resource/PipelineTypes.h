@@ -12,6 +12,7 @@
 #include <meojson/json.hpp>
 
 #include "Common/Conf.h"
+#include "MaaControlUnit/BindTargetParam.h"
 #include "MaaUtils/NoWarningCVMat.hpp"
 #include "Vision/VisionTypes.h"
 
@@ -141,14 +142,31 @@ enum class Type
     Shell,
     Screencap,
     Custom,
+    BindTarget,
 };
 
 using TargetObj = MAA_VISION_NS::TargetObj;
 using Target = MAA_VISION_NS::Target;
 
+enum class PointMethod
+{
+    Gaussian,
+    Uniform,
+    UniformInset,
+    Center,
+};
+
+inline const std::map<PointMethod, std::string> kPointMethodNames = {
+    { PointMethod::Gaussian, "Gaussian" },
+    { PointMethod::Uniform, "Uniform" },
+    { PointMethod::UniformInset, "UniformInset" },
+    { PointMethod::Center, "Center" },
+};
+
 struct ClickParam
 {
     Target target;
+    PointMethod target_method = PointMethod::Gaussian;
     uint contact = 0;
     int pressure = 1;
 };
@@ -156,6 +174,7 @@ struct ClickParam
 struct LongPressParam
 {
     Target target;
+    PointMethod target_method = PointMethod::Gaussian;
     uint duration = 1000;
     uint contact = 0;
     int pressure = 1;
@@ -164,8 +183,10 @@ struct LongPressParam
 struct SwipeParam
 {
     Target begin;
+    PointMethod begin_method = PointMethod::Gaussian;
     std::vector<TargetObj> end = { { } };
     std::vector<cv::Rect> end_offset;
+    PointMethod end_method = PointMethod::Gaussian;
     std::vector<uint> end_hold;
     std::vector<uint> duration = { 200 };
 
@@ -185,6 +206,7 @@ struct TouchParam
 {
     uint contact = 0;
     Target target;
+    PointMethod target_method = PointMethod::Gaussian;
     int pressure = 0;
     bool auto_up = false;
 };
@@ -221,9 +243,12 @@ struct AppParam
     std::string package;
 };
 
+using MAA_CTRL_UNIT_NS::BindTargetParam;
+
 struct ScrollParam
 {
     Target target;
+    PointMethod target_method = PointMethod::Gaussian;
     int dx = 0;
     int dy = 0;
 };
@@ -267,6 +292,7 @@ using Param = std::variant<
     ClickKeyParam,
     LongPressKeyParam,
     InputTextParam,
+    BindTargetParam,
     AppParam,
     ScrollParam,
     ShellParam,
@@ -299,6 +325,8 @@ inline static const std::unordered_map<std::string, Type> kTypeMap = {
     { "longpresskey", Type::LongPressKey },
     { "InputText", Type::InputText },
     { "inputtext", Type::InputText },
+    { "BindTarget", Type::BindTarget },
+    { "bindtarget", Type::BindTarget },
     { "StartApp", Type::StartApp },
     { "startapp", Type::StartApp },
     { "StopApp", Type::StopApp },
@@ -334,7 +362,7 @@ inline static const std::unordered_map<Type, std::string> kTypeNameMap = {
     { Type::KeyUp, "KeyUp" },           { Type::Scroll, "Scroll" },
     { Type::StopTask, "StopTask" },     { Type::Command, "Command" },
     { Type::Shell, "Shell" },           { Type::Screencap, "Screencap" },
-    { Type::Custom, "Custom" },
+    { Type::Custom, "Custom" },         { Type::BindTarget, "BindTarget" },
 };
 } // namespace Action
 

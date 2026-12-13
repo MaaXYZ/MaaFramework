@@ -24,6 +24,7 @@ private:
     std::optional<cv::Mat> capture_window(HWND hwnd);
 
     HWND hwnd_ = nullptr;
+    HWND last_dpi_switch_failed_hwnd_ = nullptr;
 };
 
 MAA_CTRL_UNIT_NS_END

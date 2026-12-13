@@ -317,8 +317,6 @@ bool post_stop_interrupt(const std::filesystem::path& testset_dir)
 
     // 动 sink 表之前必须确认 worker 已经走完：dispatch 在 worker 线程上无锁遍历 sink 表，
     // 并发调用 MaaTaskerRemoveContextSink 会踩坏 std::map。
-    // 顺序保证只来自 stop_task_id：AsyncRunner::clear() 已把 compl_id_ 推过此前所有 id，
-    // 等原来的 task_id 会立即返回；而停止任务排在同一个 runner 队列里，必须等主任务跑完才被执行。
     if (stop_task_id != MaaInvalidId) {
         MaaTaskerWait(tasker, stop_task_id);
     }

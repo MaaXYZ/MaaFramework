@@ -43,9 +43,14 @@ export using ::MaaOptionValueSize;
 
 export using ::MaaGlobalOption;
 export using ::MaaGlobalOptionEnum;
+export constexpr auto _MaaGlobalOption_RecoImageRaw = MaaGlobalOption_RecoImageRaw;
+export constexpr auto _MaaGlobalOption_RecoImageDraws = MaaGlobalOption_RecoImageDraws;
+export constexpr auto _MaaGlobalOption_RecoImageCacheBytes = MaaGlobalOption_RecoImageCacheBytes;
+export constexpr auto _MaaGlobalOption_CaptureConfig = MaaGlobalOption_CaptureConfig;
 
 export using ::MaaResOption;
 export using ::MaaResOptionEnum;
+export constexpr auto _MaaResOption_WeChatOCR = MaaResOption_WeChatOCR;
 export using ::MaaInferenceDevice;
 export using ::MaaInferenceDeviceEnum;
 export using ::MaaInferenceExecutionProvider;
@@ -77,6 +82,19 @@ export constexpr auto _MaaAdbInputMethod_EmulatorExtras = MaaAdbInputMethod_Emul
 export constexpr auto _MaaAdbInputMethod_None = MaaAdbInputMethod_None;
 export constexpr auto _MaaAdbInputMethod_All = MaaAdbInputMethod_All;
 export constexpr auto _MaaAdbInputMethod_Default = MaaAdbInputMethod_Default;
+
+export using ::MaaHarmonyOSScreencapMethod;
+export constexpr auto _MaaHarmonyOSScreencapMethod_None = MaaHarmonyOSScreencapMethod_None;
+export constexpr auto _MaaHarmonyOSScreencapMethod_SnapshotDisplayAndRecv = MaaHarmonyOSScreencapMethod_SnapshotDisplayAndRecv;
+export constexpr auto _MaaHarmonyOSScreencapMethod_ScreenCap = MaaHarmonyOSScreencapMethod_ScreenCap;
+export constexpr auto _MaaHarmonyOSScreencapMethod_All = MaaHarmonyOSScreencapMethod_All;
+export constexpr auto _MaaHarmonyOSScreencapMethod_Default = MaaHarmonyOSScreencapMethod_Default;
+
+export using ::MaaHarmonyOSInputMethod;
+export constexpr auto _MaaHarmonyOSInputMethod_None = MaaHarmonyOSInputMethod_None;
+export constexpr auto _MaaHarmonyOSInputMethod_HdcShell = MaaHarmonyOSInputMethod_HdcShell;
+export constexpr auto _MaaHarmonyOSInputMethod_All = MaaHarmonyOSInputMethod_All;
+export constexpr auto _MaaHarmonyOSInputMethod_Default = MaaHarmonyOSInputMethod_Default;
 
 export using ::MaaIOSConnectionMethod;
 export using ::MaaIOSConnectionMethodEnum;
@@ -124,6 +142,7 @@ export using ::MaaMacOSInputMethod;
 export constexpr auto _MaaMacOSInputMethod_None = MaaMacOSInputMethod_None;
 export constexpr auto _MaaMacOSInputMethod_GlobalEvent = MaaMacOSInputMethod_GlobalEvent;
 export constexpr auto _MaaMacOSInputMethod_PostToPid = MaaMacOSInputMethod_PostToPid;
+export constexpr auto _MaaMacOSInputMethod_Gesture = MaaMacOSInputMethod_Gesture;
 
 export using ::MaaGamepadType;
 export constexpr auto _MaaGamepadType_Xbox360 = MaaGamepadType_Xbox360;
@@ -165,11 +184,15 @@ export using ::MaaContextWaitFreezes;
 
 export using ::MaaCustomControllerCallbacks;
 export using ::MaaAdbControllerCreate;
+export using ::MaaHarmonyOSControllerCreate;
 export using ::MaaIOSControllerCreate;
+export using ::MaaIpcControllerCreate;
 export using ::MaaWin32ControllerCreate;
 export using ::MaaMacOSControllerCreate;
 export using ::MaaAndroidNativeControllerCreate;
 export using ::MaaCustomControllerCreate;
+export using ::MaaCustomControllerCreateV2;
+export using ::MaaCustomControllerCreateFromLibrary;
 export using ::MaaDbgControllerCreate;
 export using ::MaaReplayControllerCreate;
 export using ::MaaRecordControllerCreate;
@@ -211,6 +234,7 @@ export using ::MaaControllerGetInfo;
 
 // Instance/MaaCustomController.h
 
+export constexpr auto _MaaCustomControllerAbiVersion = MAA_CUSTOM_CONTROLLER_ABI_VERSION;
 export using ::MaaCustomControllerCallbacks;
 
 // Instance/MaaResource.h
@@ -239,6 +263,7 @@ export using ::MaaResourceStatus;
 export using ::MaaResourceWait;
 export using ::MaaResourceLoaded;
 export using ::MaaResourceSetOption;
+export using ::MaaResourceGetLoadDetail;
 export using ::MaaResourceGetHash;
 export using ::MaaResourceGetNodeList;
 export using ::MaaResourceGetCustomRecognitionList;
@@ -272,6 +297,7 @@ export using ::MaaTaskerGetResource;
 export using ::MaaTaskerGetController;
 export using ::MaaTaskerClearCache;
 export using ::MaaTaskerOverridePipeline;
+export using ::MaaTaskerGetRecognitionImageStatus;
 export using ::MaaTaskerGetRecognitionDetail;
 export using ::MaaTaskerGetActionDetail;
 export using ::MaaTaskerGetWaitFreezesDetail;
@@ -335,3 +361,6 @@ export using ::MaaRectSet;
 export using ::MaaVersion;
 export using ::MaaGlobalSetOption;
 export using ::MaaGlobalLoadPlugin;
+export using ::MaaGlobalGetPluginList;
+export using ::MaaGlobalFlushPlugins;
+export using ::MaaGlobalShutdownPlugins;

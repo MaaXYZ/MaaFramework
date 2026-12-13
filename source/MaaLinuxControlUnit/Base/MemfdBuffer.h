@@ -7,7 +7,13 @@ MAA_CTRL_UNIT_NS_BEGIN
 class MemfdBuffer
 {
 public:
-    MemfdBuffer(int size);
+    enum class Protection
+    {
+        None,
+        SealShrink,
+    };
+
+    explicit MemfdBuffer(int size, Protection protection = Protection::None);
     MemfdBuffer(int width, int height, int stride);
     ~MemfdBuffer();
 
@@ -20,7 +26,7 @@ public:
     bool available() const { return available_; }
 
 private:
-    bool create_buffer();
+    bool create_buffer(Protection protection);
     bool available_ = false;
     int fd_ = -1;
     int size_ = 0;
