@@ -47,6 +47,8 @@ value(char) = delete;
 value(wchar_t) = delete;
 ```
 
+`std::variant` serialization uses the active alternative. Deserialization chooses the first compatible alternative in declaration order.
+
 ### Type Query
 
 ```cpp
@@ -113,6 +115,8 @@ std::optional<T> find(const std::string& key) const;
 template <typename... key_then_default_value_t>
 auto get(key_then_default_value_t&&... keys_then_default_value) const;
 ```
+
+For example, `v.get("a", "b", 0)` returns the nested integer or the default `0`. Use `find<T>()` with `exists()` when a present value of the wrong type must be rejected.
 
 ### Modification
 
@@ -246,7 +250,34 @@ Defined in `source/MaaUtils/include/MaaUtils/JsonExt.hpp`:
 | `cv::Rect` | `[x, y, w, h]` | from `[x, y, w, h]` | |
 | `cv::Size` | `[w, h]` | from `[w, h]` | |
 | `cv::Mat` | `[rows, cols, type]` | N/A | to_json only |
-| `T` with `operator<<` | `oss.str()` | N/A | Fallback, to_json only. Only if T is not constructible to value/array/object |
+
+**Custom conversion example:**
+
+For types you don't own (or need special conversion logic), specialize `json::ext::jsonization<T>`:
+
+```cpp
+namespace json::ext {
+template <>
+class jsonization<cv::Rect> {
+public:
+    json::value to_json(const cv::Rect& rect) const {
+        return json::array { rect.x, rect.y, rect.width, rect.height };
+    }
+
+    bool check_json(const json::value& json) const {
+        return json.is<std::vector<int>>() && json.as_array().size() == 4;
+    }
+
+    bool from_json(const json::value& json, cv::Rect& rect) const {
+        auto arr = json.as<std::vector<int>>();
+        rect = cv::Rect(arr[0], arr[1], arr[2], arr[3]);
+        return true;
+    }
+};
+}
+```
+
+`operator<<` alone does not make a type JSON-serializable; it is the last output fallback in [maa-logging](../maa-logging/SKILL.md).
 
 ## Macro Reference
 
@@ -272,4 +303,20 @@ bool check_json(const json::value& in, std::string& error_key) const;
 // MEO_FROMJSON generates:
 bool from_json(const json::value& in);
 bool from_json(const json::value& in, std::string& error_key);
+```
+
+## Enum Reflection
+
+meojson supports automatic enum ↔ string conversion. Use `MEOJSON_ENUM_RANGE` in the enum:
+
+```cpp
+enum class MyEnum {
+    A,
+    B,
+    C,
+    MEOJSON_ENUM_RANGE(A, C)
+};
+
+json::value j = MyEnum::B;    // → "B"
+MyEnum e = j.as<MyEnum>();    // → MyEnum::B
 ```

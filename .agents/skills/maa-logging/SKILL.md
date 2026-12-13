@@ -1,6 +1,6 @@
 ---
 name: maa-logging
-description: MaaFramework 日志宏用法指南。Use when writing logging code, using LogInfo/LogError/LogWarn/LogDebug/LogTrace, outputting containers or custom types to logs, or when the user asks about logging best practices.
+description: Use when writing or debugging MaaFramework C++ logger calls (LogInfo, LogError, LogFunc, VAR, and container or custom-type output). Not for analyzing runtime logs or generic logging.
 ---
 
 # MaaFramework 日志宏用法
@@ -75,10 +75,10 @@ LogInfo << VAR(results);  // results 是 vector<OCRerResult>
 ## 原理简述
 
 `LogStream::stream` 按优先级尝试：
-1. 可构造 `json::value` → `dumps()` 输出（含 `MEO_TOJSON` 类型、基本类型）
+1. 可构造 `json::value` → 字符串直接输出，其余用 `dumps()`（含 `MEO_TOJSON` 类型、基本类型）
 2. 可构造 `json::array` → `dumps()` 输出（含序列容器）
 3. 可构造 `json::object` → `dumps()` 输出（含 `map<string, T>`）
 4. 有 `operator<<` → 直接流输出
 5. 以上都不满足 → `static_assert` 编译失败
 
-如果遇到编译报错 "Unsupported type"，给类型加 `MEO_TOJSON` 或特化 `json::ext::jsonization<T>` 即可。
+仅有 `operator<<` 时走文本输出，不会为该类型增加 JSON 转换。需要 JSON 结构时再用 `MEO_TOJSON` 或 `json::ext::jsonization<T>`。
