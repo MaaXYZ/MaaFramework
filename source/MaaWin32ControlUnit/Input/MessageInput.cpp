@@ -388,7 +388,14 @@ bool MessageInput::move_window_to_align_cursor(int x, int y)
         return false;
     }
 
-    if (!SetWindowPos(hwnd_, nullptr, new_left, new_top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS | SWP_NOSENDCHANGING)) {
+    if (!SetWindowPos(
+            hwnd_,
+            nullptr,
+            new_left,
+            new_top,
+            0,
+            0,
+            SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS | SWP_NOSENDCHANGING)) {
         LogError << "SetWindowPos failed" << VAR(hwnd_) << VAR(new_left) << VAR(new_top) << VAR(GetLastError());
         abort_windowpos_operation("align cursor SetWindowPos failed");
         return false;
