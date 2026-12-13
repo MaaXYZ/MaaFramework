@@ -21,7 +21,7 @@ public:
     bool request_uuid(std::string& uuid) override;
     MaaControllerFeature get_features() const override;
     json::object get_info() const override;
-    bool inactive() override;
+    bool inactive() override { return true; }
 
     bool screencap(cv::Mat& image) override;
     bool touch_down(int contact, int x, int y, int pressure) override;
@@ -39,8 +39,6 @@ public:
     bool click_key(int) override { return false; }
 
 private:
-    bool open();
-    void disconnect();
     bool dispatch(const std::string& method, json::object params);
     bool mouse_event(const std::string& type, int contact, cv::Point2d point);
     bool touch_event(const std::string& type, int contact, cv::Point2d point);
@@ -55,7 +53,7 @@ private:
     // Status queries must not wait for Chrome's approval dialog or an in-flight screenshot.
     mutable std::mutex state_mutex_;
     std::string session_;
-    double scale_ = 1;
+    double scale_ = 0;
     cv::Point2d cursor_;
     int buttons_ = 0;
     int modifiers_ = 0;

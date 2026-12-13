@@ -62,6 +62,10 @@ class BrowserControllerTest(unittest.TestCase):
             result = {}
             if method == "Target.getTargets":
                 result = {"targetInfos": self.targets}
+            elif method == "Target.getTargetInfo":
+                target = next((t for t in self.targets if t["targetId"] == req["params"]["targetId"]), None)
+                if target:
+                    result = {"targetInfo": target}
             elif method == "Target.attachToTarget":
                 result = {"sessionId": "selected"}
             elif method == "Runtime.evaluate":
@@ -147,13 +151,12 @@ class BrowserControllerTest(unittest.TestCase):
         pages = Toolkit.find_browser_pages(connection)
         self.assertEqual(len(pages), 2)
         ctrl = BrowserController(pages[1].target_id, connection)
-        self.addCleanup(lambda: ctrl.post_inactive().wait())
         self.assertEqual(ctrl.info["mode"], "Endpoint")
         self.assertNotIn("abc-def", str(ctrl.info))
         self.assertTrue(ctrl.post_connection().wait().succeeded)
         self.assertTrue(ctrl.post_screencap().wait().succeeded)
         self.assertEqual(self.paths, ["/devtools/browser/abc-def"] * 2)
-        self.assertTrue(ctrl.post_inactive().wait().succeeded)
+        del ctrl
         self.assertFalse(any(req["method"] == "Browser.close" for req in self.requests))
 
     def test_http_endpoint(self):
@@ -170,13 +173,16 @@ class BrowserControllerTest(unittest.TestCase):
         port = self.start_server(handle_request)
         self.port_file.unlink()
         ctrl = BrowserController("chosen", BrowserConnection(Mode.Endpoint, endpoint=f"http://127.0.0.1:{port}"))
-        self.addCleanup(lambda: ctrl.post_inactive().wait())
         self.assertTrue(ctrl.post_connection().wait().succeeded)
-        self.assertTrue(ctrl.post_inactive().wait().succeeded)
+        self.detach = True
+        self.assertTrue(ctrl.post_input_text("test").wait().failed)
+        self.detach = False
         advertised = "ws://127.0.0.1:1/devtools/browser/123"
         self.assertTrue(ctrl.post_connection().wait().succeeded)
         self.assertEqual(self.paths, ["/devtools/browser/abc-def", "/devtools/browser/123"])
-        self.assertTrue(ctrl.post_inactive().wait().succeeded)
+        self.detach = True
+        self.assertTrue(ctrl.post_input_text("test").wait().failed)
+        self.detach = False
         advertised = "ws://127.0.0.1:1/devtools/page/bad"
         self.assertTrue(ctrl.post_connection().wait().failed)
         self.assertEqual(paths, ["/json/version"] * 3)
@@ -218,9 +224,9 @@ class BrowserControllerTest(unittest.TestCase):
         self.assertTrue(ctrl.post_click(250, 200).wait().succeeded)
         self.assertTrue(clicked.wait(5))
         self.assertTrue(ctrl.post_inactive().wait().succeeded)
-        self.assertTrue(ctrl.post_connection().wait().succeeded)
+        self.assertTrue(ctrl.connected)
         self.assertEqual(ctrl.uuid, target)
-        self.assertTrue(ctrl.post_inactive().wait().succeeded)
+        self.assertEqual(ctrl.post_screencap().wait().get().shape, (640, 960, 3))
         port = int(self.port_file.read_text().splitlines()[0])
         del ctrl
         with socket.socket() as sock:
@@ -243,7 +249,7 @@ class BrowserControllerTest(unittest.TestCase):
             ctrl = BrowserController(target, self.connection)
             self.assertTrue(ctrl.post_connection().wait().failed)
             self.assertFalse(ctrl.connected)
-        self.assertTrue(all(req["method"] == "Target.getTargets" for req in self.requests))
+        self.assertEqual([req["method"] for req in self.requests], ["Target.getTargets"] + ["Target.getTargetInfo"] * 4)
 
     def test_selection_capture_and_input(self):
         self.start_server()
@@ -254,7 +260,6 @@ class BrowserControllerTest(unittest.TestCase):
         ])
         self.assertEqual([r["method"] for r in self.requests], ["Target.getTargets"])
         ctrl = BrowserController(pages[1].target_id, self.connection)
-        self.addCleanup(lambda: ctrl.post_inactive().wait())
         self.assertFalse(ctrl.connected)
         self.assertTrue(ctrl.post_connection().wait().succeeded)
         self.assertEqual(self.paths, ["/devtools/browser/abc-def"] * 2)
@@ -280,10 +285,9 @@ class BrowserControllerTest(unittest.TestCase):
         self.assertEqual(self.requests[-1]["params"]["text"], "输入")
         self.assertTrue(all(r.get("sessionId") == "selected" for r in self.requests if not r["method"].startswith("Target.")))
         self.assertTrue(ctrl.post_inactive().wait().succeeded)
-        self.assertFalse(ctrl.connected)
-        self.assertTrue(ctrl.post_screencap().wait().failed)
-        self.assertTrue(ctrl.post_connection().wait().succeeded)
-        self.assertEqual(len(self.paths), 3)
+        self.assertTrue(ctrl.connected)
+        self.assertTrue(ctrl.post_screencap().wait().succeeded)
+        self.assertEqual(len(self.paths), 2)
         self.assertTrue(ctrl.post_click(6, 4).wait().succeeded)
         self.assertEqual(self.requests[-2]["params"]["x"], 3)
 
@@ -303,13 +307,11 @@ class BrowserControllerTest(unittest.TestCase):
 
                 self.ratio = 2
                 self.assertTrue(ctrl.post_click(0, 0).wait().succeeded)
-                self.assertTrue(ctrl.post_inactive().wait().succeeded)
 
     def test_background_capture(self):
         self.start_server()
         self.hidden = True
         ctrl = BrowserController("chosen", self.connection)
-        self.addCleanup(lambda: ctrl.post_inactive().wait())
         self.assertTrue(ctrl.post_connection().wait().succeeded)
         self.assertTrue(ctrl.post_screencap().wait().succeeded)
         start = next(r for r in self.requests if r["method"] == "Page.startScreencast")
@@ -339,4 +341,3 @@ class BrowserControllerTest(unittest.TestCase):
         ctrl = BrowserController("other", self.connection, Input.Touch)
         self.assertTrue(ctrl.post_connection().wait().succeeded)
         self.assertEqual(ctrl.uuid, "other")
-        self.assertTrue(ctrl.post_inactive().wait().succeeded)

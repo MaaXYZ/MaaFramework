@@ -57,17 +57,7 @@ MaaBool MaaBrowserControlUnitFindPages(const MaaBrowserConnection* connection, M
     try {
         auto config = MAA_CTRL_UNIT_NS::BrowserConfig::parse(connection);
         MAA_CTRL_UNIT_NS::CdpClient client;
-        if (!config || !config->open_existing(client)) {
-            return false;
-        }
-        auto pages = client.list_pages();
-        if (!pages) {
-            return false;
-        }
-        for (const auto& page : *pages) {
-            callback(page.target_id.c_str(), page.title.c_str(), page.url.c_str(), arg);
-        }
-        return true;
+        return config && config->open_existing(client) && client.list_pages(callback, arg);
     }
     catch (const std::exception&) {
         LogError << "Failed to enumerate browser pages";

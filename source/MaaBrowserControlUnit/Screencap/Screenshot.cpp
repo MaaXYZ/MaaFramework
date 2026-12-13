@@ -15,6 +15,7 @@ bool BrowserControlUnitMgr::screencap(cv::Mat& image)
     if (session_.empty()) {
         return false;
     }
+    scale_ = 0;
     // The PNG includes scrollbars, but Page.getLayoutMetrics excludes them.
     auto metrics = client_->call(
         "Runtime.evaluate",

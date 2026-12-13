@@ -68,11 +68,7 @@
                         "connection": { "const": "Attach", "default": "Attach" },
                         "input": { "type": "string", "enum": ["Mouse", "Touch"], "default": "Mouse" },
                         "target_id": { "type": "string", "minLength": 1 },
-                        "config": {
-                            "type": "object",
-                            "properties": { "user_data_dir": { "type": "string" } },
-                            "additionalProperties": false
-                        }
+                        "user_data_dir": { "type": "string" }
                     },
                     "additionalProperties": false,
                     "required": ["target_id"]
@@ -82,23 +78,16 @@
                     "properties": {
                         "connection": { "const": "Launch" },
                         "input": { "type": "string", "enum": ["Mouse", "Touch"], "default": "Mouse" },
-                        "config": {
-                            "type": "object",
-                            "properties": {
-                                "user_data_dir": { "type": "string" },
-                                "executable": { "type": "string", "minLength": 1 },
-                                "url": { "type": "string", "pattern": "^https?://[^/\\s]+" },
-                                "headless": { "type": "boolean", "default": false },
-                                "width": { "type": "integer", "minimum": 1, "maximum": 16384 },
-                                "height": { "type": "integer", "minimum": 1, "maximum": 16384 }
-                            },
-                            "additionalProperties": false,
-                            "required": ["url"],
-                            "dependencies": { "width": ["height"], "height": ["width"] }
-                        }
+                        "user_data_dir": { "type": "string" },
+                        "executable": { "type": "string", "minLength": 1 },
+                        "url": { "type": "string", "pattern": "^https?://[^/\\s]+" },
+                        "headless": { "type": "boolean", "default": false },
+                        "width": { "type": "integer", "minimum": 1, "maximum": 16384 },
+                        "height": { "type": "integer", "minimum": 1, "maximum": 16384 }
                     },
                     "additionalProperties": false,
-                    "required": ["connection", "config"]
+                    "required": ["connection", "url"],
+                    "dependencies": { "width": ["height"], "height": ["width"] }
                 },
                 {
                     "type": "object",
@@ -106,20 +95,13 @@
                         "connection": { "const": "Endpoint" },
                         "input": { "type": "string", "enum": ["Mouse", "Touch"], "default": "Mouse" },
                         "target_id": { "type": "string", "minLength": 1 },
-                        "config": {
-                            "type": "object",
-                            "properties": {
-                                "endpoint": {
-                                    "type": "string",
-                                    "pattern": "^(http://[^/@?#\\s]+(/(json/version)?)?|ws://[^/@?#\\s]+/devtools/browser(/[^#\\s]+)?)$"
-                                }
-                            },
-                            "additionalProperties": false,
-                            "required": ["endpoint"]
+                        "endpoint": {
+                            "type": "string",
+                            "pattern": "^(http://[^/@?#\\s]+(/(json/version)?)?|ws://[^/@?#\\s]+/devtools/browser(/[^#\\s]+)?)$"
                         }
                     },
                     "additionalProperties": false,
-                    "required": ["connection", "config", "target_id"]
+                    "required": ["connection", "endpoint", "target_id"]
                 }
             ]
         },

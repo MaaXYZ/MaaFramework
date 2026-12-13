@@ -372,11 +372,9 @@ class Controller:
         """设置控制器为不活跃状态 / Set controller to inactive state
 
         对于 Win32 控制器，这会恢复窗口位置（取消置顶）并解除输入阻断。
-        浏览器控制器会断开调试连接，保留标签页。
 
         For Win32 controllers, this restores window position (removes topmost) and unblocks user
         input.
-        Browser controllers disconnect the debugger and leave the tab open.
 
         Returns:
             Job: 作业对象，可通过 status/wait 查询状态 / Job object, can query status via status/wait

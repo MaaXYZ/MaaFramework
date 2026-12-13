@@ -167,7 +167,7 @@ void BrowserProcess::stop()
         return;
     }
 
-    // Allow Chrome to flush the persistent profile, including after Inactive detached our session.
+    // Allow Chrome to flush the persistent profile before exiting.
     CdpClient client;
     if (endpoint_.port && open(client)) {
         client.call("Browser.close");

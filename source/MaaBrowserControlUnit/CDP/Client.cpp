@@ -6,6 +6,15 @@
 
 MAA_CTRL_UNIT_NS_BEGIN
 
+namespace
+{
+bool is_web_page(const json::value& info)
+{
+    const auto url = info.get("url", "");
+    return info.get("type", "") == "page" && info.get("subtype", "").empty() && (url.starts_with("https://") || url.starts_with("http://"));
+}
+} // namespace
+
 CdpClient::~CdpClient()
 {
     if (reader_.joinable()) {
@@ -41,24 +50,32 @@ bool CdpClient::open(const CdpEndpoint& endpoint, int timeout)
     return true;
 }
 
-std::optional<std::vector<BrowserPage>> CdpClient::list_pages()
+bool CdpClient::list_pages(MaaBrowserPageCallback callback, void* arg)
 {
     auto result = call("Target.getTargets");
     if (!result || !result->exists("targetInfos") || !(*result)["targetInfos"].is_array()) {
-        return std::nullopt;
+        return false;
     }
 
-    std::vector<BrowserPage> pages;
     for (const auto& info : (*result)["targetInfos"].as_array()) {
-        auto id = info.get("targetId", "");
-        auto url = info.get("url", "");
-        if (info.get("type", "") != "page" || id.empty() || id.find('\0') != std::string::npos || !info.get("subtype", "").empty()
-            || (!url.starts_with("https://") && !url.starts_with("http://"))) {
+        const auto id = info.get("targetId", "");
+        if (id.empty() || id.find('\0') != std::string::npos || !is_web_page(info)) {
             continue;
         }
-        pages.push_back({ std::move(id), info.get("title", ""), std::move(url) });
+        callback(id.c_str(), info.get("title", "").c_str(), info.get("url", "").c_str(), arg);
     }
-    return pages;
+    return true;
+}
+
+std::string CdpClient::attach_to_page(const std::string& target_id)
+{
+    // The selected tab may have closed or navigated since discovery.
+    auto result = call("Target.getTargetInfo", { { "targetId", target_id } });
+    if (!result || result->get("targetInfo", "targetId", "") != target_id || !is_web_page((*result)["targetInfo"])) {
+        return {};
+    }
+    auto attached = call("Target.attachToTarget", { { "targetId", target_id }, { "flatten", true } });
+    return attached ? attached->get("sessionId", "") : "";
 }
 
 bool CdpClient::start_screencast(const std::string& session)

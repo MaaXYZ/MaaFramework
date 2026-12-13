@@ -63,6 +63,9 @@ bool BrowserControlUnitMgr::touch_event(const std::string& type, int contact, cv
 bool BrowserControlUnitMgr::touch_down(int contact, int x, int y, int)
 {
     std::scoped_lock lock(mutex_);
+    if (!scale_) {
+        return false;
+    }
     cv::Point2d point { x * scale_, y * scale_ };
     return input_method_ == MaaBrowserInputMethod_Mouse ? mouse_event("mousePressed", contact, point)
                                                         : touch_event("touchStart", contact, point);
@@ -71,6 +74,9 @@ bool BrowserControlUnitMgr::touch_down(int contact, int x, int y, int)
 bool BrowserControlUnitMgr::touch_move(int contact, int x, int y, int)
 {
     std::scoped_lock lock(mutex_);
+    if (!scale_) {
+        return false;
+    }
     cv::Point2d point { x * scale_, y * scale_ };
     if (input_method_ == MaaBrowserInputMethod_Mouse) {
         return mouse_event("mouseMoved", contact, point);
@@ -95,6 +101,9 @@ bool BrowserControlUnitMgr::touch_up(int contact)
 bool BrowserControlUnitMgr::scroll(int dx, int dy)
 {
     std::scoped_lock lock(mutex_);
+    if (!scale_) {
+        return false;
+    }
     return dispatch(
         "Input.dispatchMouseEvent",
         {

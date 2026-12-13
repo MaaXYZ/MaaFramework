@@ -150,15 +150,18 @@ class InterfaceSchemaTest(unittest.TestCase):
         ):
             self.assertFalse(self.interface.is_valid(dict(base, controller=[dict(entry, browser=invalid)])))
         config = {"controller": entry, "resource": "Default", "task": []}
-        self.config.validate(dict(config, browser={"target_id": "page", "config": {"user_data_dir": "profile"}}))
-        self.config.validate(dict(config, browser={"connection": "Launch", "config": {"url": launch["url"], "executable": "chrome"}}))
-        remote = {"connection": "Endpoint", "config": {"endpoint": endpoint["endpoint"]}}
-        self.config.validate(dict(config, browser=dict(remote, target_id="page")))
-        self.assertFalse(self.config.is_valid(dict(config, browser=remote)))
-        self.assertFalse(self.config.is_valid(dict(config, browser={"connection": "Attach"})))
-        self.assertFalse(self.config.is_valid(dict(config, browser={"target_id": ""})))
-        self.assertFalse(self.config.is_valid(dict(config, browser={"config": {"endpoint": endpoint["endpoint"]}})))
-        self.assertFalse(self.config.is_valid(dict(config, browser={"connection": "Endpoint"})))
+        self.config.validate(dict(config, browser={"target_id": "page", "user_data_dir": "profile"}))
+        self.config.validate(dict(config, browser=dict(launch, executable="chrome")))
+        self.config.validate(dict(config, browser=dict(endpoint, target_id="page")))
+        for invalid in (
+            {"connection": "Attach"},
+            {"target_id": ""},
+            {"connection": "Endpoint", "target_id": "page"},
+            endpoint,
+            dict(launch, target_id="page"),
+            {"connection": "Launch", "url": launch["url"], "width": 1280},
+        ):
+            self.assertFalse(self.config.is_valid(dict(config, browser=invalid)))
 
     def test_custom_controller_library(self):
         entry = {"name": "Device", "type": "Custom"}

@@ -373,7 +373,6 @@ extern "C"
      * @note For Win32 controllers, this restores window position (removes topmost) and unblocks user input.
      * @note For HarmonyOS controllers, this attempts temporary-file cleanup while keeping the device connection and monitor alive
      * (the monitor is stopped on destruction or explicit reconnect).
-     * @note Browser controllers disconnect the debugger and leave the tab open. Reconnect before the next task batch.
      * @note For other controllers, this is a no-op that always succeeds.
      */
     MAA_FRAMEWORK_API MaaCtrlId MaaControllerPostInactive(MaaController* ctrl);
