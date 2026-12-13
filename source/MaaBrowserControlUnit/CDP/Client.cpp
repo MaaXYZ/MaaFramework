@@ -61,6 +61,22 @@ std::optional<std::vector<BrowserPage>> CdpClient::list_pages()
     return pages;
 }
 
+bool CdpClient::start_screencast(const std::string& session)
+{
+    // Chrome acknowledges the command before a background tab resumes compositing.
+    // A static page may never send a frame, so bound the wait before taking the full-size screenshot.
+    {
+        std::scoped_lock lock(mutex_);
+        frame_ready_ = false;
+    }
+    if (!call("Page.startScreencast", { { "maxWidth", 2 }, { "maxHeight", 2 } }, session)) {
+        return false;
+    }
+    std::unique_lock lock(mutex_);
+    ready_.wait_for(lock, std::chrono::milliseconds(100), [this] { return closed_ || frame_ready_; });
+    return !closed_;
+}
+
 bool CdpClient::connected() const
 {
     std::scoped_lock lock(mutex_);
@@ -97,8 +113,12 @@ void CdpClient::on_message(const std::string& message)
     }
     std::scoped_lock lock(mutex_);
     // Each browser socket owns exactly one page session.
-    if (msg->get("method", "") == "Target.detachedFromTarget" || msg->get("method", "") == "Inspector.detached") {
+    const auto method = msg->get("method", "");
+    if (method == "Target.detachedFromTarget" || method == "Inspector.detached") {
         closed_ = true;
+    }
+    else if (method == "Page.screencastFrame" && msg->get("sessionId", "") == session_) {
+        frame_ready_ = true;
     }
     else if (msg->get("id", int64_t(-1)) == id_ && msg->get("sessionId", "") == session_) {
         response_ = std::move(msg);

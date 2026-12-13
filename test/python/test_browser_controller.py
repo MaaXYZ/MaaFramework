@@ -80,6 +80,15 @@ class BrowserControllerTest(unittest.TestCase):
             if "sessionId" in req:
                 reply["sessionId"] = req["sessionId"]
             socket.send(json.dumps(reply))
+            if method == "Page.startScreencast":
+                socket.send(json.dumps({"method": "Page.screencastFrame", "sessionId": "unrelated"}))
+                try:
+                    socket.recv(timeout=0.02)
+                except TimeoutError:
+                    socket.send(json.dumps({"method": "Page.screencastFrame", "sessionId": "selected"}))
+                else:
+                    # A full-size capture before the target tab produces a frame can hang in Chrome.
+                    return
 
     def test_invalid_config_and_port_file(self):
         for mode in Mode:
@@ -303,6 +312,8 @@ class BrowserControllerTest(unittest.TestCase):
         self.addCleanup(lambda: ctrl.post_inactive().wait())
         self.assertTrue(ctrl.post_connection().wait().succeeded)
         self.assertTrue(ctrl.post_screencap().wait().succeeded)
+        start = next(r for r in self.requests if r["method"] == "Page.startScreencast")
+        self.assertEqual(start["params"], {"maxWidth": 2, "maxHeight": 2})
         self.assertEqual(
             [r["method"] for r in self.requests if r["method"].startswith("Page.")],
             ["Page.startScreencast", "Page.captureScreenshot", "Page.stopScreencast"],

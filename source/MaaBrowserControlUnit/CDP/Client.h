@@ -29,6 +29,7 @@ public:
     bool open(const CdpEndpoint& endpoint, int timeout = 5);
     bool connected() const;
     std::optional<std::vector<BrowserPage>> list_pages();
+    bool start_screencast(const std::string& session);
     std::optional<json::value> call(const std::string& method, json::object params = {}, const std::string& session = {});
 
 private:
@@ -40,6 +41,7 @@ private:
     mutable std::mutex mutex_;
     std::condition_variable ready_;
     bool closed_ = false;
+    bool frame_ready_ = false;
     int64_t id_ = 0;
     std::string session_;
     std::optional<json::value> response_;

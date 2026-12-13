@@ -27,10 +27,8 @@ bool BrowserControlUnitMgr::screencap(cv::Mat& image)
         return false;
     }
 
-    // Chrome can suspend compositing in background tabs. Request a tiny screencast
-    // just for the duration of the full-resolution capture, without activating the tab.
     bool hidden = metrics->get("result", "value", "hidden", false);
-    if (hidden && !dispatch("Page.startScreencast", { { "maxWidth", 2 }, { "maxHeight", 2 }, { "everyNthFrame", 1000 } })) {
+    if (hidden && !client_->start_screencast(session_)) {
         return false;
     }
     auto result = client_->call(
