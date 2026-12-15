@@ -33,10 +33,14 @@
                         "Adb",
                         "Win32",
                         "PlayCover",
+                        "MacOS",
                         "Linux",
                         "Browser",
                         "IOS",
-                        "Custom"
+                        "HarmonyOS",
+                        "Gamepad",
+                        "Custom",
+                        "Win32ChildSession"
                     ]
                 }
             }
@@ -178,6 +182,24 @@
                     "additionalProperties": false
                 }
             },
+            "additionalProperties": false
+        },
+        "harmonyos": {
+            "type": "object",
+            "title": "已选择的 HarmonyOS 设备",
+            "properties": {
+                "hdc_path": {
+                    "type": "string",
+                    "title": "HDC 可执行文件路径",
+                    "minLength": 1
+                },
+                "hdc_serial": {
+                    "type": "string",
+                    "title": "HDC 设备序列号",
+                    "minLength": 1
+                }
+            },
+            "required": ["hdc_path", "hdc_serial"],
             "additionalProperties": false
         },
         "resource": {

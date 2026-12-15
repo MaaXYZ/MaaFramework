@@ -56,6 +56,16 @@ class PipelineSchemaTest(unittest.TestCase):
         self.validator.validate({"Desktop": {"action": {"type": "BindTarget", "param": {"win32": {"method": "Desktop"}}}}})
         self.assertFalse(self.validator.is_valid({"Node": {"action": "BindTarget", "bind_timeout": -1}}))
 
+    def test_cancelled_focus_templates(self):
+        # Validate the PI map directly because legacy focus accepts arbitrary JSON.
+        focus = self.validator.evolve(schema={"$ref": "#/$defs/FocusTemplateMap"})
+        for event in ("PipelineNode", "RecognitionNode", "ActionNode", "NextList", "Recognition", "Action", "WaitFreezes"):
+            with self.subTest(event=event):
+                key = f"Node.{event}.Cancelled"
+                focus.validate({key: "{name} cancelled"})
+                focus.validate({key: {"content": "Stopped", "display": "toast", "trace": False}})
+                self.assertFalse(focus.is_valid({key: {"trace": "false"}}))
+
     def test_ocr_condition_is_an_optional_string_in_v1_and_v2(self):
         for condition in ("", "$2 > 50", "$1 == $2", "$0 >= -1.5", None, True, 50, [], {}):
             for v2 in (False, True):
@@ -131,6 +141,36 @@ class InterfaceSchemaTest(unittest.TestCase):
         )
         self.interface.validate(base)
 
+    def test_runtime_controller_types_match_interface(self):
+        declared = self.interface.schema["definitions"]["controllerItem"]["properties"]["type"]["enum"]
+        active = self.config.schema["properties"]["controller"]["properties"]["type"]["enum"]
+        self.assertCountEqual(declared, active)
+
+    def test_win32_deferred_binding(self):
+        base = interface_base()
+        entry = {"name": "Game", "type": "Win32"}
+        for win32 in (
+            {"class_regex": "Game"},
+            {"deferred_binding": False, "window_regex": "Game"},
+            {"deferred_binding": True, "screencap": "Background"},
+        ):
+            self.interface.validate(dict(base, controller=[dict(entry, win32=win32)]))
+        for win32 in (
+            {"deferred_binding": "true"},
+            {"deferred_binding": True, "class_regex": "Game"},
+            {"deferred_binding": True, "window_regex": "Game"},
+        ):
+            self.assertFalse(self.interface.is_valid(dict(base, controller=[dict(entry, win32=win32)])))
+
+    def test_weston_screencap(self):
+        base = interface_base()
+        entry = {"name": "Desktop", "type": "Linux"}
+        linux = {"screencap": "Weston", "input": "UInput"}
+        self.interface.validate(dict(base, controller=[dict(entry, linux=linux)]))
+        socket = {"weston_socket_path": "wayland-1"}
+        self.assertFalse(self.interface.is_valid(dict(base, controller=[dict(entry, linux=dict(linux, **socket))])))
+        self.config.validate({"controller": entry, "resource": "Default", "task": [], "linux": socket})
+
     def test_browser_controller(self):
         entry = {"name": "Chrome", "type": "Browser"}
         browser = {"connection": "Attach", "input": "Touch", "url_regex": "^https://example.org/"}
@@ -162,6 +202,31 @@ class InterfaceSchemaTest(unittest.TestCase):
             {"connection": "Launch", "url": launch["url"], "width": 1280},
         ):
             self.assertFalse(self.config.is_valid(dict(config, browser=invalid)))
+
+    def test_harmonyos_device_selection(self):
+        base = interface_base()
+        entry = {"name": "Phone", "type": "HarmonyOS"}
+        self.interface.validate(dict(base, controller=[entry]))
+        device = {"hdc_path": "/opt/hdc", "hdc_serial": "device-1"}
+        self.assertFalse(self.interface.is_valid(dict(base, controller=[dict(entry, harmonyos=device)])))
+        config = {"controller": entry, "resource": "Default", "task": []}
+        self.config.validate(dict(config, harmonyos=device))
+        for invalid in (
+            {"hdc_path": "hdc"},
+            {"hdc_serial": "device-1"},
+            dict(device, hdc_serial=""),
+            dict(device, hdc_path=""),
+        ):
+            self.assertFalse(self.config.is_valid(dict(config, harmonyos=invalid)))
+
+    def test_win32_child_session(self):
+        base = interface_base()
+        entry = {"name": "ChildDesktop", "type": "Win32ChildSession"}
+        self.interface.validate(dict(base, controller=[entry]))
+        self.config.validate({"controller": entry, "resource": "Default", "task": []})
+        self.assertFalse(self.interface.is_valid(dict(base, controller=[dict(entry, ipc={"token": "secret"})])))
+        window = {"name": "Window", "type": "Win32", "win32": {"child_session": True}}
+        self.assertFalse(self.interface.is_valid(dict(base, controller=[window])))
 
     def test_custom_controller_library(self):
         entry = {"name": "Device", "type": "Custom"}

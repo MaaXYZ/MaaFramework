@@ -537,6 +537,7 @@
                 "type": {
                     "type": "string",
                     "title": "控制器类型",
+                    "description": "HarmonyOS 通过 HDC 连接设备。Win32ChildSession 控制 Windows 子会话的整个桌面。两者均无需专用配置。",
                     "enum": [
                         "Adb",
                         "Win32",
@@ -545,8 +546,10 @@
                         "Linux",
                         "Browser",
                         "IOS",
+                        "HarmonyOS",
                         "Gamepad",
-                        "Custom"
+                        "Custom",
+                        "Win32ChildSession"
                     ]
                 },
                 "platforms": {
@@ -620,6 +623,12 @@
                     "title": "Win32 控制器配置",
                     "description": "Win32 控制器的具体配置",
                     "properties": {
+                        "deferred_binding": {
+                            "type": "boolean",
+                            "title": "延迟绑定窗口",
+                            "description": "💡 v2.13.0 启用时跳过初始选窗，以空窗口句柄连接，由 Pipeline 的 BindTarget 选择目标。此时不能设置 class_regex 或 window_regex。",
+                            "default": false
+                        },
                         "class_regex": {
                             "type": "string",
                             "title": "窗口类名正则",
@@ -679,6 +688,11 @@
                             ]
                         }
                     },
+                    "if": {
+                        "required": ["deferred_binding"],
+                        "properties": { "deferred_binding": { "const": true } }
+                    },
+                    "then": { "properties": { "class_regex": false, "window_regex": false } },
                     "additionalProperties": false
                 },
                 "playcover": {
@@ -746,17 +760,18 @@
                         "screencap": {
                             "type": "string",
                             "title": "截图方式",
-                            "description": "可选。Linux 控制器的截图方式，不提供则使用默认",
+                            "description": "可选。Linux 控制器的截图方式，不提供则使用默认。选择 Weston 时由 Client 在本机选择合成器，运行配置使用 weston_socket_path。",
                             "enum": [
                                 "Wlr",
                                 "ExtImage",
-                                "PipeWire"
+                                "PipeWire",
+                                "Weston"
                             ]
                         },
                         "wlr_socket_path": {
                             "type": "string",
                             "title": "Wayland Socket 路径",
-                            "description": "可选。Wayland socket 路径（如 /run/user/1000/wayland-0）。当 screencap 为 Wlr 或 ExtImage，或 input 为 Wlr 时必须提供"
+                            "description": "可选。Wayland socket 路径（如 /run/user/1000/wayland-0）。Wlr 或 ExtImage 截图时必填。Wlr 输入时也必填，但搭配 Weston 截图时共用 Weston 的 socket。"
                         },
                         "pipewire_source": {
                             "type": "string",
