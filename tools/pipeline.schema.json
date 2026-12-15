@@ -340,6 +340,9 @@
                 "Node.PipelineNode.Failed": {
                     "$ref": "#/$defs/FocusTemplate"
                 },
+                "Node.PipelineNode.Cancelled": {
+                    "$ref": "#/$defs/FocusTemplate"
+                },
                 "Node.RecognitionNode.Starting": {
                     "$ref": "#/$defs/FocusTemplate"
                 },
@@ -347,6 +350,9 @@
                     "$ref": "#/$defs/FocusTemplate"
                 },
                 "Node.RecognitionNode.Failed": {
+                    "$ref": "#/$defs/FocusTemplate"
+                },
+                "Node.RecognitionNode.Cancelled": {
                     "$ref": "#/$defs/FocusTemplate"
                 },
                 "Node.ActionNode.Starting": {
@@ -358,6 +364,9 @@
                 "Node.ActionNode.Failed": {
                     "$ref": "#/$defs/FocusTemplate"
                 },
+                "Node.ActionNode.Cancelled": {
+                    "$ref": "#/$defs/FocusTemplate"
+                },
                 "Node.NextList.Starting": {
                     "$ref": "#/$defs/FocusTemplate"
                 },
@@ -365,6 +374,9 @@
                     "$ref": "#/$defs/FocusTemplate"
                 },
                 "Node.NextList.Failed": {
+                    "$ref": "#/$defs/FocusTemplate"
+                },
+                "Node.NextList.Cancelled": {
                     "$ref": "#/$defs/FocusTemplate"
                 },
                 "Node.Recognition.Starting": {
@@ -376,6 +388,9 @@
                 "Node.Recognition.Failed": {
                     "$ref": "#/$defs/FocusTemplate"
                 },
+                "Node.Recognition.Cancelled": {
+                    "$ref": "#/$defs/FocusTemplate"
+                },
                 "Node.Action.Starting": {
                     "$ref": "#/$defs/FocusTemplate"
                 },
@@ -385,6 +400,9 @@
                 "Node.Action.Failed": {
                     "$ref": "#/$defs/FocusTemplate"
                 },
+                "Node.Action.Cancelled": {
+                    "$ref": "#/$defs/FocusTemplate"
+                },
                 "Node.WaitFreezes.Starting": {
                     "$ref": "#/$defs/FocusTemplate"
                 },
@@ -392,6 +410,9 @@
                     "$ref": "#/$defs/FocusTemplate"
                 },
                 "Node.WaitFreezes.Failed": {
+                    "$ref": "#/$defs/FocusTemplate"
+                },
+                "Node.WaitFreezes.Cancelled": {
                     "$ref": "#/$defs/FocusTemplate"
                 }
             },
