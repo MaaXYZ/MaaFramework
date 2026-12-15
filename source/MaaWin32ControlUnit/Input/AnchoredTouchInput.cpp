@@ -84,8 +84,18 @@ BOOL CALLBACK collect_anchor_candidates(HMONITOR, HDC, LPRECT monitor_rect, LPAR
     return TRUE;
 }
 
-POINTER_TYPE_INFO make_touch_info(uint32_t id, POINT point, UINT32 flags)
+// InjectSyntheticPointerInput 的坐标相对于虚拟屏幕左上角，而非屏幕坐标原点。
+// 主屏左侧或上方有显示器时虚拟屏幕原点为负，直接传屏幕坐标会让所有接触点整体偏移，
+// 负坐标还会被钳到虚拟屏幕右边缘。原点每帧现取，以跟随运行中的显示器布局变化
+POINT to_injection_space(POINT screen)
 {
+    return { screen.x - GetSystemMetrics(SM_XVIRTUALSCREEN), screen.y - GetSystemMetrics(SM_YVIRTUALSCREEN) };
+}
+
+POINTER_TYPE_INFO make_touch_info(uint32_t id, POINT screen, UINT32 flags)
+{
+    POINT point = to_injection_space(screen);
+
     POINTER_TYPE_INFO info = { };
     info.type = PT_TOUCH;
     info.touchInfo.pointerInfo.pointerType = PT_TOUCH;
