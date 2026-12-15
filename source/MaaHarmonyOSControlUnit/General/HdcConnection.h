@@ -27,8 +27,8 @@ public:
     bool run_shell(const std::string& command, std::chrono::milliseconds timeout, std::string& output) const;
     bool request_uuid(std::string& uuid) const;
     bool find_device(std::vector<std::string>& devices) const;
-
-    static std::vector<std::string> parse_targets(std::string_view output);
+    bool find_device(std::vector<std::string>& devices, std::chrono::milliseconds timeout) const;
+    bool query_device_model(const std::string& serial, std::string& model, std::chrono::milliseconds timeout) const;
 
 private:
     // Returns the serial only while the monitor child process is alive; empty

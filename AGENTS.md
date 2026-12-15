@@ -9,52 +9,11 @@
 
 **MaaFramework** 是一个基于图像识别技术的自动化黑盒测试框架，使用 C++20 编写，提供 C 语言 API 供各语言绑定调用。既支持通过 JSON 配置任务流水线（Pipeline）的低代码开发，也提供完整的集成接口供深度定制。
 
-## 目录结构
+## 开发入口
 
-```text
-MaaFramework/
-├── include/                    # C 语言头文件（公开 API）
-│   ├── MaaFramework/           # 核心框架 API
-│   │   ├── MaaDef.h            # 类型定义、枚举、回调签名
-│   │   ├── MaaMsg.h            # 回调消息定义
-│   │   ├── MaaAPI.h            # 主入口头文件
-│   │   ├── Instance/           # 实例相关 API
-│   │   │   ├── MaaTasker.h     # 任务执行器
-│   │   │   ├── MaaResource.h   # 资源管理器
-│   │   │   ├── MaaController.h # 控制器
-│   │   │   └── MaaContext.h    # 任务上下文
-│   │   ├── Global/             # 全局配置
-│   │   └── Utility/            # 工具类（Buffer 等）
-│   ├── MaaToolkit/             # 工具包 API（设备发现等）
-│   ├── MaaAgentServer/         # Agent 服务端 API
-│   └── MaaAgentClient/         # Agent 客户端 API
-├── source/                     # 源代码
-│   ├── MaaFramework/           # 核心框架实现
-│   │   ├── API/                # C API 实现
-│   │   ├── Task/               # 任务执行逻辑
-│   │   ├── Vision/             # 图像识别算法
-│   │   ├── Resource/           # 资源解析（Pipeline）
-│   │   ├── Controller/         # 控制器实现
-│   │   └── Tasker/             # 任务调度器
-│   ├── MaaToolkit/             # 工具包实现
-│   ├── MaaAgentServer/         # Agent 服务端
-│   ├── MaaAgentClient/         # Agent 客户端
-│   └── binding/                # 语言绑定
-│       ├── Python/             # Python 绑定
-│       └── NodeJS/             # Node.js 绑定
-├── docs/                       # 文档
-│   ├── zh_cn/                  # 中文文档
-│   └── en_us/                  # 英文文档
-├── sample/                     # 示例代码
-│   ├── cpp/                    # C++ 示例
-│   ├── python/                 # Python 示例
-│   ├── nodejs/                 # Node.js 示例
-│   └── resource/               # 示例资源（Pipeline JSON）
-├── tools/                      # 开发工具
-│   ├── pipeline.schema.json    # Pipeline JSON Schema
-│   └── interface.schema.json   # ProjectInterface Schema
-└── test/                       # 测试代码
-```
+- 公开 C API 在 `include/`；框架、工具包、Agent 和语言绑定在 `source/`。
+- 测试见 `test/`，集成示例见 `sample/`，协议 schema 在 `tools/`。
+- 涉及公开契约时，一并核对相应的中英文文档、schema 和受影响的绑定。
 
 ## 核心概念
 
@@ -88,38 +47,7 @@ MaaFramework/
 
 ## Pipeline 协议
 
-### 识别算法类型
-
-| 类型 | 说明 | 关键参数 |
-| ------ | ------ | ---------- |
-| `DirectHit` | 直接命中，不进行识别 | - |
-| `TemplateMatch` | 模板匹配（找图） | `template`, `threshold`, `roi` |
-| `FeatureMatch` | 特征匹配（抗透视） | `template`, `count`, `detector` |
-| `ColorMatch` | 颜色匹配（找色） | `lower`, `upper`, `method` |
-| `OCR` | 文字识别 | `expected`, `model` |
-| `NeuralNetworkClassify` | 深度学习分类 | `model`, `expected` |
-| `NeuralNetworkDetect` | 深度学习目标检测 | `model`, `expected` |
-| `Custom` | 自定义识别 | `custom_recognition` |
-
-### 动作类型
-
-| 类型 | 说明 | 关键参数 |
-| ------ | ------ | ---------- |
-| `DoNothing` | 不执行任何操作 | - |
-| `Click` | 点击 | `target`, `target_offset` |
-| `LongPress` | 长按 | `target`, `duration` |
-| `Swipe` | 滑动 | `begin`, `end`, `duration` |
-| `MultiSwipe` | 多指滑动 | `swipes` |
-| `ClickKey` | 按键 | `key` |
-| `InputText` | 输入文本 | `input_text` |
-| `StartApp` / `StopApp` | 启动/停止应用 | `package` |
-| `Command` | 执行外部命令 | `exec`, `args` |
-| `Shell` | 执行 Shell 命令（ADB / HarmonyOS / 实现了 `shell` 的自定义控制器） | `cmd` |
-| `Custom` | 自定义动作 | `custom_action` |
-
-### 节点属性
-
-支持在 `next` 列表中使用节点属性，如有需要请阅读 [节点属性章节](docs/zh_cn/3.1-任务流水线协议.md#节点属性)。
+识别、动作、字段和节点属性以[任务流水线协议](docs/zh_cn/3.1-任务流水线协议.md)、[Pipeline Schema](tools/pipeline.schema.json)及当前实现为准。改动时按下文对应开发场景核对受影响的项。
 
 ## 开发规范
 
@@ -182,17 +110,16 @@ MaaFramework/
 
 ### AI PR 提交规范
 
-- 由 AI 编写或辅助编写的 PR，**创建 PR 前必须请用户明确提供**本次实际使用的 **Agent（AI 编程工具）、模型名称/版本和思考强度（reasoning effort）**。若用户已在当前对话中明确提供这三项信息，可直接使用；信息不全时，应等待用户补充后再创建 PR。
-- 必须将 **用户提供的信息**填写在 **PR 描述的末尾**；AI 不得自行判断、推测或补全模型名称等字段。
-- 多个 Agent 或模型参与时，应请用户逐一提供对应信息；「未知」或「不适用」也只能按用户明确提供的内容填写。
+- 由 AI 编写或辅助编写的 PR，在描述末尾如实注明本次实际使用的 Agent、模型名称/版本和思考强度。优先使用当前会话可核实的运行信息或用户已明确提供的信息；不得用默认配置、其他会话信息或自我推测代替。
+- 有多组参与时逐一列出。只有无法核实、缺失或来源冲突的字段才在创建 PR 前请用户确认；「未知」或「不适用」须经用户确认。信息未确认不妨碍继续本地工作。
 
-填写模板（使用用户提供的信息替换占位内容）：
+填写模板：
 
 ```text
 AI 使用信息：
-- Agent：<用户提供的 Agent 名称>
-- 模型：<用户提供的模型名称或版本>
-- 思考强度：<用户提供的思考强度>
+- Agent：<实际 Agent 名称>
+- 模型：<实际模型名称或版本>
+- 思考强度：<实际思考强度>
 ```
 
 ### 新增功能检查清单

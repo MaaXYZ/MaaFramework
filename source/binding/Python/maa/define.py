@@ -46,6 +46,8 @@ __all__ = [
     "MaaToolkitAdbDeviceHandle",
     "MaaToolkitBrowserPageListHandle",
     "MaaToolkitBrowserPageHandle",
+    "MaaToolkitHarmonyOSDeviceListHandle",
+    "MaaToolkitHarmonyOSDeviceHandle",
     "MaaToolkitDesktopWindowListHandle",
     "MaaToolkitDesktopWindowHandle",
     "MaaToolkitWin32ChildSessionHandle",
@@ -887,6 +889,8 @@ MaaToolkitAdbDeviceListHandle = ctypes.c_void_p
 MaaToolkitAdbDeviceHandle = ctypes.c_void_p
 MaaToolkitBrowserPageListHandle = ctypes.c_void_p
 MaaToolkitBrowserPageHandle = ctypes.c_void_p
+MaaToolkitHarmonyOSDeviceListHandle = ctypes.c_void_p
+MaaToolkitHarmonyOSDeviceHandle = ctypes.c_void_p
 MaaToolkitDesktopWindowListHandle = ctypes.c_void_p
 MaaToolkitDesktopWindowHandle = ctypes.c_void_p
 MaaToolkitWin32ChildSessionHandle = ctypes.c_void_p

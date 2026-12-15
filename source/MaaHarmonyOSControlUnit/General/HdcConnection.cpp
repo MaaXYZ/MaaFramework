@@ -14,6 +14,8 @@ MAA_CTRL_UNIT_NS_BEGIN
 namespace
 {
 
+constexpr std::chrono::milliseconds kDefaultCommandTimeout = 20s;
+
 void release_monitor_noexcept(const std::shared_ptr<MAA_NS::ChildPipeIOStream>& monitor) noexcept
 {
     if (!monitor) {
@@ -50,26 +52,6 @@ HdcConnection::~HdcConnection()
     disconnect();
 }
 
-std::vector<std::string> HdcConnection::parse_targets(std::string_view output)
-{
-    std::vector<std::string> targets;
-    size_t begin = 0;
-    while (begin <= output.size()) {
-        const size_t end = output.find('\n', begin);
-        const auto line = hdc_output::trim(output.substr(begin, end == std::string_view::npos ? end : end - begin));
-        begin = end == std::string_view::npos ? output.size() + 1 : end + 1;
-        if (line.empty() || line == "[Empty]") {
-            continue;
-        }
-        const size_t separator = line.find_first_of(" \t");
-        std::string target = line.substr(0, separator);
-        if (!target.empty() && target.front() != '[') {
-            targets.emplace_back(std::move(target));
-        }
-    }
-    return targets;
-}
-
 bool HdcConnection::connect()
 {
     LogFunc << VAR(requested_serial_);
@@ -77,16 +59,11 @@ bool HdcConnection::connect()
 
     std::string serial = requested_serial_;
     if (serial.empty()) {
-        std::string output;
-        if (!process_.run({ "list", "targets" }, 20s, output)) {
+        std::vector<std::string> targets;
+        if (!find_device(targets, kDefaultCommandTimeout)) {
             LogError << "failed to list HarmonyOS devices";
             return false;
         }
-        if (hdc_output::has_failure_marker(output)) {
-            LogError << "hdc list targets returned an error" << VAR(output);
-            return false;
-        }
-        const auto targets = parse_targets(output);
         if (targets.size() != 1) {
             LogError << "an explicit hdc serial is required when the device count is not exactly one" << VAR(targets);
             return false;
@@ -95,7 +72,8 @@ bool HdcConnection::connect()
     }
 
     std::string probe_output;
-    if (!process_.run({ "-t", serial, "shell", "echo maa-ok" }, 20s, probe_output) || hdc_output::trim(probe_output) != "maa-ok") {
+    if (!process_.run({ "-t", serial, "shell", "echo maa-ok" }, kDefaultCommandTimeout, probe_output)
+        || hdc_output::trim(probe_output) != "maa-ok") {
         LogError << "HarmonyOS connection probe failed" << VAR(serial) << VAR(probe_output);
         return false;
     }
@@ -163,7 +141,7 @@ std::string HdcConnection::active_serial_or_empty() const
     std::lock_guard lock(mutex_);
     if (effective_serial_.empty() || !monitor_) {
         LogError << "HarmonyOS device is not connected";
-        return { };
+        return {};
     }
 
     bool running = false;
@@ -181,7 +159,7 @@ std::string HdcConnection::active_serial_or_empty() const
     // request_uuid() would spawn a fresh hdc and report success on a dead link.
     if (!running) {
         LogWarn << "HarmonyOS monitor exited unexpectedly; rejecting command while disconnected";
-        return { };
+        return {};
     }
     return effective_serial_;
 }
@@ -211,11 +189,12 @@ bool HdcConnection::request_uuid(std::string& uuid) const
     }
 
     std::string output;
-    const bool model_ok = run_shell("param get const.product.model", 20s, output) && !hdc_output::has_failure_marker(output);
+    const bool ran = run_shell("param get const.product.model", kDefaultCommandTimeout, output);
+    const auto parsed_model = ran ? hdc_output::parse_model_output(output) : std::nullopt;
     // The monitor can exit between the liveness check and the shell round trip.
     // Degrading to the bare serial in that case would report a successful
     // identity query while the device is gone, so fail instead.
-    if (!model_ok && !connected()) {
+    if (!parsed_model && !connected()) {
         LogWarn << "HarmonyOS monitor exited while reading the device model";
         return false;
     }
@@ -225,22 +204,82 @@ bool HdcConnection::request_uuid(std::string& uuid) const
         LogWarn << "HarmonyOS active serial changed while reading the device model";
         return false;
     }
-    const std::string model = model_ok ? hdc_output::trim(output) : std::string { };
-    uuid = model.empty() ? serial : model + "@" + serial;
+    uuid = parsed_model ? *parsed_model + "@" + serial : serial;
     return true;
 }
 
 bool HdcConnection::find_device(std::vector<std::string>& devices) const
 {
+    return find_device(devices, kDefaultCommandTimeout);
+}
+
+bool HdcConnection::find_device(std::vector<std::string>& devices, std::chrono::milliseconds timeout) const
+{
+    if (timeout <= 0ms) {
+        LogWarn << "hdc list targets skipped: timeout budget exhausted";
+        return false;
+    }
+
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
     std::string output;
-    if (!process_.run({ "list", "targets" }, 20s, output)) {
+    if (!process_.run({ "list", "targets" }, timeout, output)) {
         return false;
     }
-    if (hdc_output::has_failure_marker(output)) {
-        LogError << "hdc list targets returned an error" << VAR(output);
+
+    // hdc 3.2.0f may answer the very first command of a freshly restarted server
+    // with rc=0 and empty stdout; retry once within the remaining budget and
+    // treat the retry result as authoritative so it cannot mask a real error.
+    if (hdc_output::trim(output).empty()) {
+        const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
+        if (remaining <= 0ms) {
+            LogWarn << "hdc list targets returned empty output after timeout budget expired";
+            return false;
+        }
+        LogWarn << "hdc list targets returned empty output; retrying once" << VAR(remaining);
+        output.clear();
+        if (!process_.run({ "list", "targets" }, remaining, output)) {
+            return false;
+        }
+    }
+
+    std::vector<std::string> parsed;
+    if (!hdc_output::parse_target_list(output, parsed)) {
+        LogError << "hdc list targets returned an error or unrecognized output" << VAR(hdc_output::summarize_for_log(output));
         return false;
     }
-    devices = parse_targets(output);
+    devices = std::move(parsed);
+    return true;
+}
+
+bool HdcConnection::query_device_model(const std::string& serial, std::string& model, std::chrono::milliseconds timeout) const
+{
+    if (serial.empty() || timeout <= 0ms) {
+        return false;
+    }
+
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    const std::vector<std::string> argv { "-t", serial, "shell", "param get const.product.model" };
+    std::string output;
+    if (!process_.run(argv, timeout, output)) {
+        return false;
+    }
+
+    if (hdc_output::trim(output).empty()) {
+        const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
+        if (remaining <= 0ms) {
+            return false;
+        }
+        output.clear();
+        if (!process_.run(argv, remaining, output)) {
+            return false;
+        }
+    }
+
+    const auto parsed = hdc_output::parse_model_output(output);
+    if (!parsed) {
+        return false;
+    }
+    model = *parsed;
     return true;
 }
 

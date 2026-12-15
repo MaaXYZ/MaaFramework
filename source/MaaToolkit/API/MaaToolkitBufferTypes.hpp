@@ -18,6 +18,19 @@ public:
     virtual const std::string& config() const = 0;
 };
 
+struct MaaToolkitHarmonyOSDevice
+{
+public:
+    virtual ~MaaToolkitHarmonyOSDevice() = default;
+
+    virtual const std::string& name() const = 0;
+    virtual const std::string& hdc_path() const = 0;
+    virtual const std::string& hdc_serial() const = 0;
+    virtual MaaHarmonyOSScreencapMethod screencap_methods() const = 0;
+    virtual MaaHarmonyOSInputMethod input_methods() const = 0;
+    virtual const std::string& config() const = 0;
+};
+
 struct MaaToolkitDesktopWindow
 {
 public:

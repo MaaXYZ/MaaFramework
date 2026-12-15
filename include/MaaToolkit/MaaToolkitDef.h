@@ -11,6 +11,9 @@ typedef struct MaaToolkitAdbDeviceList MaaToolkitAdbDeviceList;
 typedef struct MaaToolkitBrowserPage MaaToolkitBrowserPage;
 typedef struct MaaToolkitBrowserPageList MaaToolkitBrowserPageList;
 
+typedef struct MaaToolkitHarmonyOSDevice MaaToolkitHarmonyOSDevice;
+typedef struct MaaToolkitHarmonyOSDeviceList MaaToolkitHarmonyOSDeviceList;
+
 typedef struct MaaToolkitDesktopWindow MaaToolkitDesktopWindow;
 typedef struct MaaToolkitDesktopWindowList MaaToolkitDesktopWindowList;
 

@@ -151,6 +151,16 @@ bool HarmonyOSControlUnitMgr::find_device(std::vector<std::string>& devices)
     return connection_.find_device(devices);
 }
 
+bool HarmonyOSControlUnitMgr::find_device(std::vector<std::string>& devices, std::chrono::milliseconds timeout)
+{
+    return connection_.find_device(devices, timeout);
+}
+
+bool HarmonyOSControlUnitMgr::query_device_model(const std::string& serial, std::string& model, std::chrono::milliseconds timeout)
+{
+    return connection_.query_device_model(serial, model, timeout);
+}
+
 bool HarmonyOSControlUnitMgr::shell(const std::string& cmd, std::string& output, std::chrono::milliseconds timeout)
 {
     return connection_.run_shell(cmd, timeout, output);
