@@ -107,6 +107,8 @@ public:
     ~HarmonyOSControlUnitAPI() override;
 
     virtual bool find_device(/*out*/ std::vector<std::string>& devices) = 0;
+    virtual bool find_device(/*out*/ std::vector<std::string>& devices, std::chrono::milliseconds timeout) = 0;
+    virtual bool query_device_model(const std::string& serial, /*out*/ std::string& model, std::chrono::milliseconds timeout) = 0;
 };
 
 class MAA_CONTROL_UNIT_TYPES_API IOSControlUnitAPI : public ControlUnitAPI

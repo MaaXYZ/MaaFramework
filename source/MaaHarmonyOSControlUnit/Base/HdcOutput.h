@@ -4,8 +4,10 @@
 #include <array>
 #include <cctype>
 #include <cmath>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "Common/Conf.h"
 
@@ -22,7 +24,7 @@ inline std::string trim(std::string_view text)
     const auto begin = std::ranges::find_if_not(text, is_space);
     const auto end = std::find_if_not(text.rbegin(), text.rend(), is_space).base();
     if (begin >= end) {
-        return { };
+        return {};
     }
     return std::string(begin, end);
 }
@@ -80,6 +82,89 @@ inline bool has_failure_marker(std::string_view output)
         "not found", "refused", "unsuccessful", "denied",  "not permitted", "read-only",
     };
     return std::ranges::any_of(markers, [&](std::string_view marker) { return lower.find(marker) != std::string::npos; });
+}
+
+inline bool looks_like_help(std::string_view output)
+{
+    const std::string lower = lowercase(output);
+    constexpr std::array<std::string_view, 4> markers = { "usage", "help", "options:", "command line" };
+    return std::ranges::any_of(markers, [&](std::string_view marker) { return lower.find(marker) != std::string::npos; });
+}
+
+inline bool has_unavailable_target_status(std::string_view status_text)
+{
+    size_t pos = 0;
+    while (pos < status_text.size()) {
+        while (pos < status_text.size() && std::isspace(static_cast<unsigned char>(status_text[pos])) != 0) {
+            ++pos;
+        }
+        const size_t start = pos;
+        while (pos < status_text.size() && std::isspace(static_cast<unsigned char>(status_text[pos])) == 0) {
+            ++pos;
+        }
+        if (pos > start) {
+            const std::string token = lowercase(status_text.substr(start, pos - start));
+            if (token == "unauthorized" || token == "offline") {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+// Parses `hdc list targets` output, rejecting error/help text while filtering
+// out per-device Unauthorized/Offline lines without failing healthy peers.
+inline bool parse_target_list(std::string_view output, std::vector<std::string>& targets)
+{
+    if (looks_like_help(output)) {
+        return false;
+    }
+
+    std::vector<std::string> parsed;
+    size_t begin = 0;
+    while (begin <= output.size()) {
+        const size_t end = output.find('\n', begin);
+        const std::string line = trim(output.substr(begin, end == std::string_view::npos ? end : end - begin));
+        begin = end == std::string_view::npos ? output.size() + 1 : end + 1;
+        if (line.empty() || line == "[Empty]") {
+            continue;
+        }
+        if (line.front() == '[') {
+            if (has_failure_marker(line)) {
+                return false;
+            }
+            continue;
+        }
+
+        const size_t separator = line.find_first_of(" \t");
+        std::string serial = line.substr(0, separator);
+        const std::string rest = separator == std::string::npos ? std::string {} : trim(std::string_view(line).substr(separator));
+        if (serial.empty() || has_failure_marker(serial)) {
+            return false;
+        }
+        if (has_unavailable_target_status(rest)) {
+            continue;
+        }
+        if (has_failure_marker(line)) {
+            return false;
+        }
+        parsed.emplace_back(std::move(serial));
+    }
+
+    targets = std::move(parsed);
+    return true;
+}
+
+inline std::optional<std::string> parse_model_output(std::string_view output)
+{
+    const std::string model = trim(output);
+    if (model.empty() || model.find_first_of("\r\n") != std::string::npos) {
+        return std::nullopt;
+    }
+    if (has_failure_marker(model) || looks_like_help(model)) {
+        return std::nullopt;
+    }
+    return model;
 }
 
 inline bool input_ok(std::string_view output)

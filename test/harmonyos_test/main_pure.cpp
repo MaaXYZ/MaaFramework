@@ -267,6 +267,38 @@ void test_summarize_for_log()
     HARMONYOS_CHECK(capped.starts_with("aaaaaaaaaa <binary/omitted"));
 }
 
+void test_discovery_parsers()
+{
+    using namespace hdc_output;
+
+    HARMONYOS_CHECK(looks_like_help("Usage: hdc [options] command\n"));
+    HARMONYOS_CHECK(!looks_like_help("CHZ-AL00"));
+
+    std::vector<std::string> targets;
+    HARMONYOS_CHECK(parse_target_list("", targets) && targets.empty());
+    HARMONYOS_CHECK(parse_target_list("[Empty]\n", targets) && targets.empty());
+    HARMONYOS_CHECK(parse_target_list("fake-alpha\n\nfake-beta extra\n[Empty]\n", targets));
+    HARMONYOS_CHECK(targets == std::vector<std::string>({ "fake-alpha", "fake-beta" }));
+
+    // Unauthorized and offline devices are filtered line-by-line without losing
+    // healthy devices in the same listing.
+    HARMONYOS_CHECK(parse_target_list("ABC123 Unauthorized\nDEVICE123\nOFF999 Offline\nDEV456\tUSB\tConnected\tlocalhost\thdc\n", targets));
+    HARMONYOS_CHECK(targets == std::vector<std::string>({ "DEVICE123", "DEV456" }));
+
+    // Command-level errors and usage text fail the listing outright.
+    HARMONYOS_CHECK(!parse_target_list("[Fail]Error listing targets\n", targets));
+    HARMONYOS_CHECK(!parse_target_list("Permission denied\n", targets));
+    HARMONYOS_CHECK(!parse_target_list("error: offline\n", targets));
+    HARMONYOS_CHECK(!parse_target_list("Usage: hdc [options] command\n", targets));
+
+    HARMONYOS_CHECK(parse_model_output("CHZ-AL00  \r\n") == std::optional<std::string>("CHZ-AL00"));
+    HARMONYOS_CHECK(!parse_model_output(" \r\n "));
+    HARMONYOS_CHECK(!parse_model_output("Permission denied\n"));
+    HARMONYOS_CHECK(!parse_model_output("[Fail]model unavailable\n"));
+    HARMONYOS_CHECK(!parse_model_output("Usage: param get <key>\n"));
+    HARMONYOS_CHECK(!parse_model_output("line1\nline2\n"));
+}
+
 } // namespace
 
 int main()
@@ -277,5 +309,6 @@ int main()
     test_size_policy();
     test_inline_snapshot_extract();
     test_summarize_for_log();
+    test_discovery_parsers();
     return harmonyos_test_failures == 0 ? 0 : 1;
 }
