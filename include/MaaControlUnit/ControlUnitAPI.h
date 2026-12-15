@@ -130,7 +130,9 @@ public:
     ~LinuxControlUnitAPI() override;
 };
 
-class MAA_CONTROL_UNIT_TYPES_API BrowserControlUnitAPI : public ControlUnitAPI, public ScrollableUnit
+class MAA_CONTROL_UNIT_TYPES_API BrowserControlUnitAPI
+    : public ControlUnitAPI
+    , public ScrollableUnit
 {
 public:
     ~BrowserControlUnitAPI() override;

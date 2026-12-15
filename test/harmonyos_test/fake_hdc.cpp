@@ -119,14 +119,14 @@ std::string environment(const char* name)
     wchar_t* buffer = nullptr;
     size_t size = 0;
     if (::_wdupenv_s(&buffer, &size, wide_name.c_str()) != 0 || buffer == nullptr) {
-        return {};
+        return { };
     }
     std::string value = MAA_NS::from_u16(buffer);
     std::free(buffer);
     return value;
 #else
     const char* value = std::getenv(name);
-    return value ? std::string(value) : std::string {};
+    return value ? std::string(value) : std::string { };
 #endif
 }
 
@@ -292,13 +292,13 @@ void spawn_stdout_holder_descendant(int hold_ms)
     self_path.resize(len);
 
     std::wstring cmd = L"\"" + self_path + L"\" --hold-stdout-ms " + std::to_wstring(hold_ms);
-    STARTUPINFOW startup {};
+    STARTUPINFOW startup { };
     startup.cb = sizeof(startup);
     startup.dwFlags = STARTF_USESTDHANDLES;
     startup.hStdInput = ::GetStdHandle(STD_INPUT_HANDLE);
     startup.hStdOutput = ::GetStdHandle(STD_OUTPUT_HANDLE);
     startup.hStdError = ::GetStdHandle(STD_ERROR_HANDLE);
-    PROCESS_INFORMATION info {};
+    PROCESS_INFORMATION info { };
     if (::CreateProcessW(self_path.c_str(), cmd.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &startup, &info)) {
         ::CloseHandle(info.hThread);
         ::CloseHandle(info.hProcess);

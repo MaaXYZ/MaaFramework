@@ -87,7 +87,7 @@ private:
     MaaHarmonyOSControlUnitHandle handle_ = nullptr;
 };
 
-std::vector<std::string> shell_commands(const std::vector<Call>& calls, std::string_view prefix = {})
+std::vector<std::string> shell_commands(const std::vector<Call>& calls, std::string_view prefix = { })
 {
     std::vector<std::string> result;
     for (const auto& call : calls) {
@@ -103,7 +103,7 @@ cv::Size capture_size(Unit& unit)
     cv::Mat image;
     HARMONYOS_CHECK(unit->screencap(image));
     HARMONYOS_CHECK(!image.empty());
-    return image.empty() ? cv::Size {} : image.size();
+    return image.empty() ? cv::Size { } : image.size();
 }
 
 bool process_alive(long long pid)
@@ -267,7 +267,7 @@ size_t count_standalone_capture_commands(const std::vector<Call>& calls, std::st
     return count;
 }
 
-size_t count_file_recv(const std::vector<Call>& calls, std::string_view remote = {})
+size_t count_file_recv(const std::vector<Call>& calls, std::string_view remote = { })
 {
     return static_cast<size_t>(std::ranges::count_if(calls, [&](const Call& call) {
         return call.size() == 6 && call[0] == "-t" && call[2] == "file" && call[3] == "recv" && (remote.empty() || call[4] == remote);

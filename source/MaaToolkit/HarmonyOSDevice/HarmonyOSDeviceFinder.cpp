@@ -184,7 +184,7 @@ bool discover_with_hdc(
             .hdc_serial = serial,
             .screencap_methods = MaaHarmonyOSScreencapMethod_Default,
             .input_methods = MaaHarmonyOSInputMethod_Default,
-            .config = json::object {},
+            .config = json::object { },
         };
 
         const auto model_timeout = remaining_budget(deadline, kModelQueryTimeout);

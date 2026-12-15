@@ -24,7 +24,7 @@ public:
     bool list_pages(MaaBrowserPageCallback callback, void* arg);
     std::string attach_to_page(const std::string& target_id);
     bool start_screencast(const std::string& session);
-    std::optional<json::value> call(const std::string& method, json::object params = {}, const std::string& session = {});
+    std::optional<json::value> call(const std::string& method, json::object params = { }, const std::string& session = { });
 
 private:
     void receive();

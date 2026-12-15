@@ -22,9 +22,9 @@ struct ImageJobImpl : public JobImpl
 
 struct ControllerImpl : public maajs::NativeClassBase
 {
-    MaaController* controller {};
+    MaaController* controller { };
     bool own = false;
-    std::map<MaaSinkId, maajs::CallbackContext*> sinks {};
+    std::map<MaaSinkId, maajs::CallbackContext*> sinks { };
 
     ControllerImpl() = default;
     ControllerImpl(MaaController* ctrl, bool own);
@@ -173,8 +173,8 @@ struct LinuxControllerImpl : public ControllerImpl
     static void init_proto(maajs::ObjectType proto, maajs::FunctionType ctor);
 };
 
-using BrowserControllerCtorParam
-    = std::tuple<std::string, maajs::OptionalParam<maajs::ObjectType>, maajs::OptionalParam<MaaBrowserInputMethod>>;
+using BrowserControllerCtorParam =
+    std::tuple<std::string, maajs::OptionalParam<maajs::ObjectType>, maajs::OptionalParam<MaaBrowserInputMethod>>;
 
 struct BrowserControllerImpl : public ControllerImpl
 {
@@ -281,7 +281,7 @@ struct IpcControllerImpl : public ControllerImpl
 
     static IpcControllerImpl* ctor(const maajs::CallbackInfo&);
 
-    static void init_proto(maajs::ObjectType, maajs::FunctionType) {}
+    static void init_proto(maajs::ObjectType, maajs::FunctionType) { }
 };
 
 using DbgControllerCtorParam = std::tuple<std::string>;

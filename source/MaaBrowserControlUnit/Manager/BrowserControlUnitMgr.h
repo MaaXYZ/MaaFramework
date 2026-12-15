@@ -21,6 +21,7 @@ public:
     bool request_uuid(std::string& uuid) override;
     MaaControllerFeature get_features() const override;
     json::object get_info() const override;
+
     bool inactive() override { return true; }
 
     bool screencap(cv::Mat& image) override;
@@ -33,9 +34,13 @@ public:
     bool input_text(const std::string& text) override;
 
     bool start_app(const std::string&) override { return false; }
+
     bool stop_app(const std::string&) override { return false; }
+
     bool click(int, int) override { return false; }
+
     bool swipe(int, int, int, int, int) override { return false; }
+
     bool click_key(int) override { return false; }
 
 private:

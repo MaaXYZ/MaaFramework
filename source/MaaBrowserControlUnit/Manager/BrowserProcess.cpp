@@ -51,7 +51,7 @@ std::filesystem::path find_browser(const std::filesystem::path& executable)
     }
 #else
     if (!executable.empty()) {
-        return {};
+        return { };
     }
     for (const auto* name : { "google-chrome", "chromium", "chromium-browser", "microsoft-edge" }) {
         if (auto candidate = boost::process::search_path(name); !candidate.empty()) {
@@ -59,7 +59,7 @@ std::filesystem::path find_browser(const std::filesystem::path& executable)
         }
     }
 #endif
-    return {};
+    return { };
 }
 } // namespace
 
@@ -139,7 +139,7 @@ bool BrowserProcess::connect(const BrowserConfig& config, CdpClient& client, std
     if (running()) {
         return open(client);
     }
-    endpoint_ = {};
+    endpoint_ = { };
     try {
         if (!start(config) || !open(client)) {
             stop();

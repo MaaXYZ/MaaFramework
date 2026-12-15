@@ -334,7 +334,7 @@ void write_control_flag(const std::filesystem::path& root, std::string_view name
 std::string accessor(const char* (*getter)(const MaaToolkitHarmonyOSDevice*), const MaaToolkitHarmonyOSDevice* device)
 {
     const char* value = getter(device);
-    return value ? std::string(value) : std::string {};
+    return value ? std::string(value) : std::string { };
 }
 
 void test_argument_validation(Sandbox& sandbox)

@@ -50,7 +50,7 @@ Key describe_key(int vk, bool shift)
         { 91, { "Meta", "MetaLeft", 4 } },
     };
     auto it = special.find(vk);
-    return it == special.end() ? Key {} : it->second;
+    return it == special.end() ? Key { } : it->second;
 }
 } // namespace
 

@@ -34,7 +34,8 @@ struct BrowserConnectionParam
     std::optional<std::vector<BrowserPage>> find_pages() const
     {
         std::unique_ptr<MaaToolkitBrowserPageList, decltype(&MaaToolkitBrowserPageListDestroy)> list(
-            MaaToolkitBrowserPageListCreate(), MaaToolkitBrowserPageListDestroy);
+            MaaToolkitBrowserPageListCreate(),
+            MaaToolkitBrowserPageListDestroy);
         auto connection = native();
         if (!list || !MaaToolkitBrowserPageFindAll(&connection, list.get())) {
             return std::nullopt;
@@ -45,7 +46,9 @@ struct BrowserConnectionParam
         for (MaaSize i = 0; i < size; ++i) {
             const auto* page = MaaToolkitBrowserPageListAt(list.get(), i);
             pages.emplace_back(
-                MaaToolkitBrowserPageGetTargetId(page), MaaToolkitBrowserPageGetTitle(page), MaaToolkitBrowserPageGetUrl(page));
+                MaaToolkitBrowserPageGetTargetId(page),
+                MaaToolkitBrowserPageGetTitle(page),
+                MaaToolkitBrowserPageGetUrl(page));
         }
         return pages;
     }

@@ -108,7 +108,7 @@ extern "C"
      * Only Launch owns and closes the browser on destruction.
      */
     MAA_FRAMEWORK_API MaaController*
-    MaaBrowserControllerCreate(const char* target_id, const MaaBrowserConnection* connection, MaaBrowserInputMethod input_method);
+        MaaBrowserControllerCreate(const char* target_id, const MaaBrowserConnection* connection, MaaBrowserInputMethod input_method);
 
     /**
      * Create an iOS controller using a running XDeviceBridge server.

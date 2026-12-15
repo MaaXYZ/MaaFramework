@@ -104,7 +104,7 @@ class BrowserControlUnitLibraryHolder : public LibraryHolder<BrowserControlUnitL
 {
 public:
     static std::shared_ptr<MAA_CTRL_UNIT_NS::BrowserControlUnitAPI>
-    create_control_unit(const char* target_id, const MaaBrowserConnection* connection, MaaBrowserInputMethod input_method);
+        create_control_unit(const char* target_id, const MaaBrowserConnection* connection, MaaBrowserInputMethod input_method);
 
     static bool find_pages(const MaaBrowserConnection* connection, MaaBrowserPageCallback callback, void* arg);
 

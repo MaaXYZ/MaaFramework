@@ -33,7 +33,7 @@ bool CdpClient::open(const CdpEndpoint& endpoint, int timeout)
         LogError << "Cannot connect to Chrome";
         return false;
     }
-    socket_.configure({}, {}, true, -1, {}, 64 * 1024 * 1024);
+    socket_.configure({ }, { }, true, -1, { }, 64 * 1024 * 1024);
     const auto url = "ws://" + endpoint.authority() + endpoint.path;
     if (!socket_.connectToUrl(url, { { "User-Agent", "MaaFramework" } }, timeout, { "Origin" }, std::move(tcp)).success) {
         LogError << "Chrome did not accept the debugging connection";
@@ -72,7 +72,7 @@ std::string CdpClient::attach_to_page(const std::string& target_id)
     // The selected tab may have closed or navigated since discovery.
     auto result = call("Target.getTargetInfo", { { "targetId", target_id } });
     if (!result || result->get("targetInfo", "targetId", "") != target_id || !is_web_page((*result)["targetInfo"])) {
-        return {};
+        return { };
     }
     auto attached = call("Target.attachToTarget", { { "targetId", target_id }, { "flatten", true } });
     return attached ? attached->get("sessionId", "") : "";

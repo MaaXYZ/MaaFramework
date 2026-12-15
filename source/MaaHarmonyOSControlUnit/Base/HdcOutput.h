@@ -24,7 +24,7 @@ inline std::string trim(std::string_view text)
     const auto begin = std::ranges::find_if_not(text, is_space);
     const auto end = std::find_if_not(text.rbegin(), text.rend(), is_space).base();
     if (begin >= end) {
-        return {};
+        return { };
     }
     return std::string(begin, end);
 }
@@ -138,7 +138,7 @@ inline bool parse_target_list(std::string_view output, std::vector<std::string>&
 
         const size_t separator = line.find_first_of(" \t");
         std::string serial = line.substr(0, separator);
-        const std::string rest = separator == std::string::npos ? std::string {} : trim(std::string_view(line).substr(separator));
+        const std::string rest = separator == std::string::npos ? std::string { } : trim(std::string_view(line).substr(separator));
         if (serial.empty() || has_failure_marker(serial)) {
             return false;
         }

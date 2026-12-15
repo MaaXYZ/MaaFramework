@@ -54,7 +54,7 @@ bool BrowserControlUnitMgr::connect()
 
     touches_.clear();
     buttons_ = modifiers_ = 0;
-    cursor_ = {};
+    cursor_ = { };
     scale_ = 0;
     std::scoped_lock state_lock(state_mutex_);
     client_ = std::move(client);

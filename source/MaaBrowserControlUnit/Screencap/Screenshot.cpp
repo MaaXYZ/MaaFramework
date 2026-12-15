@@ -36,7 +36,7 @@ bool BrowserControlUnitMgr::screencap(cv::Mat& image)
         "Page.captureScreenshot",
         { { "format", "png" }, { "fromSurface", true }, { "captureBeyondViewport", false } },
         session_);
-    if (hidden && !dispatch("Page.stopScreencast", {})) {
+    if (hidden && !dispatch("Page.stopScreencast", { })) {
         return false;
     }
     if (!result || !result->exists("data") || !(*result)["data"].is_string()) {

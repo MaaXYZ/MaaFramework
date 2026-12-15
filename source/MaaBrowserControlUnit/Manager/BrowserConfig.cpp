@@ -38,7 +38,7 @@ std::filesystem::path default_directory(bool launch)
     }
 #endif
 #endif
-    return {};
+    return { };
 }
 
 bool has_value(const char* value)
@@ -56,7 +56,7 @@ bool web_url(const std::string& url)
 
 std::optional<BrowserConfig> BrowserConfig::parse(const MaaBrowserConnection* connection)
 {
-    const MaaBrowserConnection defaults {};
+    const MaaBrowserConnection defaults { };
     const auto& options = connection ? *connection : defaults;
     const bool launch = options.mode == MaaBrowserConnectionMode_Launch;
     if (!launch && (has_value(options.url) || has_value(options.executable) || options.headless || options.width || options.height)) {
