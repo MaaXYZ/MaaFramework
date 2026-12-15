@@ -1,21 +1,6 @@
 var searchData=
 [
-  ['_7eadbcontrolunitapi_0',['~AdbControlUnitAPI',['../classAdbControlUnitAPI.html#a165d1613b0780cffe6da07305d35c451',1,'AdbControlUnitAPI']]],
-  ['_7eandroidnativecontrolunitapi_1',['~AndroidNativeControlUnitAPI',['../classAndroidNativeControlUnitAPI.html#a83fd88c31c2ac34d7c3e9d950ab462ca',1,'AndroidNativeControlUnitAPI']]],
-  ['_7ebindableunit_2',['~BindableUnit',['../classBindableUnit.html#ac03029f56632870224e6809bcab9833d',1,'BindableUnit']]],
-  ['_7econtrolunitapi_3',['~ControlUnitAPI',['../classControlUnitAPI.html#a48e2a67c3a517a5aae398e60fc01033f',1,'ControlUnitAPI']]],
-  ['_7ecustomcontrolunitapi_4',['~CustomControlUnitAPI',['../classCustomControlUnitAPI.html#a128e18789b617d5916b5a370364765b1',1,'CustomControlUnitAPI']]],
-  ['_7efullcontrolunitapi_5',['~FullControlUnitAPI',['../classFullControlUnitAPI.html#a586569d0f3ad973b8204ee53ef5dadfc',1,'FullControlUnitAPI']]],
-  ['_7egamepadcontrolunitapi_6',['~GamepadControlUnitAPI',['../classGamepadControlUnitAPI.html#ae4ee5ea2a846fcf5747ce0fb49c2bc2d',1,'GamepadControlUnitAPI']]],
-  ['_7eharmonyoscontrolunitapi_7',['~HarmonyOSControlUnitAPI',['../classHarmonyOSControlUnitAPI.html#a2b7d5f5168b046bc747ef69094a77c9f',1,'HarmonyOSControlUnitAPI']]],
-  ['_7eioscontrolunitapi_8',['~IOSControlUnitAPI',['../classIOSControlUnitAPI.html#a31aaf42b8ca9ca951ac98efb2a6aae8f',1,'IOSControlUnitAPI']]],
-  ['_7eiosdeviceapi_9',['~IOSDeviceAPI',['../classIOSDeviceAPI.html#affe01633b316e3aac31d9bce1a4653da',1,'IOSDeviceAPI']]],
-  ['_7ekwincontrolunitapi_10',['~KWinControlUnitAPI',['../classKWinControlUnitAPI.html#a65671440723f4bd20d01347a2e3a8f69',1,'KWinControlUnitAPI']]],
-  ['_7elinuxcontrolunitapi_11',['~LinuxControlUnitAPI',['../classLinuxControlUnitAPI.html#a4f49411b32a419853bbdaf0a4cfa95bd',1,'LinuxControlUnitAPI']]],
-  ['_7emacoscontrolunitapi_12',['~MacOSControlUnitAPI',['../classMacOSControlUnitAPI.html#a62a0ebb041578bd19ed911bab5f6f9fe',1,'MacOSControlUnitAPI']]],
-  ['_7erelativemovableunit_13',['~RelativeMovableUnit',['../classRelativeMovableUnit.html#a10e75b7e6c9ee64ea6686dee3440239d',1,'RelativeMovableUnit']]],
-  ['_7escrollableunit_14',['~ScrollableUnit',['../classScrollableUnit.html#af28a8972c46ec6d3209dad3659b6f46f',1,'ScrollableUnit']]],
-  ['_7eshellableunit_15',['~ShellableUnit',['../classShellableUnit.html#af5f923dadfb74535c9550e3ceb2defcb',1,'ShellableUnit']]],
-  ['_7ewin32controlunitapi_16',['~Win32ControlUnitAPI',['../classWin32ControlUnitAPI.html#adb656ca82e1a9ce12d6a3e4c13726603',1,'Win32ControlUnitAPI']]],
-  ['_7ewlrootscontrolunitapi_17',['~WlRootsControlUnitAPI',['../classWlRootsControlUnitAPI.html#a10a856dab9d3f8460d023c908d118e71',1,'WlRootsControlUnitAPI']]]
+  ['touch_5fdown_0',['touch_down',['../classControlUnitAPI.html#a9ce21c91ca2fbff7369d8a6403cb28df',1,'ControlUnitAPI']]],
+  ['touch_5fmove_1',['touch_move',['../classControlUnitAPI.html#a987d84182ad2ff7fcba062ec5d7c4b01',1,'ControlUnitAPI']]],
+  ['touch_5fup_2',['touch_up',['../classControlUnitAPI.html#a6ac99054d055c4300f1ff6f908113030',1,'ControlUnitAPI']]]
 ];

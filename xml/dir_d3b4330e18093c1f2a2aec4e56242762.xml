@@ -1,0 +1,12 @@
+<?xml version='1.0' encoding='UTF-8' standalone='no'?>
+<doxygen xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="compound.xsd" version="1.12.0" xml:lang="en-US">
+  <compounddef id="dir_d3b4330e18093c1f2a2aec4e56242762" kind="dir">
+    <compoundname>include/MaaToolkit/HarmonyOSDevice</compoundname>
+    <innerfile refid="MaaToolkitHarmonyOSDevice_8h">MaaToolkitHarmonyOSDevice.h</innerfile>
+    <briefdescription>
+    </briefdescription>
+    <detaileddescription>
+    </detaileddescription>
+    <location file="include/MaaToolkit/HarmonyOSDevice/"/>
+  </compounddef>
+</doxygen>

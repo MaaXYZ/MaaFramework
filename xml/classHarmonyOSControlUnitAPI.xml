@@ -18,7 +18,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaControlUnit/ControlUnitAPI.h" line="107" column="5"/>
+        <location file="include/MaaControlUnit/ControlUnitAPI.h" line="150" column="5"/>
       </memberdef>
       <memberdef kind="function" id="classHarmonyOSControlUnitAPI_1a56355a1de323913de502731ca995f18a" prot="public" static="no" const="no" explicit="no" inline="no" virt="pure-virtual">
         <type>bool</type>
@@ -36,7 +36,55 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaControlUnit/ControlUnitAPI.h" line="109" column="18"/>
+        <location file="include/MaaControlUnit/ControlUnitAPI.h" line="152" column="18"/>
+      </memberdef>
+      <memberdef kind="function" id="classHarmonyOSControlUnitAPI_1aa3b25ef7085774a3c36e191fdded3b57" prot="public" static="no" const="no" explicit="no" inline="no" virt="pure-virtual">
+        <type>bool</type>
+        <definition>virtual bool HarmonyOSControlUnitAPI::find_device</definition>
+        <argsstring>(std::vector&lt; std::string &gt; &amp;devices, std::chrono::milliseconds timeout)=0</argsstring>
+        <name>find_device</name>
+        <qualifiedname>HarmonyOSControlUnitAPI::find_device</qualifiedname>
+        <param>
+          <type>std::vector&lt; std::string &gt; &amp;</type>
+          <declname>devices</declname>
+        </param>
+        <param>
+          <type>std::chrono::milliseconds</type>
+          <declname>timeout</declname>
+        </param>
+        <briefdescription>
+        </briefdescription>
+        <detaileddescription>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/MaaControlUnit/ControlUnitAPI.h" line="153" column="18"/>
+      </memberdef>
+      <memberdef kind="function" id="classHarmonyOSControlUnitAPI_1af9f9a79e4c6843d7453559af1e6cf0a9" prot="public" static="no" const="no" explicit="no" inline="no" virt="pure-virtual">
+        <type>bool</type>
+        <definition>virtual bool HarmonyOSControlUnitAPI::query_device_model</definition>
+        <argsstring>(const std::string &amp;serial, std::string &amp;model, std::chrono::milliseconds timeout)=0</argsstring>
+        <name>query_device_model</name>
+        <qualifiedname>HarmonyOSControlUnitAPI::query_device_model</qualifiedname>
+        <param>
+          <type>const std::string &amp;</type>
+          <declname>serial</declname>
+        </param>
+        <param>
+          <type>std::string &amp;</type>
+          <declname>model</declname>
+        </param>
+        <param>
+          <type>std::chrono::milliseconds</type>
+          <declname>timeout</declname>
+        </param>
+        <briefdescription>
+        </briefdescription>
+        <detaileddescription>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/MaaControlUnit/ControlUnitAPI.h" line="154" column="18"/>
       </memberdef>
     </sectiondef>
     <briefdescription>
@@ -79,19 +127,21 @@
         <link refid="classShellableUnit"/>
       </node>
     </collaborationgraph>
-    <location file="include/MaaControlUnit/ControlUnitAPI.h" line="102" column="1" bodyfile="include/MaaControlUnit/ControlUnitAPI.h" bodystart="105" bodyend="110"/>
+    <location file="include/MaaControlUnit/ControlUnitAPI.h" line="145" column="1" bodyfile="include/MaaControlUnit/ControlUnitAPI.h" bodystart="148" bodyend="155"/>
     <listofallmembers>
       <member refid="classControlUnitAPI_1a19aeca99e7ca9df969b8dbd9ead5bd11" prot="public" virt="pure-virtual"><scope>HarmonyOSControlUnitAPI</scope><name>click</name></member>
       <member refid="classControlUnitAPI_1a1358bdac52ebc09c52d50588a6b6fa92" prot="public" virt="pure-virtual"><scope>HarmonyOSControlUnitAPI</scope><name>click_key</name></member>
       <member refid="classControlUnitAPI_1a5bff4217a5cbd6789dca3957b469cd5b" prot="public" virt="pure-virtual"><scope>HarmonyOSControlUnitAPI</scope><name>connect</name></member>
       <member refid="classControlUnitAPI_1afc899c23f271738b73540eb9efc93fae" prot="public" virt="pure-virtual"><scope>HarmonyOSControlUnitAPI</scope><name>connected</name></member>
       <member refid="classHarmonyOSControlUnitAPI_1a56355a1de323913de502731ca995f18a" prot="public" virt="pure-virtual"><scope>HarmonyOSControlUnitAPI</scope><name>find_device</name></member>
+      <member refid="classHarmonyOSControlUnitAPI_1aa3b25ef7085774a3c36e191fdded3b57" prot="public" virt="pure-virtual"><scope>HarmonyOSControlUnitAPI</scope><name>find_device</name></member>
       <member refid="classControlUnitAPI_1aa1b8f3ae574ca2edcced418f138e110b" prot="public" virt="pure-virtual"><scope>HarmonyOSControlUnitAPI</scope><name>get_features</name></member>
       <member refid="classControlUnitAPI_1a1bba5cdf24de2b536f4ed436bdda9513" prot="public" virt="pure-virtual"><scope>HarmonyOSControlUnitAPI</scope><name>get_info</name></member>
       <member refid="classControlUnitAPI_1a95ce12fe9d30787af79adbbb84a45e1b" prot="public" virt="pure-virtual"><scope>HarmonyOSControlUnitAPI</scope><name>inactive</name></member>
       <member refid="classControlUnitAPI_1a221dbd3eb78f32d1574554f11224abb9" prot="public" virt="pure-virtual"><scope>HarmonyOSControlUnitAPI</scope><name>input_text</name></member>
       <member refid="classControlUnitAPI_1a395577c785ecade8664430928c6a201e" prot="public" virt="pure-virtual"><scope>HarmonyOSControlUnitAPI</scope><name>key_down</name></member>
       <member refid="classControlUnitAPI_1afcdd6f7125786389adef584492f214e5" prot="public" virt="pure-virtual"><scope>HarmonyOSControlUnitAPI</scope><name>key_up</name></member>
+      <member refid="classHarmonyOSControlUnitAPI_1af9f9a79e4c6843d7453559af1e6cf0a9" prot="public" virt="pure-virtual"><scope>HarmonyOSControlUnitAPI</scope><name>query_device_model</name></member>
       <member refid="classControlUnitAPI_1a3bd5a15929e42ef25d990256ed1a97d4" prot="public" virt="pure-virtual"><scope>HarmonyOSControlUnitAPI</scope><name>request_uuid</name></member>
       <member refid="classControlUnitAPI_1aa163c4ba062d316f248d4b0fe7f3b72d" prot="public" virt="pure-virtual"><scope>HarmonyOSControlUnitAPI</scope><name>screencap</name></member>
       <member refid="classShellableUnit_1a5b255f95926f91a4c2452dbaa3043356" prot="public" virt="pure-virtual"><scope>HarmonyOSControlUnitAPI</scope><name>shell</name></member>

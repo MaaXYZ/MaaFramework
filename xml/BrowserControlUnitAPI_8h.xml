@@ -1,0 +1,171 @@
+<?xml version='1.0' encoding='UTF-8' standalone='no'?>
+<doxygen xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="compound.xsd" version="1.12.0" xml:lang="en-US">
+  <compounddef id="BrowserControlUnitAPI_8h" kind="file" language="C++">
+    <compoundname>BrowserControlUnitAPI.h</compoundname>
+    <includes refid="ControlUnitAPI_8h" local="yes">MaaControlUnit/ControlUnitAPI.h</includes>
+    <includedby refid="MaaControlUnitAPI_8h" local="yes">include/MaaControlUnit/MaaControlUnitAPI.h</includedby>
+    <incdepgraph>
+      <node id="10">
+        <label>MaaControlUnit/BindTargetParam.h</label>
+        <link refid="BindTargetParam_8h"/>
+        <childnode refid="11" relation="include">
+        </childnode>
+        <childnode refid="5" relation="include">
+        </childnode>
+        <childnode refid="8" relation="include">
+        </childnode>
+        <childnode refid="12" relation="include">
+        </childnode>
+      </node>
+      <node id="1">
+        <label>include/MaaControlUnit/BrowserControlUnitAPI.h</label>
+        <link refid="BrowserControlUnitAPI_8h"/>
+        <childnode refid="2" relation="include">
+        </childnode>
+      </node>
+      <node id="2">
+        <label>MaaControlUnit/ControlUnitAPI.h</label>
+        <link refid="ControlUnitAPI_8h"/>
+        <childnode refid="3" relation="include">
+        </childnode>
+        <childnode refid="4" relation="include">
+        </childnode>
+        <childnode refid="5" relation="include">
+        </childnode>
+        <childnode refid="6" relation="include">
+        </childnode>
+        <childnode refid="7" relation="include">
+        </childnode>
+        <childnode refid="8" relation="include">
+        </childnode>
+        <childnode refid="9" relation="include">
+        </childnode>
+        <childnode refid="10" relation="include">
+        </childnode>
+        <childnode refid="12" relation="include">
+        </childnode>
+        <childnode refid="14" relation="include">
+        </childnode>
+      </node>
+      <node id="12">
+        <label>MaaControlUnit/MaaControlUnitDef.h</label>
+        <link refid="MaaControlUnitDef_8h"/>
+        <childnode refid="13" relation="include">
+        </childnode>
+      </node>
+      <node id="14">
+        <label>MaaFramework/MaaDef.h</label>
+        <link refid="MaaDef_8h"/>
+        <childnode refid="15" relation="include">
+        </childnode>
+        <childnode refid="13" relation="include">
+        </childnode>
+      </node>
+      <node id="13">
+        <label>MaaFramework/MaaPort.h</label>
+        <link refid="MaaPort_8h"/>
+      </node>
+      <node id="3">
+        <label>atomic</label>
+      </node>
+      <node id="4">
+        <label>chrono</label>
+      </node>
+      <node id="11">
+        <label>cstdint</label>
+      </node>
+      <node id="8">
+        <label>meojson/json.hpp</label>
+      </node>
+      <node id="9">
+        <label>opencv2/core/mat.hpp</label>
+      </node>
+      <node id="15">
+        <label>stdint.h</label>
+      </node>
+      <node id="5">
+        <label>string</label>
+      </node>
+      <node id="6">
+        <label>utility</label>
+      </node>
+      <node id="7">
+        <label>vector</label>
+      </node>
+    </incdepgraph>
+    <invincdepgraph>
+      <node id="1">
+        <label>include/MaaControlUnit/BrowserControlUnitAPI.h</label>
+        <link refid="BrowserControlUnitAPI_8h"/>
+        <childnode refid="2" relation="include">
+        </childnode>
+      </node>
+      <node id="2">
+        <label>include/MaaControlUnit/MaaControlUnitAPI.h</label>
+        <link refid="MaaControlUnitAPI_8h"/>
+      </node>
+    </invincdepgraph>
+    <sectiondef kind="func">
+      <memberdef kind="function" id="BrowserControlUnitAPI_8h_1a177d49fa744fd61a9d8b56ef8bdfff92" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
+        <type><ref refid="MaaPort_8h_1a826aa33333d0528e8a238f2717265249" kindref="member">MAA_CONTROL_UNIT_API</ref> const char *</type>
+        <definition>MAA_CONTROL_UNIT_API const char * MaaBrowserControlUnitGetVersion</definition>
+        <argsstring>()</argsstring>
+        <name>MaaBrowserControlUnitGetVersion</name>
+        <briefdescription>
+        </briefdescription>
+        <detaileddescription>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/MaaControlUnit/BrowserControlUnitAPI.h" line="10" column="37" declfile="include/MaaControlUnit/BrowserControlUnitAPI.h" declline="10" declcolumn="37"/>
+      </memberdef>
+      <memberdef kind="function" id="BrowserControlUnitAPI_8h_1a708c0914e2a3ffe4382253caefd0e5c3" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
+        <type><ref refid="MaaPort_8h_1a826aa33333d0528e8a238f2717265249" kindref="member">MAA_CONTROL_UNIT_API</ref> <ref refid="ControlUnitAPI_8h_1a811be2e0fee9dfdf4a9635cfd993c35c" kindref="member">MaaBrowserControlUnitHandle</ref></type>
+        <definition>MAA_CONTROL_UNIT_API MaaBrowserControlUnitHandle MaaBrowserControlUnitCreate</definition>
+        <argsstring>(const char *target_id, const MaaBrowserConnection *connection, MaaBrowserInputMethod input_method)</argsstring>
+        <name>MaaBrowserControlUnitCreate</name>
+        <param>
+          <type>const char *</type>
+          <declname>target_id</declname>
+        </param>
+        <param>
+          <type>const <ref refid="structMaaBrowserConnection" kindref="compound">MaaBrowserConnection</ref> *</type>
+          <declname>connection</declname>
+        </param>
+        <param>
+          <type><ref refid="MaaDef_8h_1ac46ddfe8cfc6a2bad554988aeeca17db" kindref="member">MaaBrowserInputMethod</ref></type>
+          <declname>input_method</declname>
+        </param>
+        <briefdescription>
+        </briefdescription>
+        <detaileddescription>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/MaaControlUnit/BrowserControlUnitAPI.h" line="13" column="5" declfile="include/MaaControlUnit/BrowserControlUnitAPI.h" declline="13" declcolumn="5"/>
+      </memberdef>
+      <memberdef kind="function" id="BrowserControlUnitAPI_8h_1a194c14bee5e6a33e9d582c59c3149585" prot="public" static="no" const="no" explicit="no" inline="no" virt="non-virtual">
+        <type><ref refid="MaaPort_8h_1a826aa33333d0528e8a238f2717265249" kindref="member">MAA_CONTROL_UNIT_API</ref> void</type>
+        <definition>MAA_CONTROL_UNIT_API void MaaBrowserControlUnitDestroy</definition>
+        <argsstring>(MaaBrowserControlUnitHandle handle)</argsstring>
+        <name>MaaBrowserControlUnitDestroy</name>
+        <param>
+          <type><ref refid="ControlUnitAPI_8h_1a811be2e0fee9dfdf4a9635cfd993c35c" kindref="member">MaaBrowserControlUnitHandle</ref></type>
+          <declname>handle</declname>
+        </param>
+        <briefdescription>
+        </briefdescription>
+        <detaileddescription>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/MaaControlUnit/BrowserControlUnitAPI.h" line="15" column="31" declfile="include/MaaControlUnit/BrowserControlUnitAPI.h" declline="15" declcolumn="31"/>
+      </memberdef>
+    </sectiondef>
+    <briefdescription>
+    </briefdescription>
+    <detaileddescription>
+    </detaileddescription>
+    <location file="include/MaaControlUnit/BrowserControlUnitAPI.h"/>
+  </compounddef>
+</doxygen>

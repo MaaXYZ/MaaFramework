@@ -1,5 +1,5 @@
 var searchData=
 [
-  ['find_5fdevice_0',['find_device',['../classAdbControlUnitAPI.html#a2debdeaa087d38facc106ba574da6b91',1,'AdbControlUnitAPI::find_device()'],['../classHarmonyOSControlUnitAPI.html#a56355a1de323913de502731ca995f18a',1,'HarmonyOSControlUnitAPI::find_device()']]],
-  ['fullcontrolunitapi_1',['FullControlUnitAPI',['../classFullControlUnitAPI.html',1,'']]]
+  ['endpoint_0',['endpoint',['../structMaaBrowserConnection.html#a06daeba21e2628cd8e35b6904c162ec2',1,'MaaBrowserConnection']]],
+  ['executable_1',['executable',['../structMaaBrowserConnection.html#a9f8bc14f629a3cd0e4e6114d3a2640d5',1,'MaaBrowserConnection']]]
 ];

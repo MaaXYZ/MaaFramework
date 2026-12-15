@@ -5,6 +5,7 @@ var hierarchy =
     [ "ControlUnitAPI", "classControlUnitAPI.html", [
       [ "AdbControlUnitAPI", "classAdbControlUnitAPI.html", null ],
       [ "AndroidNativeControlUnitAPI", "classAndroidNativeControlUnitAPI.html", null ],
+      [ "BrowserControlUnitAPI", "classBrowserControlUnitAPI.html", null ],
       [ "CustomControlUnitAPI", "classCustomControlUnitAPI.html", null ],
       [ "FullControlUnitAPI", "classFullControlUnitAPI.html", null ],
       [ "GamepadControlUnitAPI", "classGamepadControlUnitAPI.html", null ],
@@ -17,6 +18,7 @@ var hierarchy =
       [ "WlRootsControlUnitAPI", "classWlRootsControlUnitAPI.html", null ]
     ] ],
     [ "IOSDeviceAPI", "classIOSDeviceAPI.html", null ],
+    [ "MaaBrowserConnection", "structMaaBrowserConnection.html", null ],
     [ "MaaCustomControllerCallbacks", "structMaaCustomControllerCallbacks.html", null ],
     [ "MaaRect", "structMaaRect.html", null ],
     [ "RecordApp", "structRecordApp.html", null ],
@@ -42,6 +44,7 @@ var hierarchy =
       [ "WlRootsControlUnitAPI", "classWlRootsControlUnitAPI.html", null ]
     ] ],
     [ "ScrollableUnit", "classScrollableUnit.html", [
+      [ "BrowserControlUnitAPI", "classBrowserControlUnitAPI.html", null ],
       [ "CustomControlUnitAPI", "classCustomControlUnitAPI.html", null ],
       [ "FullControlUnitAPI", "classFullControlUnitAPI.html", null ],
       [ "KWinControlUnitAPI", "classKWinControlUnitAPI.html", null ],

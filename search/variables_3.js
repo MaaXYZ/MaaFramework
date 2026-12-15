@@ -1,5 +1,5 @@
 var searchData=
 [
-  ['get_5ffeatures_0',['get_features',['../structMaaCustomControllerCallbacks.html#a318dbd580c96d8bf215a2df9d565d450',1,'MaaCustomControllerCallbacks']]],
-  ['get_5finfo_1',['get_info',['../structMaaCustomControllerCallbacks.html#a6d16b04282a3cf8354e5e326464263b7',1,'MaaCustomControllerCallbacks']]]
+  ['endpoint_0',['endpoint',['../structMaaBrowserConnection.html#a06daeba21e2628cd8e35b6904c162ec2',1,'MaaBrowserConnection']]],
+  ['executable_1',['executable',['../structMaaBrowserConnection.html#a9f8bc14f629a3cd0e4e6114d3a2640d5',1,'MaaBrowserConnection']]]
 ];

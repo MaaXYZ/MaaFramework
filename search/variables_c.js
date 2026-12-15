@@ -1,10 +1,12 @@
 var searchData=
 [
-  ['text_0',['text',['../structRecordInputText.html#a533ead316ccaaff0db4424913cfd8a11',1,'RecordInputText']]],
-  ['timeout_1',['timeout',['../structRecordShell.html#afbf65a924a7025a24b26be64da6cb962',1,'RecordShell']]],
-  ['timestamp_2',['timestamp',['../structRecordLine.html#a8608cc2bfab02d03124f4606f1715d3a',1,'RecordLine']]],
-  ['touch_5fdown_3',['touch_down',['../structMaaCustomControllerCallbacks.html#a9cab96282d0a73e1354a4fa48c3712f3',1,'MaaCustomControllerCallbacks']]],
-  ['touch_5fmove_4',['touch_move',['../structMaaCustomControllerCallbacks.html#ad7eb80327cea4f03830d13480ce03eb7',1,'MaaCustomControllerCallbacks']]],
-  ['touch_5fup_5',['touch_up',['../structMaaCustomControllerCallbacks.html#a17ac7005c5d69ace1aec0762b7909064',1,'MaaCustomControllerCallbacks']]],
-  ['type_6',['type',['../structRecordLine.html#ae956d183dbaff9594e92a4c9b132d403',1,'RecordLine']]]
+  ['screencap_0',['screencap',['../structMaaCustomControllerCallbacks.html#a08c5a1a4ae71f851dbc8a98954d60f0b',1,'MaaCustomControllerCallbacks']]],
+  ['scroll_1',['scroll',['../structMaaCustomControllerCallbacks.html#ae2381df699964f6e95fe89ad2fc22e38',1,'MaaCustomControllerCallbacks']]],
+  ['shell_2',['shell',['../structMaaCustomControllerCallbacks.html#a0727d6aacbc583631c94d5ed3ff537e0',1,'MaaCustomControllerCallbacks']]],
+  ['start_5fapp_3',['start_app',['../structMaaCustomControllerCallbacks.html#ac25e877ae83b359a0b3e7ee8b02f534f',1,'MaaCustomControllerCallbacks']]],
+  ['starting_4',['starting',['../structRecordSwipe.html#aa7076a3c4c07cde535c4bb79ffae4b73',1,'RecordSwipe']]],
+  ['stop_5fapp_5',['stop_app',['../structMaaCustomControllerCallbacks.html#a5a1d73d4f14d2d7b702a1cdafcf96efd',1,'MaaCustomControllerCallbacks']]],
+  ['success_6',['success',['../structRecordLine.html#acbe03999ace92b4f4472013b2651f5fa',1,'RecordLine']]],
+  ['swipe_7',['swipe',['../structMaaCustomControllerCallbacks.html#a8ce576133ec0c5560be16bb84b0b650d',1,'MaaCustomControllerCallbacks']]],
+  ['swipes_8',['swipes',['../structRecordMultiSwipe.html#a9d743fb60251a23018ab3ce47d444aa7',1,'RecordMultiSwipe']]]
 ];

@@ -1,5 +1,6 @@
 var searchData=
 [
-  ['relative_5fmove_0',['relative_move',['../structMaaCustomControllerCallbacks.html#a9b3b3cc2dc653c40c3f9090f83142485',1,'MaaCustomControllerCallbacks']]],
-  ['request_5fuuid_1',['request_uuid',['../structMaaCustomControllerCallbacks.html#af0a00cdd379be8608bf360acfdfde4ea',1,'MaaCustomControllerCallbacks']]]
+  ['package_0',['package',['../structRecordApp.html#a0f733944303312b8bffb7aced69a087a',1,'RecordApp']]],
+  ['path_1',['path',['../structRecordScreencap.html#a8cd66b6be4bc185908e8cd5c0e487d31',1,'RecordScreencap']]],
+  ['pressure_2',['pressure',['../structRecordTouch.html#ab7ddd20d6d36e614c5780bba3dbb1e57',1,'RecordTouch']]]
 ];

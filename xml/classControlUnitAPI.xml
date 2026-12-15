@@ -4,6 +4,7 @@
     <compoundname>ControlUnitAPI</compoundname>
     <derivedcompoundref refid="classAdbControlUnitAPI" prot="public" virt="non-virtual">AdbControlUnitAPI</derivedcompoundref>
     <derivedcompoundref refid="classAndroidNativeControlUnitAPI" prot="public" virt="non-virtual">AndroidNativeControlUnitAPI</derivedcompoundref>
+    <derivedcompoundref refid="classBrowserControlUnitAPI" prot="public" virt="non-virtual">BrowserControlUnitAPI</derivedcompoundref>
     <derivedcompoundref refid="classCustomControlUnitAPI" prot="public" virt="non-virtual">CustomControlUnitAPI</derivedcompoundref>
     <derivedcompoundref refid="classFullControlUnitAPI" prot="public" virt="non-virtual">FullControlUnitAPI</derivedcompoundref>
     <derivedcompoundref refid="classGamepadControlUnitAPI" prot="public" virt="non-virtual">GamepadControlUnitAPI</derivedcompoundref>
@@ -396,65 +397,71 @@
         <childnode refid="1" relation="public-inheritance">
         </childnode>
       </node>
+      <node id="4">
+        <label>BrowserControlUnitAPI</label>
+        <link refid="classBrowserControlUnitAPI"/>
+        <childnode refid="1" relation="public-inheritance">
+        </childnode>
+      </node>
       <node id="1">
         <label>ControlUnitAPI</label>
         <link refid="classControlUnitAPI"/>
       </node>
-      <node id="4">
+      <node id="5">
         <label>CustomControlUnitAPI</label>
         <link refid="classCustomControlUnitAPI"/>
         <childnode refid="1" relation="public-inheritance">
         </childnode>
       </node>
-      <node id="5">
+      <node id="6">
         <label>FullControlUnitAPI</label>
         <link refid="classFullControlUnitAPI"/>
         <childnode refid="1" relation="public-inheritance">
         </childnode>
       </node>
-      <node id="6">
+      <node id="7">
         <label>GamepadControlUnitAPI</label>
         <link refid="classGamepadControlUnitAPI"/>
         <childnode refid="1" relation="public-inheritance">
         </childnode>
       </node>
-      <node id="7">
+      <node id="8">
         <label>HarmonyOSControlUnitAPI</label>
         <link refid="classHarmonyOSControlUnitAPI"/>
         <childnode refid="1" relation="public-inheritance">
         </childnode>
       </node>
-      <node id="8">
+      <node id="9">
         <label>IOSControlUnitAPI</label>
         <link refid="classIOSControlUnitAPI"/>
         <childnode refid="1" relation="public-inheritance">
         </childnode>
       </node>
-      <node id="9">
+      <node id="10">
         <label>KWinControlUnitAPI</label>
         <link refid="classKWinControlUnitAPI"/>
         <childnode refid="1" relation="public-inheritance">
         </childnode>
       </node>
-      <node id="10">
+      <node id="11">
         <label>LinuxControlUnitAPI</label>
         <link refid="classLinuxControlUnitAPI"/>
         <childnode refid="1" relation="public-inheritance">
         </childnode>
       </node>
-      <node id="11">
+      <node id="12">
         <label>MacOSControlUnitAPI</label>
         <link refid="classMacOSControlUnitAPI"/>
         <childnode refid="1" relation="public-inheritance">
         </childnode>
       </node>
-      <node id="12">
+      <node id="13">
         <label>Win32ControlUnitAPI</label>
         <link refid="classWin32ControlUnitAPI"/>
         <childnode refid="1" relation="public-inheritance">
         </childnode>
       </node>
-      <node id="13">
+      <node id="14">
         <label>WlRootsControlUnitAPI</label>
         <link refid="classWlRootsControlUnitAPI"/>
         <childnode refid="1" relation="public-inheritance">

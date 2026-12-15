@@ -4,9 +4,11 @@
     <compoundname>MaaToolkitDef.h</compoundname>
     <includes refid="MaaDef_8h" local="yes">MaaFramework/MaaDef.h</includes>
     <includedby refid="MaaToolkitAdbDevice_8h" local="yes">include/MaaToolkit/AdbDevice/MaaToolkitAdbDevice.h</includedby>
+    <includedby refid="MaaToolkitBrowserPage_8h" local="yes">include/MaaToolkit/BrowserPage/MaaToolkitBrowserPage.h</includedby>
     <includedby refid="MaaToolkitConfig_8h" local="yes">include/MaaToolkit/Config/MaaToolkitConfig.h</includedby>
     <includedby refid="MaaToolkitDesktopWindow_8h" local="yes">include/MaaToolkit/DesktopWindow/MaaToolkitDesktopWindow.h</includedby>
     <includedby refid="MaaToolkitGamescope_8h" local="yes">include/MaaToolkit/Gamescope/MaaToolkitGamescope.h</includedby>
+    <includedby refid="MaaToolkitHarmonyOSDevice_8h" local="yes">include/MaaToolkit/HarmonyOSDevice/MaaToolkitHarmonyOSDevice.h</includedby>
     <includedby refid="MaaToolkitIOSDevice_8h" local="yes">include/MaaToolkit/IOSDevice/MaaToolkitIOSDevice.h</includedby>
     <includedby refid="MaaToolkitAPI_8h" local="yes">include/MaaToolkit/MaaToolkitAPI.h</includedby>
     <includedby refid="MaaToolkitMacOS_8h" local="yes">include/MaaToolkit/MacOS/MaaToolkitMacOS.h</includedby>
@@ -36,19 +38,19 @@
       </node>
     </incdepgraph>
     <invincdepgraph>
-      <node id="9">
+      <node id="11">
         <label>include/MaaControlUnit/IOSControlUnitAPI.h</label>
         <link refid="IOSControlUnitAPI_8h"/>
-        <childnode refid="10" relation="include">
-        </childnode>
-      </node>
-      <node id="8">
-        <label>include/MaaControlUnit/IOSDeviceAPI.h</label>
-        <link refid="IOSDeviceAPI_8h"/>
-        <childnode refid="9" relation="include">
+        <childnode refid="12" relation="include">
         </childnode>
       </node>
       <node id="10">
+        <label>include/MaaControlUnit/IOSDeviceAPI.h</label>
+        <link refid="IOSDeviceAPI_8h"/>
+        <childnode refid="11" relation="include">
+        </childnode>
+      </node>
+      <node id="12">
         <label>include/MaaControlUnit/MaaControlUnitAPI.h</label>
         <link refid="MaaControlUnitAPI_8h"/>
       </node>
@@ -59,27 +61,39 @@
         </childnode>
       </node>
       <node id="4">
+        <label>include/MaaToolkit/BrowserPage/MaaToolkitBrowserPage.h</label>
+        <link refid="MaaToolkitBrowserPage_8h"/>
+        <childnode refid="3" relation="include">
+        </childnode>
+      </node>
+      <node id="5">
         <label>include/MaaToolkit/Config/MaaToolkitConfig.h</label>
         <link refid="MaaToolkitConfig_8h"/>
         <childnode refid="3" relation="include">
         </childnode>
       </node>
-      <node id="5">
+      <node id="6">
         <label>include/MaaToolkit/DesktopWindow/MaaToolkitDesktopWindow.h</label>
         <link refid="MaaToolkitDesktopWindow_8h"/>
         <childnode refid="3" relation="include">
         </childnode>
       </node>
-      <node id="6">
+      <node id="7">
         <label>include/MaaToolkit/Gamescope/MaaToolkitGamescope.h</label>
         <link refid="MaaToolkitGamescope_8h"/>
         <childnode refid="3" relation="include">
         </childnode>
       </node>
-      <node id="7">
+      <node id="8">
+        <label>include/MaaToolkit/HarmonyOSDevice/MaaToolkitHarmonyOSDevice.h</label>
+        <link refid="MaaToolkitHarmonyOSDevice_8h"/>
+        <childnode refid="3" relation="include">
+        </childnode>
+      </node>
+      <node id="9">
         <label>include/MaaToolkit/IOSDevice/MaaToolkitIOSDevice.h</label>
         <link refid="MaaToolkitIOSDevice_8h"/>
-        <childnode refid="8" relation="include">
+        <childnode refid="10" relation="include">
         </childnode>
         <childnode refid="3" relation="include">
         </childnode>
@@ -101,28 +115,32 @@
         </childnode>
         <childnode refid="7" relation="include">
         </childnode>
+        <childnode refid="8" relation="include">
+        </childnode>
+        <childnode refid="9" relation="include">
+        </childnode>
         <childnode refid="3" relation="include">
-        </childnode>
-        <childnode refid="11" relation="include">
-        </childnode>
-        <childnode refid="12" relation="include">
         </childnode>
         <childnode refid="13" relation="include">
         </childnode>
+        <childnode refid="14" relation="include">
+        </childnode>
+        <childnode refid="15" relation="include">
+        </childnode>
       </node>
-      <node id="11">
+      <node id="13">
         <label>include/MaaToolkit/MacOS/MaaToolkitMacOS.h</label>
         <link refid="MaaToolkitMacOS_8h"/>
         <childnode refid="3" relation="include">
         </childnode>
       </node>
-      <node id="12">
+      <node id="14">
         <label>include/MaaToolkit/Portal/MaaToolkitPortal.h</label>
         <link refid="MaaToolkitPortal_8h"/>
         <childnode refid="3" relation="include">
         </childnode>
       </node>
-      <node id="13">
+      <node id="15">
         <label>include/MaaToolkit/Win32ChildSession/MaaToolkitWin32ChildSession.h</label>
         <link refid="MaaToolkitWin32ChildSession_8h"/>
         <childnode refid="3" relation="include">
@@ -155,7 +173,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaToolkit/MaaToolkitDef.h" line="21" column="1" bodyfile="include/MaaToolkit/MaaToolkitDef.h" bodystart="22" bodyend="25"/>
+        <location file="include/MaaToolkit/MaaToolkitDef.h" line="27" column="1" bodyfile="include/MaaToolkit/MaaToolkitDef.h" bodystart="28" bodyend="31"/>
       </memberdef>
     </sectiondef>
     <sectiondef kind="typedef">
@@ -211,6 +229,58 @@
         </inbodydescription>
         <location file="include/MaaToolkit/MaaToolkitDef.h" line="9" column="38" bodyfile="include/MaaToolkit/MaaToolkitDef.h" bodystart="9" bodyend="-1"/>
       </memberdef>
+      <memberdef kind="typedef" id="MaaToolkitDef_8h_1a48635c4c17ae40774112a96102a0e307" prot="public" static="no">
+        <type>struct <ref refid="MaaToolkitDef_8h_1a48635c4c17ae40774112a96102a0e307" kindref="member">MaaToolkitBrowserPage</ref></type>
+        <definition>typedef struct MaaToolkitBrowserPage MaaToolkitBrowserPage</definition>
+        <argsstring></argsstring>
+        <name>MaaToolkitBrowserPage</name>
+        <briefdescription>
+        </briefdescription>
+        <detaileddescription>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/MaaToolkit/MaaToolkitDef.h" line="11" column="36" bodyfile="include/MaaToolkit/MaaToolkitDef.h" bodystart="11" bodyend="-1"/>
+      </memberdef>
+      <memberdef kind="typedef" id="MaaToolkitDef_8h_1afc9873577adcd9df3537102ea908c8b9" prot="public" static="no">
+        <type>struct <ref refid="MaaToolkitDef_8h_1afc9873577adcd9df3537102ea908c8b9" kindref="member">MaaToolkitBrowserPageList</ref></type>
+        <definition>typedef struct MaaToolkitBrowserPageList MaaToolkitBrowserPageList</definition>
+        <argsstring></argsstring>
+        <name>MaaToolkitBrowserPageList</name>
+        <briefdescription>
+        </briefdescription>
+        <detaileddescription>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/MaaToolkit/MaaToolkitDef.h" line="12" column="40" bodyfile="include/MaaToolkit/MaaToolkitDef.h" bodystart="12" bodyend="-1"/>
+      </memberdef>
+      <memberdef kind="typedef" id="MaaToolkitDef_8h_1a3a8e537834c6271c457232ff819033d7" prot="public" static="no">
+        <type>struct <ref refid="MaaToolkitDef_8h_1a3a8e537834c6271c457232ff819033d7" kindref="member">MaaToolkitHarmonyOSDevice</ref></type>
+        <definition>typedef struct MaaToolkitHarmonyOSDevice MaaToolkitHarmonyOSDevice</definition>
+        <argsstring></argsstring>
+        <name>MaaToolkitHarmonyOSDevice</name>
+        <briefdescription>
+        </briefdescription>
+        <detaileddescription>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/MaaToolkit/MaaToolkitDef.h" line="14" column="40" bodyfile="include/MaaToolkit/MaaToolkitDef.h" bodystart="14" bodyend="-1"/>
+      </memberdef>
+      <memberdef kind="typedef" id="MaaToolkitDef_8h_1a9f5c0e32b5b762d18300296d04c012d3" prot="public" static="no">
+        <type>struct <ref refid="MaaToolkitDef_8h_1a9f5c0e32b5b762d18300296d04c012d3" kindref="member">MaaToolkitHarmonyOSDeviceList</ref></type>
+        <definition>typedef struct MaaToolkitHarmonyOSDeviceList MaaToolkitHarmonyOSDeviceList</definition>
+        <argsstring></argsstring>
+        <name>MaaToolkitHarmonyOSDeviceList</name>
+        <briefdescription>
+        </briefdescription>
+        <detaileddescription>
+        </detaileddescription>
+        <inbodydescription>
+        </inbodydescription>
+        <location file="include/MaaToolkit/MaaToolkitDef.h" line="15" column="44" bodyfile="include/MaaToolkit/MaaToolkitDef.h" bodystart="15" bodyend="-1"/>
+      </memberdef>
       <memberdef kind="typedef" id="MaaToolkitDef_8h_1a5d8743988770806277c247ba9e84040a" prot="public" static="no">
         <type>struct <ref refid="MaaToolkitDef_8h_1a5d8743988770806277c247ba9e84040a" kindref="member">MaaToolkitDesktopWindow</ref></type>
         <definition>typedef struct MaaToolkitDesktopWindow MaaToolkitDesktopWindow</definition>
@@ -222,7 +292,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaToolkit/MaaToolkitDef.h" line="11" column="38" bodyfile="include/MaaToolkit/MaaToolkitDef.h" bodystart="11" bodyend="-1"/>
+        <location file="include/MaaToolkit/MaaToolkitDef.h" line="17" column="38" bodyfile="include/MaaToolkit/MaaToolkitDef.h" bodystart="17" bodyend="-1"/>
       </memberdef>
       <memberdef kind="typedef" id="MaaToolkitDef_8h_1aaf164274a2c0089edb67f33e26719ff0" prot="public" static="no">
         <type>struct <ref refid="MaaToolkitDef_8h_1aaf164274a2c0089edb67f33e26719ff0" kindref="member">MaaToolkitDesktopWindowList</ref></type>
@@ -235,7 +305,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaToolkit/MaaToolkitDef.h" line="12" column="42" bodyfile="include/MaaToolkit/MaaToolkitDef.h" bodystart="12" bodyend="-1"/>
+        <location file="include/MaaToolkit/MaaToolkitDef.h" line="18" column="42" bodyfile="include/MaaToolkit/MaaToolkitDef.h" bodystart="18" bodyend="-1"/>
       </memberdef>
       <memberdef kind="typedef" id="MaaToolkitDef_8h_1a9a2d0fec48c6194be466dc5b573b10eb" prot="public" static="no">
         <type>struct <ref refid="MaaToolkitDef_8h_1a9a2d0fec48c6194be466dc5b573b10eb" kindref="member">MaaToolkitWin32ChildSession</ref></type>
@@ -248,7 +318,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaToolkit/MaaToolkitDef.h" line="14" column="42" bodyfile="include/MaaToolkit/MaaToolkitDef.h" bodystart="14" bodyend="-1"/>
+        <location file="include/MaaToolkit/MaaToolkitDef.h" line="20" column="42" bodyfile="include/MaaToolkit/MaaToolkitDef.h" bodystart="20" bodyend="-1"/>
       </memberdef>
       <memberdef kind="typedef" id="MaaToolkitDef_8h_1a3844e7dc93bd5cb708f6ebe26f1b765a" prot="public" static="no">
         <type>struct <ref refid="MaaToolkitDef_8h_1a3844e7dc93bd5cb708f6ebe26f1b765a" kindref="member">MaaToolkitPortalHelper</ref></type>
@@ -261,7 +331,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaToolkit/MaaToolkitDef.h" line="16" column="37" bodyfile="include/MaaToolkit/MaaToolkitDef.h" bodystart="16" bodyend="-1"/>
+        <location file="include/MaaToolkit/MaaToolkitDef.h" line="22" column="37" bodyfile="include/MaaToolkit/MaaToolkitDef.h" bodystart="22" bodyend="-1"/>
       </memberdef>
       <memberdef kind="typedef" id="MaaToolkitDef_8h_1ac71e783ebe24075d46badf4636d7a7f7" prot="public" static="no">
         <type>struct <ref refid="MaaToolkitDef_8h_1ac71e783ebe24075d46badf4636d7a7f7" kindref="member">MaaToolkitGamescopeInstance</ref></type>
@@ -274,7 +344,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaToolkit/MaaToolkitDef.h" line="18" column="42" bodyfile="include/MaaToolkit/MaaToolkitDef.h" bodystart="18" bodyend="-1"/>
+        <location file="include/MaaToolkit/MaaToolkitDef.h" line="24" column="42" bodyfile="include/MaaToolkit/MaaToolkitDef.h" bodystart="24" bodyend="-1"/>
       </memberdef>
       <memberdef kind="typedef" id="MaaToolkitDef_8h_1a10ef1849a46a42c93c9f8a9e6be9e55a" prot="public" static="no">
         <type>struct <ref refid="MaaToolkitDef_8h_1a10ef1849a46a42c93c9f8a9e6be9e55a" kindref="member">MaaToolkitGamescopeInstanceList</ref></type>
@@ -287,7 +357,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaToolkit/MaaToolkitDef.h" line="19" column="46" bodyfile="include/MaaToolkit/MaaToolkitDef.h" bodystart="19" bodyend="-1"/>
+        <location file="include/MaaToolkit/MaaToolkitDef.h" line="25" column="46" bodyfile="include/MaaToolkit/MaaToolkitDef.h" bodystart="25" bodyend="-1"/>
       </memberdef>
       <memberdef kind="typedef" id="MaaToolkitDef_8h_1acdcb49d9222ccceaeedb28b7fcdd8fe8" prot="public" static="no">
         <type>int32_t</type>
@@ -300,7 +370,7 @@
         </detaileddescription>
         <inbodydescription>
         </inbodydescription>
-        <location file="include/MaaToolkit/MaaToolkitDef.h" line="27" column="17" bodyfile="include/MaaToolkit/MaaToolkitDef.h" bodystart="27" bodyend="-1"/>
+        <location file="include/MaaToolkit/MaaToolkitDef.h" line="33" column="17" bodyfile="include/MaaToolkit/MaaToolkitDef.h" bodystart="33" bodyend="-1"/>
       </memberdef>
     </sectiondef>
     <briefdescription>

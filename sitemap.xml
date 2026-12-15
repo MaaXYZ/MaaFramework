@@ -26,6 +26,9 @@
     <loc>https://maafw.com/BindTargetParam_8h_source.html</loc>
   </url>
   <url>
+    <loc>https://maafw.com/BrowserControlUnitAPI_8h_source.html</loc>
+  </url>
+  <url>
     <loc>https://maafw.com/ControlUnitAPI_8h_source.html</loc>
   </url>
   <url>
@@ -122,6 +125,9 @@
     <loc>https://maafw.com/MaaToolkitAdbDevice_8h_source.html</loc>
   </url>
   <url>
+    <loc>https://maafw.com/MaaToolkitBrowserPage_8h_source.html</loc>
+  </url>
+  <url>
     <loc>https://maafw.com/MaaToolkitConfig_8h_source.html</loc>
   </url>
   <url>
@@ -129,6 +135,9 @@
   </url>
   <url>
     <loc>https://maafw.com/MaaToolkitGamescope_8h_source.html</loc>
+  </url>
+  <url>
+    <loc>https://maafw.com/MaaToolkitHarmonyOSDevice_8h_source.html</loc>
   </url>
   <url>
     <loc>https://maafw.com/MaaToolkitIOSDevice_8h_source.html</loc>
@@ -168,6 +177,9 @@
   </url>
   <url>
     <loc>https://maafw.com/BindTargetParam_8h.html</loc>
+  </url>
+  <url>
+    <loc>https://maafw.com/BrowserControlUnitAPI_8h.html</loc>
   </url>
   <url>
     <loc>https://maafw.com/ControlUnitAPI_8h.html</loc>
@@ -266,6 +278,9 @@
     <loc>https://maafw.com/MaaToolkitAdbDevice_8h.html</loc>
   </url>
   <url>
+    <loc>https://maafw.com/MaaToolkitBrowserPage_8h.html</loc>
+  </url>
+  <url>
     <loc>https://maafw.com/MaaToolkitConfig_8h.html</loc>
   </url>
   <url>
@@ -273,6 +288,9 @@
   </url>
   <url>
     <loc>https://maafw.com/MaaToolkitGamescope_8h.html</loc>
+  </url>
+  <url>
+    <loc>https://maafw.com/MaaToolkitHarmonyOSDevice_8h.html</loc>
   </url>
   <url>
     <loc>https://maafw.com/MaaToolkitIOSDevice_8h.html</loc>
@@ -329,6 +347,12 @@
     <loc>https://maafw.com/structBindTargetParam_1_1Win32-members.html</loc>
   </url>
   <url>
+    <loc>https://maafw.com/classBrowserControlUnitAPI.html</loc>
+  </url>
+  <url>
+    <loc>https://maafw.com/classBrowserControlUnitAPI-members.html</loc>
+  </url>
+  <url>
     <loc>https://maafw.com/classControlUnitAPI.html</loc>
   </url>
   <url>
@@ -381,6 +405,12 @@
   </url>
   <url>
     <loc>https://maafw.com/classLinuxControlUnitAPI-members.html</loc>
+  </url>
+  <url>
+    <loc>https://maafw.com/structMaaBrowserConnection.html</loc>
+  </url>
+  <url>
+    <loc>https://maafw.com/structMaaBrowserConnection-members.html</loc>
   </url>
   <url>
     <loc>https://maafw.com/structMaaCustomControllerCallbacks.html</loc>
@@ -512,6 +542,9 @@
     <loc>https://maafw.com/dir_3f6e8cd112d1e824096c35d6249bbf1f.html</loc>
   </url>
   <url>
+    <loc>https://maafw.com/dir_7f5cd7cf0d48b1248cfe21fb625012ac.html</loc>
+  </url>
+  <url>
     <loc>https://maafw.com/dir_6eb8a3b80c08358342d8d19b4780874f.html</loc>
   </url>
   <url>
@@ -522,6 +555,9 @@
   </url>
   <url>
     <loc>https://maafw.com/dir_40c6fe55fc949fd40ad3e87842c632ab.html</loc>
+  </url>
+  <url>
+    <loc>https://maafw.com/dir_d3b4330e18093c1f2a2aec4e56242762.html</loc>
   </url>
   <url>
     <loc>https://maafw.com/dir_d44c64559bbebec7f509842c48db8b23.html</loc>
@@ -641,7 +677,10 @@
     <loc>https://maafw.com/functions.html</loc>
   </url>
   <url>
-    <loc>https://maafw.com/functions_func.html</loc>
+    <loc>https://maafw.com/functions.html</loc>
+  </url>
+  <url>
+    <loc>https://maafw.com/functions.html</loc>
   </url>
   <url>
     <loc>https://maafw.com/functions_func.html</loc>
@@ -675,6 +714,15 @@
   </url>
   <url>
     <loc>https://maafw.com/functions_func.html</loc>
+  </url>
+  <url>
+    <loc>https://maafw.com/functions_func.html</loc>
+  </url>
+  <url>
+    <loc>https://maafw.com/functions_func.html</loc>
+  </url>
+  <url>
+    <loc>https://maafw.com/functions_vars.html</loc>
   </url>
   <url>
     <loc>https://maafw.com/functions_vars.html</loc>

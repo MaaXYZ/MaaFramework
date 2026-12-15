@@ -16,6 +16,9 @@
     <member refid="structBindTargetParam_1af030f6240dd3a1891b0e3ac09fc46664" kind="variable"><name>bind_timeout</name></member>
     <member refid="structBindTargetParam_1a4d5a4ca7f691b895b7ca9be6417b2d68" kind="function"><name>MEO_TOJSON</name></member>
   </compound>
+  <compound refid="classBrowserControlUnitAPI" kind="class"><name>BrowserControlUnitAPI</name>
+    <member refid="classBrowserControlUnitAPI_1af5a1504346b9cf2b28c998c274f97c5b" kind="function"><name>~BrowserControlUnitAPI</name></member>
+  </compound>
   <compound refid="classControlUnitAPI" kind="class"><name>ControlUnitAPI</name>
     <member refid="classControlUnitAPI_1a48e2a67c3a517a5aae398e60fc01033f" kind="function"><name>~ControlUnitAPI</name></member>
     <member refid="classControlUnitAPI_1a5bff4217a5cbd6789dca3957b469cd5b" kind="function"><name>connect</name></member>
@@ -49,6 +52,8 @@
   <compound refid="classHarmonyOSControlUnitAPI" kind="class"><name>HarmonyOSControlUnitAPI</name>
     <member refid="classHarmonyOSControlUnitAPI_1a2b7d5f5168b046bc747ef69094a77c9f" kind="function"><name>~HarmonyOSControlUnitAPI</name></member>
     <member refid="classHarmonyOSControlUnitAPI_1a56355a1de323913de502731ca995f18a" kind="function"><name>find_device</name></member>
+    <member refid="classHarmonyOSControlUnitAPI_1aa3b25ef7085774a3c36e191fdded3b57" kind="function"><name>find_device</name></member>
+    <member refid="classHarmonyOSControlUnitAPI_1af9f9a79e4c6843d7453559af1e6cf0a9" kind="function"><name>query_device_model</name></member>
   </compound>
   <compound refid="classIOSControlUnitAPI" kind="class"><name>IOSControlUnitAPI</name>
     <member refid="classIOSControlUnitAPI_1a31aaf42b8ca9ca951ac98efb2a6aae8f" kind="function"><name>~IOSControlUnitAPI</name></member>
@@ -62,6 +67,16 @@
   </compound>
   <compound refid="classLinuxControlUnitAPI" kind="class"><name>LinuxControlUnitAPI</name>
     <member refid="classLinuxControlUnitAPI_1a4f49411b32a419853bbdaf0a4cfa95bd" kind="function"><name>~LinuxControlUnitAPI</name></member>
+  </compound>
+  <compound refid="structMaaBrowserConnection" kind="struct"><name>MaaBrowserConnection</name>
+    <member refid="structMaaBrowserConnection_1a762dfe61f2c02e82441969529097f8b8" kind="variable"><name>mode</name></member>
+    <member refid="structMaaBrowserConnection_1adec00ee0da18275f83b414536d01d72a" kind="variable"><name>user_data_dir</name></member>
+    <member refid="structMaaBrowserConnection_1a06daeba21e2628cd8e35b6904c162ec2" kind="variable"><name>endpoint</name></member>
+    <member refid="structMaaBrowserConnection_1a54c4494536362b0be4662e796837e532" kind="variable"><name>url</name></member>
+    <member refid="structMaaBrowserConnection_1a9f8bc14f629a3cd0e4e6114d3a2640d5" kind="variable"><name>executable</name></member>
+    <member refid="structMaaBrowserConnection_1ac5d3a15717d1d1cc2039f918663fe8ce" kind="variable"><name>headless</name></member>
+    <member refid="structMaaBrowserConnection_1a52a31cd4f26c2e384822a70b46359a72" kind="variable"><name>width</name></member>
+    <member refid="structMaaBrowserConnection_1afda68b5a9cda4e01da31b51158f74bf3" kind="variable"><name>height</name></member>
   </compound>
   <compound refid="structMaaCustomControllerCallbacks" kind="struct"><name>MaaCustomControllerCallbacks</name>
     <member refid="structMaaCustomControllerCallbacks_1a74d6aa4b9e6fc074f4d97d6ebe3be6ad" kind="variable"><name>connect</name></member>
@@ -242,22 +257,28 @@
   </compound>
   <compound refid="BindTargetParam_8h" kind="file"><name>BindTargetParam.h</name>
   </compound>
+  <compound refid="BrowserControlUnitAPI_8h" kind="file"><name>BrowserControlUnitAPI.h</name>
+    <member refid="BrowserControlUnitAPI_8h_1a177d49fa744fd61a9d8b56ef8bdfff92" kind="function"><name>MaaBrowserControlUnitGetVersion</name></member>
+    <member refid="BrowserControlUnitAPI_8h_1a708c0914e2a3ffe4382253caefd0e5c3" kind="function"><name>MaaBrowserControlUnitCreate</name></member>
+    <member refid="BrowserControlUnitAPI_8h_1a194c14bee5e6a33e9d582c59c3149585" kind="function"><name>MaaBrowserControlUnitDestroy</name></member>
+  </compound>
   <compound refid="ControlUnitAPI_8h" kind="file"><name>ControlUnitAPI.h</name>
     <member refid="ControlUnitAPI_8h_1afdd4ccae8b5f8fca2fd8f23c9fee6844" kind="typedef"><name>MaaControlUnitHandle</name></member>
     <member refid="ControlUnitAPI_8h_1ad717257089675a8dc0e80e574cfe5243" kind="typedef"><name>MaaAdbControlUnitHandle</name></member>
-    <member refid="ControlUnitAPI_8h_1a2a55009f165e98f6d524d3925247095e" kind="typedef"><name>MaaHarmonyOSControlUnitHandle</name></member>
-    <member refid="ControlUnitAPI_8h_1a9f95bfc3dda6d9c3093f9fe4fa129f23" kind="typedef"><name>MaaIOSControlUnitHandle</name></member>
     <member refid="ControlUnitAPI_8h_1a65786017771209552b0f1836a58deef0" kind="typedef"><name>MaaWin32ControlUnitHandle</name></member>
     <member refid="ControlUnitAPI_8h_1a8adab01abd6e9dcc167b4540f771c73a" kind="typedef"><name>MaaMacOSControlUnitHandle</name></member>
     <member refid="ControlUnitAPI_8h_1a3d719af41ee9b22c5f9ac6010d5d9711" kind="typedef"><name>MaaLinuxControlUnitHandle</name></member>
-    <member refid="ControlUnitAPI_8h_1a90dbe472da4513958b9a3adf77bc7378" kind="typedef"><name>MaaWlRootsControlUnitHandle</name></member>
-    <member refid="ControlUnitAPI_8h_1a0ae19f096de5fc38b9b95f6ff188716e" kind="typedef"><name>MaaKWinControlUnitHandle</name></member>
+    <member refid="ControlUnitAPI_8h_1a811be2e0fee9dfdf4a9635cfd993c35c" kind="typedef"><name>MaaBrowserControlUnitHandle</name></member>
+    <member refid="ControlUnitAPI_8h_1a9f95bfc3dda6d9c3093f9fe4fa129f23" kind="typedef"><name>MaaIOSControlUnitHandle</name></member>
+    <member refid="ControlUnitAPI_8h_1a2a55009f165e98f6d524d3925247095e" kind="typedef"><name>MaaHarmonyOSControlUnitHandle</name></member>
+    <member refid="ControlUnitAPI_8h_1a2f106931f75023960c2b0a313bd26174" kind="typedef"><name>MaaAndroidNativeControlUnitHandle</name></member>
     <member refid="ControlUnitAPI_8h_1ae7686964fb7e1e28b6c43b69902d21bb" kind="typedef"><name>MaaGamepadControlUnitHandle</name></member>
     <member refid="ControlUnitAPI_8h_1ae379a64534f66d7fc6fe047476d5563e" kind="typedef"><name>MaaCustomControlUnitHandle</name></member>
-    <member refid="ControlUnitAPI_8h_1a0e8e5772a651edd77531940be1d0304a" kind="typedef"><name>MaaReplayControlUnitHandle</name></member>
-    <member refid="ControlUnitAPI_8h_1aa8183f5044591116d0ce44318571d14e" kind="typedef"><name>MaaRecordControlUnitHandle</name></member>
     <member refid="ControlUnitAPI_8h_1a90d6e45f84fbbed8d11f88ca1c2eb09d" kind="typedef"><name>MaaDbgControlUnitHandle</name></member>
-    <member refid="ControlUnitAPI_8h_1a2f106931f75023960c2b0a313bd26174" kind="typedef"><name>MaaAndroidNativeControlUnitHandle</name></member>
+    <member refid="ControlUnitAPI_8h_1aa8183f5044591116d0ce44318571d14e" kind="typedef"><name>MaaRecordControlUnitHandle</name></member>
+    <member refid="ControlUnitAPI_8h_1a0e8e5772a651edd77531940be1d0304a" kind="typedef"><name>MaaReplayControlUnitHandle</name></member>
+    <member refid="ControlUnitAPI_8h_1a90dbe472da4513958b9a3adf77bc7378" kind="typedef"><name>MaaWlRootsControlUnitHandle</name></member>
+    <member refid="ControlUnitAPI_8h_1a0ae19f096de5fc38b9b95f6ff188716e" kind="typedef"><name>MaaKWinControlUnitHandle</name></member>
     <member refid="ControlUnitAPI_8h_1ab4782c04e5ed650108e349a966bedb8f" kind="function"><name>MaaControlUnitGetVersion</name></member>
   </compound>
   <compound refid="CustomControlUnitAPI_8h" kind="file"><name>CustomControlUnitAPI.h</name>
@@ -393,23 +414,24 @@
   <compound refid="MaaController_8h" kind="file"><name>MaaController.h</name>
     <member refid="MaaController_8h_1a22203468df2e11d45892a524d48404a4" kind="typedef"><name>MaaCustomControllerCallbacks</name></member>
     <member refid="MaaController_8h_1a7b3f6215fdc0ae3e8beeb51a3dd75e16" kind="function"><name>MaaAdbControllerCreate</name></member>
-    <member refid="MaaController_8h_1a9b57e597977095f290c6ebb68e5e44b6" kind="function"><name>MaaHarmonyOSControllerCreate</name></member>
-    <member refid="MaaController_8h_1a984490007757d257ce08156b19270765" kind="function"><name>MaaIOSControllerCreate</name></member>
     <member refid="MaaController_8h_1a0a0532a08e57b6b8b23282b51f6431a0" kind="function"><name>MaaWin32ControllerCreate</name></member>
+    <member refid="MaaController_8h_1af9b278b0a220ea72ff4ce564a055ff52" kind="function"><name>MaaPlayCoverControllerCreate</name></member>
     <member refid="MaaController_8h_1af8ff627f00593364f9654343461af20c" kind="function"><name>MaaMacOSControllerCreate</name></member>
+    <member refid="MaaController_8h_1a359bfad6947116a62e2ccae051208fb8" kind="function"><name>MaaLinuxControllerCreate</name></member>
+    <member refid="MaaController_8h_1a277a92bf537078005e48986f18d7917d" kind="function"><name>MaaBrowserControllerCreate</name></member>
+    <member refid="MaaController_8h_1a984490007757d257ce08156b19270765" kind="function"><name>MaaIOSControllerCreate</name></member>
+    <member refid="MaaController_8h_1a9b57e597977095f290c6ebb68e5e44b6" kind="function"><name>MaaHarmonyOSControllerCreate</name></member>
     <member refid="MaaController_8h_1a5c2f51f37d79fd393442956884a7ba3c" kind="function"><name>MaaAndroidNativeControllerCreate</name></member>
-    <member refid="MaaController_8h_1acd30a77670ed8ec36c0ca4987861a928" kind="function"><name>MaaIpcControllerCreate</name></member>
+    <member refid="MaaController_8h_1ab979f25e17e04ae8cc2d2a6aa1b2540a" kind="function"><name>MaaGamepadControllerCreate</name></member>
     <member refid="MaaController_8h_1a2ff145414faed5fdeedc36e97729677e" kind="function"><name>MaaCustomControllerCreate</name></member>
     <member refid="MaaController_8h_1acf4fa103a7923f1b02c1c2581acc6c8a" kind="function"><name>MaaCustomControllerCreateV2</name></member>
     <member refid="MaaController_8h_1a2b17fb7480679a003ccde903cca304c2" kind="function"><name>MaaCustomControllerCreateFromLibrary</name></member>
+    <member refid="MaaController_8h_1acd30a77670ed8ec36c0ca4987861a928" kind="function"><name>MaaIpcControllerCreate</name></member>
     <member refid="MaaController_8h_1aadb57e80415b69b895a4ea1fd26dfa75" kind="function"><name>MaaDbgControllerCreate</name></member>
-    <member refid="MaaController_8h_1ac617f958211e394d69a38e1177d4f996" kind="function"><name>MaaReplayControllerCreate</name></member>
     <member refid="MaaController_8h_1a801ccbca7db84ce9a6f6333183b6cc3c" kind="function"><name>MaaRecordControllerCreate</name></member>
-    <member refid="MaaController_8h_1af9b278b0a220ea72ff4ce564a055ff52" kind="function"><name>MaaPlayCoverControllerCreate</name></member>
+    <member refid="MaaController_8h_1ac617f958211e394d69a38e1177d4f996" kind="function"><name>MaaReplayControllerCreate</name></member>
     <member refid="MaaController_8h_1a8a7cec67c98e73c2cd12b95708cafd16" kind="function"><name>MaaWlRootsControllerCreate</name></member>
     <member refid="MaaController_8h_1a8251284b9739632a57db4145894df73c" kind="function"><name>MaaKWinControllerCreate</name></member>
-    <member refid="MaaController_8h_1a359bfad6947116a62e2ccae051208fb8" kind="function"><name>MaaLinuxControllerCreate</name></member>
-    <member refid="MaaController_8h_1ab979f25e17e04ae8cc2d2a6aa1b2540a" kind="function"><name>MaaGamepadControllerCreate</name></member>
     <member refid="MaaController_8h_1a497982481bf79e89bc457d8a6e5e7bed" kind="function"><name>MaaControllerDestroy</name></member>
     <member refid="MaaController_8h_1aa01ed95af83d12f7bc3d49fdba415419" kind="function"><name>MaaControllerAddSink</name></member>
     <member refid="MaaController_8h_1a1ae3f067cb374a85ae7580a08945e7b6" kind="function"><name>MaaControllerRemoveSink</name></member>
@@ -535,20 +557,6 @@
     <member refid="MaaDef_8h_1a5d201ca1f58e33b38be2fd7b9f977975" kind="define"><name>MaaAdbInputMethod_None</name></member>
     <member refid="MaaDef_8h_1a409e67845229acd9d8332a482f9a7cb8" kind="define"><name>MaaAdbInputMethod_All</name></member>
     <member refid="MaaDef_8h_1ad89de988d2c725fd34d1596843551870" kind="define"><name>MaaAdbInputMethod_Default</name></member>
-    <member refid="MaaDef_8h_1ad5391b3a56b97d44c9104b6b25b51043" kind="define"><name>MaaHarmonyOSScreencapMethod_None</name></member>
-    <member refid="MaaDef_8h_1afc6365c69d00ad485437e2b14c7f106f" kind="define"><name>MaaHarmonyOSScreencapMethod_SnapshotDisplayAndRecv</name></member>
-    <member refid="MaaDef_8h_1abeaf7d06384d4bf3ca643d0b4e371399" kind="define"><name>MaaHarmonyOSScreencapMethod_ScreenCap</name></member>
-    <member refid="MaaDef_8h_1a37078da4526456443093f6c9f7e25b19" kind="define"><name>MaaHarmonyOSScreencapMethod_All</name></member>
-    <member refid="MaaDef_8h_1a7830111e8df7d83ba379dd27d646e9e3" kind="define"><name>MaaHarmonyOSScreencapMethod_Default</name></member>
-    <member refid="MaaDef_8h_1a91a906dff1cde1a9f014891a6006fab2" kind="define"><name>MaaHarmonyOSInputMethod_None</name></member>
-    <member refid="MaaDef_8h_1ac20b90d143eca75073958f903ba0607f" kind="define"><name>MaaHarmonyOSInputMethod_HdcShell</name></member>
-    <member refid="MaaDef_8h_1afaa5a00b9b969afd05d09722079aa277" kind="define"><name>MaaHarmonyOSInputMethod_All</name></member>
-    <member refid="MaaDef_8h_1a12426309d88f7ea45fd0338dc3a0d10f" kind="define"><name>MaaHarmonyOSInputMethod_Default</name></member>
-    <member refid="MaaDef_8h_1a89235cfc73c8ff0c1dd0219cd0229640" kind="define"><name>MaaIOSScreencapMethod_None</name></member>
-    <member refid="MaaDef_8h_1a7520cc201b6b3f6b04b42aab944646cb" kind="define"><name>MaaIOSScreencapMethod_Stream</name></member>
-    <member refid="MaaDef_8h_1a20db7c7b0f99442c887d2891e2425c8d" kind="define"><name>MaaIOSScreencapMethod_ScreenshotService</name></member>
-    <member refid="MaaDef_8h_1aae117ac63bdf67b282862e9dcaec14ea" kind="define"><name>MaaIOSScreencapMethod_All</name></member>
-    <member refid="MaaDef_8h_1ad09bde33185e039a8dfa8c272071d827" kind="define"><name>MaaIOSScreencapMethod_Default</name></member>
     <member refid="MaaDef_8h_1a614ef2e0ce06147b8077158da914292f" kind="define"><name>MaaWin32ScreencapMethod_None</name></member>
     <member refid="MaaDef_8h_1a8ac9b0f247ee9b853034b35969adc050" kind="define"><name>MaaWin32ScreencapMethod_GDI</name></member>
     <member refid="MaaDef_8h_1ac28f7c7af8541a08033bd77772ebd082" kind="define"><name>MaaWin32ScreencapMethod_FramePool</name></member>
@@ -586,6 +594,24 @@
     <member refid="MaaDef_8h_1a6f6144e8ef482c32e9c65a93ecc53f4a" kind="define"><name>MaaLinuxInputMethod_Wlr</name></member>
     <member refid="MaaDef_8h_1a3e188bedbcb7fa30364a87af9d2a5ad3" kind="define"><name>MaaLinuxInputMethod_UInput</name></member>
     <member refid="MaaDef_8h_1aeb666e38ed98ab9d3956eacbcdf87726" kind="define"><name>MaaLinuxInputMethod_Libei</name></member>
+    <member refid="MaaDef_8h_1ae8a9585c767d0f8a82835854aa4804bf" kind="define"><name>MaaBrowserInputMethod_None</name></member>
+    <member refid="MaaDef_8h_1a4ac733121d1fb5cb03b68594c0f24e34" kind="define"><name>MaaBrowserInputMethod_Mouse</name></member>
+    <member refid="MaaDef_8h_1ab20988991b68ec5df120bc0bd472897c" kind="define"><name>MaaBrowserInputMethod_Touch</name></member>
+    <member refid="MaaDef_8h_1a7bf09e70c6401e067ea3fe3fbc01f318" kind="define"><name>MaaBrowserInputMethod_Default</name></member>
+    <member refid="MaaDef_8h_1a89235cfc73c8ff0c1dd0219cd0229640" kind="define"><name>MaaIOSScreencapMethod_None</name></member>
+    <member refid="MaaDef_8h_1a7520cc201b6b3f6b04b42aab944646cb" kind="define"><name>MaaIOSScreencapMethod_Stream</name></member>
+    <member refid="MaaDef_8h_1a20db7c7b0f99442c887d2891e2425c8d" kind="define"><name>MaaIOSScreencapMethod_ScreenshotService</name></member>
+    <member refid="MaaDef_8h_1aae117ac63bdf67b282862e9dcaec14ea" kind="define"><name>MaaIOSScreencapMethod_All</name></member>
+    <member refid="MaaDef_8h_1ad09bde33185e039a8dfa8c272071d827" kind="define"><name>MaaIOSScreencapMethod_Default</name></member>
+    <member refid="MaaDef_8h_1ad5391b3a56b97d44c9104b6b25b51043" kind="define"><name>MaaHarmonyOSScreencapMethod_None</name></member>
+    <member refid="MaaDef_8h_1afc6365c69d00ad485437e2b14c7f106f" kind="define"><name>MaaHarmonyOSScreencapMethod_SnapshotDisplayAndRecv</name></member>
+    <member refid="MaaDef_8h_1abeaf7d06384d4bf3ca643d0b4e371399" kind="define"><name>MaaHarmonyOSScreencapMethod_ScreenCap</name></member>
+    <member refid="MaaDef_8h_1a37078da4526456443093f6c9f7e25b19" kind="define"><name>MaaHarmonyOSScreencapMethod_All</name></member>
+    <member refid="MaaDef_8h_1a7830111e8df7d83ba379dd27d646e9e3" kind="define"><name>MaaHarmonyOSScreencapMethod_Default</name></member>
+    <member refid="MaaDef_8h_1a91a906dff1cde1a9f014891a6006fab2" kind="define"><name>MaaHarmonyOSInputMethod_None</name></member>
+    <member refid="MaaDef_8h_1ac20b90d143eca75073958f903ba0607f" kind="define"><name>MaaHarmonyOSInputMethod_HdcShell</name></member>
+    <member refid="MaaDef_8h_1afaa5a00b9b969afd05d09722079aa277" kind="define"><name>MaaHarmonyOSInputMethod_All</name></member>
+    <member refid="MaaDef_8h_1a12426309d88f7ea45fd0338dc3a0d10f" kind="define"><name>MaaHarmonyOSInputMethod_Default</name></member>
     <member refid="MaaDef_8h_1a586ad29ada2c999ae75b77ad6baeedb9" kind="define"><name>MaaGamepadType_Xbox360</name></member>
     <member refid="MaaDef_8h_1af8af7e509a456f76d65db79f99b14591" kind="define"><name>MaaGamepadType_DualShock4</name></member>
     <member refid="MaaDef_8h_1acbc161630001bc8f54f7cf136a0493fc" kind="define"><name>MaaGamepadButton_A</name></member>
@@ -681,6 +707,10 @@
     <member refid="MaaDef_8h_1ac9daa36008267a26662244d2f5570003a4604a6ffd857e28a942e01c11a2ba949" kind="enumvalue"><name>MaaCtrlOption_ScreenshotTargetExpand</name></member>
     <member refid="MaaDef_8h_1a7ce6a82a2484734da58c3c422d19a9b1" kind="enum"><name>MaaTaskerOptionEnum</name></member>
     <member refid="MaaDef_8h_1a7ce6a82a2484734da58c3c422d19a9b1a44343c1c73aabeacff9a9f91805a16aa" kind="enumvalue"><name>MaaTaskerOption_Invalid</name></member>
+    <member refid="MaaDef_8h_1a358b3c3d4fcd561a96c20613a714239e" kind="enum"><name>MaaBrowserConnectionModeEnum</name></member>
+    <member refid="MaaDef_8h_1a358b3c3d4fcd561a96c20613a714239ea56ad92be07ecbcd0aa3e0a09e420437c" kind="enumvalue"><name>MaaBrowserConnectionMode_Attach</name></member>
+    <member refid="MaaDef_8h_1a358b3c3d4fcd561a96c20613a714239ea54bd8d6775ec00a1c8ca4f890116e978" kind="enumvalue"><name>MaaBrowserConnectionMode_Launch</name></member>
+    <member refid="MaaDef_8h_1a358b3c3d4fcd561a96c20613a714239ea55dbeb961d02ced90753e436bbafd4bc" kind="enumvalue"><name>MaaBrowserConnectionMode_Endpoint</name></member>
     <member refid="MaaDef_8h_1af73b2d15b59ebd6673fda0f03e8d2bd1" kind="enum"><name>MaaIOSConnectionMethodEnum</name></member>
     <member refid="MaaDef_8h_1af73b2d15b59ebd6673fda0f03e8d2bd1ac9df3edb459a0cd149d493089d7b0eef" kind="enumvalue"><name>MaaIOSConnectionMethod_Auto</name></member>
     <member refid="MaaDef_8h_1af73b2d15b59ebd6673fda0f03e8d2bd1ad5df2ce00cda2c1d95851b56877370b9" kind="enumvalue"><name>MaaIOSConnectionMethod_USB</name></member>
@@ -717,16 +747,19 @@
     <member refid="MaaDef_8h_1ade3bcba89b5092219c2af3b0faffa934" kind="typedef"><name>MaaTaskerOption</name></member>
     <member refid="MaaDef_8h_1a337e4b247a734f5c1c058689f75c1369" kind="typedef"><name>MaaAdbScreencapMethod</name></member>
     <member refid="MaaDef_8h_1aa02386b09246fa0704ec371f80bb661f" kind="typedef"><name>MaaAdbInputMethod</name></member>
-    <member refid="MaaDef_8h_1a4edbd17f90b8b596d5886b78a6ff9d3d" kind="typedef"><name>MaaHarmonyOSScreencapMethod</name></member>
-    <member refid="MaaDef_8h_1a48683d8854b6221b15d65a43eb1543a0" kind="typedef"><name>MaaHarmonyOSInputMethod</name></member>
-    <member refid="MaaDef_8h_1a73193efd9ae17f5ba22a0d67f4a94f1a" kind="typedef"><name>MaaIOSScreencapMethod</name></member>
-    <member refid="MaaDef_8h_1a77dd92b19ca71371f9a043b63fbbe966" kind="typedef"><name>MaaIOSConnectionMethod</name></member>
     <member refid="MaaDef_8h_1a23833339ba6406d680688350d27d37b3" kind="typedef"><name>MaaWin32ScreencapMethod</name></member>
     <member refid="MaaDef_8h_1a29af4457ff72b57b157a1d58d6d28878" kind="typedef"><name>MaaWin32InputMethod</name></member>
     <member refid="MaaDef_8h_1ac2226415cbf081d3ce6fde4b3a5fe205" kind="typedef"><name>MaaMacOSScreencapMethod</name></member>
     <member refid="MaaDef_8h_1a428e432bbc782281526f5bd272c38e65" kind="typedef"><name>MaaMacOSInputMethod</name></member>
     <member refid="MaaDef_8h_1a2dc4a41f22232f13e5224e40aa666b64" kind="typedef"><name>MaaLinuxScreencapMethod</name></member>
     <member refid="MaaDef_8h_1ae63ff30a987c6456b7e94af06d46d10e" kind="typedef"><name>MaaLinuxInputMethod</name></member>
+    <member refid="MaaDef_8h_1a8150c422d0df684276393b3bdcd7fc00" kind="typedef"><name>MaaBrowserConnectionMode</name></member>
+    <member refid="MaaDef_8h_1ac14a6b297aa1492d7bc75cf9ee6c97f1" kind="typedef"><name>MaaBrowserConnection</name></member>
+    <member refid="MaaDef_8h_1ac46ddfe8cfc6a2bad554988aeeca17db" kind="typedef"><name>MaaBrowserInputMethod</name></member>
+    <member refid="MaaDef_8h_1a73193efd9ae17f5ba22a0d67f4a94f1a" kind="typedef"><name>MaaIOSScreencapMethod</name></member>
+    <member refid="MaaDef_8h_1a77dd92b19ca71371f9a043b63fbbe966" kind="typedef"><name>MaaIOSConnectionMethod</name></member>
+    <member refid="MaaDef_8h_1a4edbd17f90b8b596d5886b78a6ff9d3d" kind="typedef"><name>MaaHarmonyOSScreencapMethod</name></member>
+    <member refid="MaaDef_8h_1a48683d8854b6221b15d65a43eb1543a0" kind="typedef"><name>MaaHarmonyOSInputMethod</name></member>
     <member refid="MaaDef_8h_1a53a0d2c454370893abfbaf100b48dc0d" kind="typedef"><name>MaaGamepadType</name></member>
     <member refid="MaaDef_8h_1abb0b4cd931aa02d962781dbe496df3cd" kind="typedef"><name>MaaGamepadButton</name></member>
     <member refid="MaaDef_8h_1a4970adab630ddcf1e06f84acb415d270" kind="typedef"><name>MaaGamepadTouch</name></member>
@@ -867,6 +900,16 @@
     <member refid="MaaToolkitAdbDevice_8h_1a0ff6995f682f48c6bef9a371058ee23e" kind="function"><name>MaaToolkitAdbDeviceGetInputMethods</name></member>
     <member refid="MaaToolkitAdbDevice_8h_1aac2fef51776f6d5d726862ad0650987c" kind="function"><name>MaaToolkitAdbDeviceGetConfig</name></member>
   </compound>
+  <compound refid="MaaToolkitBrowserPage_8h" kind="file"><name>MaaToolkitBrowserPage.h</name>
+    <member refid="MaaToolkitBrowserPage_8h_1a37f504cb5d9e0c7bbf279a23d5feed7b" kind="function"><name>MaaToolkitBrowserPageListCreate</name></member>
+    <member refid="MaaToolkitBrowserPage_8h_1ae76a2036cdb443d3a9cacdf231abfb96" kind="function"><name>MaaToolkitBrowserPageListDestroy</name></member>
+    <member refid="MaaToolkitBrowserPage_8h_1a693521a7b6115a5ac46a5a0d31a2566a" kind="function"><name>MaaToolkitBrowserPageFindAll</name></member>
+    <member refid="MaaToolkitBrowserPage_8h_1a13be785c3097d292dc4fc3c34a7a3189" kind="function"><name>MaaToolkitBrowserPageListSize</name></member>
+    <member refid="MaaToolkitBrowserPage_8h_1ac427396aaf5c1171edaa66d830be5c81" kind="function"><name>MaaToolkitBrowserPageListAt</name></member>
+    <member refid="MaaToolkitBrowserPage_8h_1acbd9e33d7fce4fe9992980f4a170a7ce" kind="function"><name>MaaToolkitBrowserPageGetTargetId</name></member>
+    <member refid="MaaToolkitBrowserPage_8h_1a3daf9352124d38bd66166f0047b9822d" kind="function"><name>MaaToolkitBrowserPageGetTitle</name></member>
+    <member refid="MaaToolkitBrowserPage_8h_1a6be319603f39a5cc02b0ae05da7c25f3" kind="function"><name>MaaToolkitBrowserPageGetUrl</name></member>
+  </compound>
   <compound refid="MaaToolkitConfig_8h" kind="file"><name>MaaToolkitConfig.h</name>
     <member refid="MaaToolkitConfig_8h_1a27af496db04e180dfe4ed4ae7cbc84b0" kind="function"><name>MaaToolkitConfigInitOption</name></member>
   </compound>
@@ -889,6 +932,20 @@
     <member refid="MaaToolkitGamescope_8h_1a8b61a28e00f76ffab87d6448b834e576" kind="function"><name>MaaToolkitGamescopeInstanceGetDisplayNo</name></member>
     <member refid="MaaToolkitGamescope_8h_1a8f411f8f5c58fe5e7a029b897605f0f4" kind="function"><name>MaaToolkitGamescopeInstanceGetPipeWireNodeId</name></member>
     <member refid="MaaToolkitGamescope_8h_1aee7d23847390ceba497b63417ef6e085" kind="function"><name>MaaToolkitGamescopeInstanceGetEisSocketPath</name></member>
+  </compound>
+  <compound refid="MaaToolkitHarmonyOSDevice_8h" kind="file"><name>MaaToolkitHarmonyOSDevice.h</name>
+    <member refid="MaaToolkitHarmonyOSDevice_8h_1a232c39a26e4f002ced2f4ed9c83af7af" kind="function"><name>MaaToolkitHarmonyOSDeviceListCreate</name></member>
+    <member refid="MaaToolkitHarmonyOSDevice_8h_1ad4ec838e639b9c4df1c1490d231e2524" kind="function"><name>MaaToolkitHarmonyOSDeviceListDestroy</name></member>
+    <member refid="MaaToolkitHarmonyOSDevice_8h_1a6a15bc41399047b59cab5015ddb1c1d9" kind="function"><name>MaaToolkitHarmonyOSDeviceFind</name></member>
+    <member refid="MaaToolkitHarmonyOSDevice_8h_1a4fd350004d6dd726bb91aaea5dd509b6" kind="function"><name>MaaToolkitHarmonyOSDeviceFindSpecified</name></member>
+    <member refid="MaaToolkitHarmonyOSDevice_8h_1a2c283aae1c503568da0b0950c9550d39" kind="function"><name>MaaToolkitHarmonyOSDeviceListSize</name></member>
+    <member refid="MaaToolkitHarmonyOSDevice_8h_1ab0b0f39565f1d5a475003f3550b408cb" kind="function"><name>MaaToolkitHarmonyOSDeviceListAt</name></member>
+    <member refid="MaaToolkitHarmonyOSDevice_8h_1a26e1781b034ce70751ca53fccadf8454" kind="function"><name>MaaToolkitHarmonyOSDeviceGetName</name></member>
+    <member refid="MaaToolkitHarmonyOSDevice_8h_1a2c1492ecf715c064d4b5ccf9b34246ce" kind="function"><name>MaaToolkitHarmonyOSDeviceGetHdcPath</name></member>
+    <member refid="MaaToolkitHarmonyOSDevice_8h_1a25dc3c8ca669ac99f789074e2cfe8984" kind="function"><name>MaaToolkitHarmonyOSDeviceGetHdcSerial</name></member>
+    <member refid="MaaToolkitHarmonyOSDevice_8h_1a9b94f4bd03452c469872adac32c97191" kind="function"><name>MaaToolkitHarmonyOSDeviceGetScreencapMethods</name></member>
+    <member refid="MaaToolkitHarmonyOSDevice_8h_1a734e3933d0c592967ad425ceddef64b0" kind="function"><name>MaaToolkitHarmonyOSDeviceGetInputMethods</name></member>
+    <member refid="MaaToolkitHarmonyOSDevice_8h_1a0be6c8b9796c6cc965d31965eb7f4401" kind="function"><name>MaaToolkitHarmonyOSDeviceGetConfig</name></member>
   </compound>
   <compound refid="MaaToolkitIOSDevice_8h" kind="file"><name>MaaToolkitIOSDevice.h</name>
     <member refid="MaaToolkitIOSDevice_8h_1ad0bd754d668f93ef10e8b9a86f553aca" kind="typedef"><name>MaaToolkitIOSDeviceCancelCallback</name></member>
@@ -915,6 +972,10 @@
     <member refid="MaaToolkitDef_8h_1a7c3c0034b326be0b0ab822670803c9f1" kind="typedef"><name>MaaToolkitIOSDeviceList</name></member>
     <member refid="MaaToolkitDef_8h_1a4ed920f548223ae34817b720532407cf" kind="typedef"><name>MaaToolkitAdbDevice</name></member>
     <member refid="MaaToolkitDef_8h_1a61bc7b4be1b04be75314fe7d088b0bc6" kind="typedef"><name>MaaToolkitAdbDeviceList</name></member>
+    <member refid="MaaToolkitDef_8h_1a48635c4c17ae40774112a96102a0e307" kind="typedef"><name>MaaToolkitBrowserPage</name></member>
+    <member refid="MaaToolkitDef_8h_1afc9873577adcd9df3537102ea908c8b9" kind="typedef"><name>MaaToolkitBrowserPageList</name></member>
+    <member refid="MaaToolkitDef_8h_1a3a8e537834c6271c457232ff819033d7" kind="typedef"><name>MaaToolkitHarmonyOSDevice</name></member>
+    <member refid="MaaToolkitDef_8h_1a9f5c0e32b5b762d18300296d04c012d3" kind="typedef"><name>MaaToolkitHarmonyOSDeviceList</name></member>
     <member refid="MaaToolkitDef_8h_1a5d8743988770806277c247ba9e84040a" kind="typedef"><name>MaaToolkitDesktopWindow</name></member>
     <member refid="MaaToolkitDef_8h_1aaf164274a2c0089edb67f33e26719ff0" kind="typedef"><name>MaaToolkitDesktopWindowList</name></member>
     <member refid="MaaToolkitDef_8h_1a9a2d0fec48c6194be466dc5b573b10eb" kind="typedef"><name>MaaToolkitWin32ChildSession</name></member>
@@ -998,6 +1059,8 @@
   </compound>
   <compound refid="dir_3f6e8cd112d1e824096c35d6249bbf1f" kind="dir"><name>include/MaaToolkit/AdbDevice</name>
   </compound>
+  <compound refid="dir_7f5cd7cf0d48b1248cfe21fb625012ac" kind="dir"><name>include/MaaToolkit/BrowserPage</name>
+  </compound>
   <compound refid="dir_6eb8a3b80c08358342d8d19b4780874f" kind="dir"><name>include/MaaToolkit/Config</name>
   </compound>
   <compound refid="dir_5fd7a4c0d2eb20e652f065856939ee93" kind="dir"><name>include/MaaToolkit/DesktopWindow</name>
@@ -1005,6 +1068,8 @@
   <compound refid="dir_664dbaad67e25264b6707222c2e1a0a1" kind="dir"><name>include/MaaToolkit/Gamescope</name>
   </compound>
   <compound refid="dir_40c6fe55fc949fd40ad3e87842c632ab" kind="dir"><name>include/MaaFramework/Global</name>
+  </compound>
+  <compound refid="dir_d3b4330e18093c1f2a2aec4e56242762" kind="dir"><name>include/MaaToolkit/HarmonyOSDevice</name>
   </compound>
   <compound refid="dir_d44c64559bbebec7f509842c48db8b23" kind="dir"><name>include</name>
   </compound>
