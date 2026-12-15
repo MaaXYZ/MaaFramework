@@ -539,13 +539,13 @@
                     "title": "控制器类型",
                     "enum": [
                         "Adb",
+                        "Win32",
+                        "PlayCover",
+                        "MacOS",
+                        "Linux",
                         "Browser",
                         "IOS",
-                        "Win32",
-                        "MacOS",
-                        "PlayCover",
                         "Gamepad",
-                        "Linux",
                         "Custom"
                     ]
                 },
@@ -614,6 +614,168 @@
                     "title": "Adb 控制器配置",
                     "description": "Adb 控制器的具体配置。V2 协议中 input/screencap 由 MaaFramework 自动检测，无需手动配置",
                     "additionalProperties": true
+                },
+                "win32": {
+                    "type": "object",
+                    "title": "Win32 控制器配置",
+                    "description": "Win32 控制器的具体配置",
+                    "properties": {
+                        "class_regex": {
+                            "type": "string",
+                            "title": "窗口类名正则",
+                            "description": "可选。Win32 控制器搜索窗口类名使用的正则表达式"
+                        },
+                        "window_regex": {
+                            "type": "string",
+                            "title": "窗口标题正则",
+                            "description": "可选。Win32 控制器搜索窗口标题使用的正则表达式"
+                        },
+                        "mouse": {
+                            "type": "string",
+                            "title": "鼠标控制方式",
+                            "description": "可选。Win32 控制器的鼠标控制方式，不提供则使用默认",
+                            "enum": [
+                                "Seize",
+                                "SendMessage",
+                                "PostMessage",
+                                "LegacyEvent",
+                                "SendMessageWithCursorPos",
+                                "PostMessageWithCursorPos",
+                                "SendMessageWithWindowPos",
+                                "PostMessageWithWindowPos",
+                                "Interception",
+                                "AnchoredTouch"
+                            ]
+                        },
+                        "keyboard": {
+                            "type": "string",
+                            "title": "键盘控制方式",
+                            "description": "可选。Win32 控制器的键盘控制方式，不提供则使用默认",
+                            "enum": [
+                                "Seize",
+                                "SendMessage",
+                                "PostMessage",
+                                "LegacyEvent",
+                                "SendMessageWithCursorPos",
+                                "PostMessageWithCursorPos",
+                                "SendMessageWithWindowPos",
+                                "PostMessageWithWindowPos",
+                                "Interception"
+                            ]
+                        },
+                        "screencap": {
+                            "type": "string",
+                            "title": "截图方式",
+                            "description": "可选。Win32 控制器的截图方式，不提供则使用默认",
+                            "enum": [
+                                "GDI",
+                                "FramePool",
+                                "DXGI_DesktopDup",
+                                "DXGI_DesktopDup_Window",
+                                "PrintWindow",
+                                "ScreenDC",
+                                "Foreground",
+                                "Background"
+                            ]
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "playcover": {
+                    "type": "object",
+                    "title": "PlayCover 控制器配置",
+                    "description": "PlayCover 控制器的具体配置（仅 macOS）",
+                    "properties": {
+                        "uuid": {
+                            "type": "string",
+                            "title": "Bundle Identifier",
+                            "description": "可选。目标应用的 Bundle Identifier，不提供则使用默认 maa.playcover，仅作为控制器标识符，与被操控应用无关",
+                            "examples": [
+                                "com.hypergryph.arknights"
+                            ]
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "macos": {
+                    "type": "object",
+                    "title": "MacOS 控制器配置",
+                    "description": "MacOS 控制器的具体配置",
+                    "properties": {
+                        "title_regex": {
+                            "type": "string",
+                            "title": "窗口标题正则",
+                            "description": "可选。MacOS 控制器搜索窗口标题使用的正则表达式"
+                        },
+                        "input": {
+                            "type": "string",
+                            "title": "输入控制方式",
+                            "description": "可选。MacOS 控制器的输入控制方式，不提供则使用默认",
+                            "enum": [
+                                "GlobalEvent",
+                                "PostToPid",
+                                "Gesture"
+                            ]
+                        },
+                        "screencap": {
+                            "type": "string",
+                            "title": "截图方式",
+                            "description": "可选。MacOS 控制器的截图方式，不提供则使用默认",
+                            "enum": [
+                                "ScreenCaptureKit"
+                            ]
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "linux": {
+                    "type": "object",
+                    "title": "Linux 控制器配置",
+                    "description": "Linux 控制器的具体配置",
+                    "properties": {
+                        "input": {
+                            "type": "string",
+                            "title": "输入控制方式",
+                            "description": "可选。Linux 控制器的输入控制方式，不提供则使用默认",
+                            "enum": [
+                                "Wlr",
+                                "UInput",
+                                "Libei"
+                            ]
+                        },
+                        "screencap": {
+                            "type": "string",
+                            "title": "截图方式",
+                            "description": "可选。Linux 控制器的截图方式，不提供则使用默认",
+                            "enum": [
+                                "Wlr",
+                                "ExtImage",
+                                "PipeWire"
+                            ]
+                        },
+                        "wlr_socket_path": {
+                            "type": "string",
+                            "title": "Wayland Socket 路径",
+                            "description": "可选。Wayland socket 路径（如 /run/user/1000/wayland-0）。当 screencap 为 Wlr 或 ExtImage，或 input 为 Wlr 时必须提供"
+                        },
+                        "pipewire_source": {
+                            "type": "string",
+                            "title": "PipeWire 截图来源",
+                            "description": "可选。PipeWire 截图的流来源。Gamescope 直接连接 gamescope 节点（node id 运行时发现）；Portal 走 xdg-desktop-portal ScreenCast。仅当 screencap 为 PipeWire 时有效",
+                            "enum": [
+                                "Gamescope",
+                                "Portal"
+                            ],
+                            "default": "Gamescope"
+                        },
+                        "use_win32_vk_code": {
+                            "type": "boolean",
+                            "title": "使用 Win32 VK 键码",
+                            "description": "可选。为 true 时按键被视为 Win32 Virtual-Key 码，内部转换为 Linux evdev 码；否则按原始 evdev 码处理。默认 false",
+                            "default": false
+                        }
+                    },
+                    "additionalProperties": false
                 },
                 "browser": {
                     "title": "浏览器控制器配置",
@@ -690,119 +852,6 @@
                     },
                     "additionalProperties": false
                 },
-                "win32": {
-                    "type": "object",
-                    "title": "Win32 控制器配置",
-                    "description": "Win32 控制器的具体配置",
-                    "properties": {
-                        "class_regex": {
-                            "type": "string",
-                            "title": "窗口类名正则",
-                            "description": "可选。Win32 控制器搜索窗口类名使用的正则表达式"
-                        },
-                        "window_regex": {
-                            "type": "string",
-                            "title": "窗口标题正则",
-                            "description": "可选。Win32 控制器搜索窗口标题使用的正则表达式"
-                        },
-                        "mouse": {
-                            "type": "string",
-                            "title": "鼠标控制方式",
-                            "description": "可选。Win32 控制器的鼠标控制方式，不提供则使用默认",
-                            "enum": [
-                                "Seize",
-                                "SendMessage",
-                                "PostMessage",
-                                "LegacyEvent",
-                                "SendMessageWithCursorPos",
-                                "PostMessageWithCursorPos",
-                                "SendMessageWithWindowPos",
-                                "PostMessageWithWindowPos",
-                                "Interception",
-                                "AnchoredTouch"
-                            ]
-                        },
-                        "keyboard": {
-                            "type": "string",
-                            "title": "键盘控制方式",
-                            "description": "可选。Win32 控制器的键盘控制方式，不提供则使用默认",
-                            "enum": [
-                                "Seize",
-                                "SendMessage",
-                                "PostMessage",
-                                "LegacyEvent",
-                                "SendMessageWithCursorPos",
-                                "PostMessageWithCursorPos",
-                                "SendMessageWithWindowPos",
-                                "PostMessageWithWindowPos",
-                                "Interception"
-                            ]
-                        },
-                        "screencap": {
-                            "type": "string",
-                            "title": "截图方式",
-                            "description": "可选。Win32 控制器的截图方式，不提供则使用默认",
-                            "enum": [
-                                "GDI",
-                                "FramePool",
-                                "DXGI_DesktopDup",
-                                "DXGI_DesktopDup_Window",
-                                "PrintWindow",
-                                "ScreenDC",
-                                "Foreground",
-                                "Background"
-                            ]
-                        }
-                    },
-                    "additionalProperties": false
-                },
-                "macos": {
-                    "type": "object",
-                    "title": "MacOS 控制器配置",
-                    "description": "MacOS 控制器的具体配置",
-                    "properties": {
-                        "title_regex": {
-                            "type": "string",
-                            "title": "窗口标题正则",
-                            "description": "可选。MacOS 控制器搜索窗口标题使用的正则表达式"
-                        },
-                        "input": {
-                            "type": "string",
-                            "title": "输入控制方式",
-                            "description": "可选。MacOS 控制器的输入控制方式，不提供则使用默认",
-                            "enum": [
-                                "GlobalEvent",
-                                "PostToPid",
-                                "Gesture"
-                            ]
-                        },
-                        "screencap": {
-                            "type": "string",
-                            "title": "截图方式",
-                            "description": "可选。MacOS 控制器的截图方式，不提供则使用默认",
-                            "enum": [
-                                "ScreenCaptureKit"
-                            ]
-                        }
-                    },
-                    "additionalProperties": false
-                },
-                "playcover": {
-                    "type": "object",
-                    "title": "PlayCover 控制器配置",
-                    "description": "PlayCover 控制器的具体配置（仅 macOS）",
-                    "properties": {
-                        "uuid": {
-                            "type": "string",
-                            "title": "Bundle Identifier",
-                            "description": "可选。目标应用的 Bundle Identifier，不提供则使用默认 maa.playcover，仅作为控制器标识符，与被操控应用无关",
-                            "examples": [
-                                "com.hypergryph.arknights"
-                            ]
-                        }
-                    },
-                    "additionalProperties": false
-                },
                 "gamepad": {
                     "type": "object",
                     "title": "Gamepad 控制器配置",
@@ -841,55 +890,6 @@
                                 "PrintWindow",
                                 "ScreenDC"
                             ]
-                        }
-                    },
-                    "additionalProperties": false
-                },
-                "linux": {
-                    "type": "object",
-                    "title": "Linux 控制器配置",
-                    "description": "Linux 控制器的具体配置",
-                    "properties": {
-                        "input": {
-                            "type": "string",
-                            "title": "输入控制方式",
-                            "description": "可选。Linux 控制器的输入控制方式，不提供则使用默认",
-                            "enum": [
-                                "Wlr",
-                                "UInput",
-                                "Libei"
-                            ]
-                        },
-                        "screencap": {
-                            "type": "string",
-                            "title": "截图方式",
-                            "description": "可选。Linux 控制器的截图方式，不提供则使用默认",
-                            "enum": [
-                                "Wlr",
-                                "ExtImage",
-                                "PipeWire"
-                            ]
-                        },
-                        "wlr_socket_path": {
-                            "type": "string",
-                            "title": "Wayland Socket 路径",
-                            "description": "可选。Wayland socket 路径（如 /run/user/1000/wayland-0）。当 screencap 为 Wlr 或 ExtImage，或 input 为 Wlr 时必须提供"
-                        },
-                        "pipewire_source": {
-                            "type": "string",
-                            "title": "PipeWire 截图来源",
-                            "description": "可选。PipeWire 截图的流来源。Gamescope 直接连接 gamescope 节点（node id 运行时发现）；Portal 走 xdg-desktop-portal ScreenCast。仅当 screencap 为 PipeWire 时有效",
-                            "enum": [
-                                "Gamescope",
-                                "Portal"
-                            ],
-                            "default": "Gamescope"
-                        },
-                        "use_win32_vk_code": {
-                            "type": "boolean",
-                            "title": "使用 Win32 VK 键码",
-                            "description": "可选。为 true 时按键被视为 Win32 Virtual-Key 码，内部转换为 Linux evdev 码；否则按原始 evdev 码处理。默认 false",
-                            "default": false
                         }
                     },
                     "additionalProperties": false

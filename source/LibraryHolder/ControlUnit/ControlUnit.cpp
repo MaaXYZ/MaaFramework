@@ -83,43 +83,136 @@ std::shared_ptr<MAA_CTRL_UNIT_NS::AdbControlUnitAPI> AdbControlUnitLibraryHolder
     return std::shared_ptr<MAA_CTRL_UNIT_NS::AdbControlUnitAPI>(control_unit_handle, destroy_control_unit_func);
 }
 
-std::shared_ptr<MAA_CTRL_UNIT_NS::HarmonyOSControlUnitAPI> HarmonyOSControlUnitLibraryHolder::create_control_unit(
-    const char* hdc_path,
-    const char* hdc_serial,
-    MaaHarmonyOSScreencapMethod screencap_methods,
-    MaaHarmonyOSInputMethod input_methods,
-    const char* config,
-    const char* agent_path)
+std::shared_ptr<MAA_CTRL_UNIT_NS::Win32ControlUnitAPI> Win32ControlUnitLibraryHolder::create_control_unit(
+    void* hWnd,
+    MaaWin32ScreencapMethod screencap_method,
+    MaaWin32InputMethod mouse_method,
+    MaaWin32InputMethod keyboard_method)
 {
     if (!load_library(library_dir() / libname_)) {
         LogError << "Failed to load library" << VAR(library_dir()) << VAR(libname_);
         return nullptr;
     }
 
-    if (!check_version<HarmonyOSControlUnitLibraryHolder, decltype(MaaHarmonyOSControlUnitGetVersion)>(version_func_name_)) {
-        LogError << "Failed to get function get_version";
-        return nullptr;
-    }
+    check_version<Win32ControlUnitLibraryHolder, decltype(MaaWin32ControlUnitGetVersion)>(version_func_name_);
 
-    auto create_control_unit_func = get_function<decltype(MaaHarmonyOSControlUnitCreate)>(create_func_name_);
+    auto create_control_unit_func = get_function<decltype(MaaWin32ControlUnitCreate)>(create_func_name_);
     if (!create_control_unit_func) {
         LogError << "Failed to get function create_control_unit";
         return nullptr;
     }
 
-    auto destroy_control_unit_func = get_function<decltype(MaaHarmonyOSControlUnitDestroy)>(destroy_func_name_);
+    auto destroy_control_unit_func = get_function<decltype(MaaWin32ControlUnitDestroy)>(destroy_func_name_);
     if (!destroy_control_unit_func) {
         LogError << "Failed to get function destroy_control_unit";
         return nullptr;
     }
 
-    auto control_unit_handle = create_control_unit_func(hdc_path, hdc_serial, screencap_methods, input_methods, config, agent_path);
+    auto control_unit_handle = create_control_unit_func(hWnd, screencap_method, mouse_method, keyboard_method);
+
     if (!control_unit_handle) {
         LogError << "Failed to create control unit";
         return nullptr;
     }
 
-    return std::shared_ptr<MAA_CTRL_UNIT_NS::HarmonyOSControlUnitAPI>(control_unit_handle, destroy_control_unit_func);
+    return std::shared_ptr<MAA_CTRL_UNIT_NS::Win32ControlUnitAPI>(control_unit_handle, destroy_control_unit_func);
+}
+
+std::shared_ptr<MAA_CTRL_UNIT_NS::ControlUnitAPI>
+    PlayCoverControlUnitLibraryHolder::create_control_unit(const char* address, const char* uuid)
+{
+    if (!load_library(library_dir() / libname_)) {
+        LogError << "Failed to load library" << VAR(library_dir()) << VAR(libname_);
+        return nullptr;
+    }
+
+    check_version<PlayCoverControlUnitLibraryHolder, decltype(MaaPlayCoverControlUnitGetVersion)>(version_func_name_);
+
+    auto create_control_unit_func = get_function<decltype(MaaPlayCoverControlUnitCreate)>(create_func_name_);
+    if (!create_control_unit_func) {
+        LogError << "Failed to get function create_control_unit";
+        return nullptr;
+    }
+
+    auto destroy_control_unit_func = get_function<decltype(MaaPlayCoverControlUnitDestroy)>(destroy_func_name_);
+    if (!destroy_control_unit_func) {
+        LogError << "Failed to get function destroy_control_unit";
+        return nullptr;
+    }
+
+    auto control_unit_handle = create_control_unit_func(address, uuid);
+
+    if (!control_unit_handle) {
+        LogError << "Failed to create control unit";
+        return nullptr;
+    }
+
+    return std::shared_ptr<MAA_CTRL_UNIT_NS::ControlUnitAPI>(control_unit_handle, destroy_control_unit_func);
+}
+
+std::shared_ptr<MAA_CTRL_UNIT_NS::MacOSControlUnitAPI> MacOSControlUnitLibraryHolder::create_control_unit(
+    uint32_t window_id,
+    MaaMacOSScreencapMethod screencap_method,
+    MaaMacOSInputMethod input_method)
+{
+    if (!load_library(library_dir() / libname_)) {
+        LogError << "Failed to load library" << VAR(library_dir()) << VAR(libname_);
+        return nullptr;
+    }
+
+    check_version<MacOSControlUnitLibraryHolder, decltype(MaaMacOSControlUnitGetVersion)>(version_func_name_);
+
+    auto create_control_unit_func = get_function<decltype(MaaMacOSControlUnitCreate)>(create_func_name_);
+    if (!create_control_unit_func) {
+        LogError << "Failed to get function create_control_unit";
+        return nullptr;
+    }
+
+    auto destroy_control_unit_func = get_function<decltype(MaaMacOSControlUnitDestroy)>(destroy_func_name_);
+    if (!destroy_control_unit_func) {
+        LogError << "Failed to get function destroy_control_unit";
+        return nullptr;
+    }
+
+    auto control_unit_handle = create_control_unit_func(window_id, screencap_method, input_method);
+
+    if (!control_unit_handle) {
+        LogError << "Failed to create control unit";
+        return nullptr;
+    }
+
+    return std::shared_ptr<MAA_CTRL_UNIT_NS::MacOSControlUnitAPI>(control_unit_handle, destroy_control_unit_func);
+}
+
+std::shared_ptr<MAA_CTRL_UNIT_NS::LinuxControlUnitAPI> LinuxControlUnitLibraryHolder::create_control_unit(const char* config_json)
+{
+    if (!load_library(library_dir() / libname_)) {
+        LogError << "Failed to load library" << VAR(library_dir()) << VAR(libname_);
+        return nullptr;
+    }
+
+    check_version<LinuxControlUnitLibraryHolder, decltype(MaaLinuxControlUnitGetVersion)>(version_func_name_);
+
+    auto create_control_unit_func = get_function<decltype(MaaLinuxControlUnitCreate)>(create_func_name_);
+    if (!create_control_unit_func) {
+        LogError << "Failed to get function create_control_unit";
+        return nullptr;
+    }
+
+    auto destroy_control_unit_func = get_function<decltype(MaaLinuxControlUnitDestroy)>(destroy_func_name_);
+    if (!destroy_control_unit_func) {
+        LogError << "Failed to get function destroy_control_unit";
+        return nullptr;
+    }
+
+    auto control_unit_handle = create_control_unit_func(config_json);
+
+    if (!control_unit_handle) {
+        LogError << "Failed to create control unit";
+        return nullptr;
+    }
+
+    return std::shared_ptr<MAA_CTRL_UNIT_NS::LinuxControlUnitAPI>(control_unit_handle, destroy_control_unit_func);
 }
 
 bool BrowserControlUnitLibraryHolder::load_backend_library()
@@ -251,61 +344,43 @@ std::shared_ptr<MAA_CTRL_UNIT_NS::IOSControlUnitAPI> IOSControlUnitLibraryHolder
     return std::shared_ptr<MAA_CTRL_UNIT_NS::IOSControlUnitAPI>(control_unit_handle, destroy_control_unit_func);
 }
 
-std::shared_ptr<MAA_CTRL_UNIT_NS::ControlUnitAPI> IpcControlUnitLibraryHolder::create_control_unit(const char* connection)
-{
-    if (!load_library(library_dir() / libname_)) {
-        return nullptr;
-    }
-    auto create = get_function<decltype(MaaIpcControlUnitCreate)>(create_func_name_);
-    auto destroy = get_function<decltype(MaaIpcControlUnitDestroy)>(destroy_func_name_);
-    if (!check_version<IpcControlUnitLibraryHolder, decltype(MaaIpcControlUnitGetVersion)>(version_func_name_) || !create || !destroy) {
-        unload_library();
-        return nullptr;
-    }
-    auto* unit = create(connection);
-    if (!unit) {
-        unload_library();
-        return nullptr;
-    }
-    return { unit, [destroy](MaaControlUnitHandle handle) {
-                destroy(handle);
-                unload_library();
-            } };
-}
-
-std::shared_ptr<MAA_CTRL_UNIT_NS::Win32ControlUnitAPI> Win32ControlUnitLibraryHolder::create_control_unit(
-    void* hWnd,
-    MaaWin32ScreencapMethod screencap_method,
-    MaaWin32InputMethod mouse_method,
-    MaaWin32InputMethod keyboard_method)
+std::shared_ptr<MAA_CTRL_UNIT_NS::HarmonyOSControlUnitAPI> HarmonyOSControlUnitLibraryHolder::create_control_unit(
+    const char* hdc_path,
+    const char* hdc_serial,
+    MaaHarmonyOSScreencapMethod screencap_methods,
+    MaaHarmonyOSInputMethod input_methods,
+    const char* config,
+    const char* agent_path)
 {
     if (!load_library(library_dir() / libname_)) {
         LogError << "Failed to load library" << VAR(library_dir()) << VAR(libname_);
         return nullptr;
     }
 
-    check_version<Win32ControlUnitLibraryHolder, decltype(MaaWin32ControlUnitGetVersion)>(version_func_name_);
+    if (!check_version<HarmonyOSControlUnitLibraryHolder, decltype(MaaHarmonyOSControlUnitGetVersion)>(version_func_name_)) {
+        LogError << "Failed to get function get_version";
+        return nullptr;
+    }
 
-    auto create_control_unit_func = get_function<decltype(MaaWin32ControlUnitCreate)>(create_func_name_);
+    auto create_control_unit_func = get_function<decltype(MaaHarmonyOSControlUnitCreate)>(create_func_name_);
     if (!create_control_unit_func) {
         LogError << "Failed to get function create_control_unit";
         return nullptr;
     }
 
-    auto destroy_control_unit_func = get_function<decltype(MaaWin32ControlUnitDestroy)>(destroy_func_name_);
+    auto destroy_control_unit_func = get_function<decltype(MaaHarmonyOSControlUnitDestroy)>(destroy_func_name_);
     if (!destroy_control_unit_func) {
         LogError << "Failed to get function destroy_control_unit";
         return nullptr;
     }
 
-    auto control_unit_handle = create_control_unit_func(hWnd, screencap_method, mouse_method, keyboard_method);
-
+    auto control_unit_handle = create_control_unit_func(hdc_path, hdc_serial, screencap_methods, input_methods, config, agent_path);
     if (!control_unit_handle) {
         LogError << "Failed to create control unit";
         return nullptr;
     }
 
-    return std::shared_ptr<MAA_CTRL_UNIT_NS::Win32ControlUnitAPI>(control_unit_handle, destroy_control_unit_func);
+    return std::shared_ptr<MAA_CTRL_UNIT_NS::HarmonyOSControlUnitAPI>(control_unit_handle, destroy_control_unit_func);
 }
 
 std::shared_ptr<MAA_CTRL_UNIT_NS::AndroidNativeControlUnitAPI>
@@ -337,132 +412,6 @@ std::shared_ptr<MAA_CTRL_UNIT_NS::AndroidNativeControlUnitAPI>
     }
 
     return std::shared_ptr<MAA_CTRL_UNIT_NS::AndroidNativeControlUnitAPI>(control_unit_handle, destroy_control_unit_func);
-}
-
-std::shared_ptr<MAA_CTRL_UNIT_NS::ControlUnitAPI> DbgControlUnitLibraryHolder::create_control_unit(const char* read_path)
-{
-    if (!load_library(library_dir() / libname_)) {
-        LogError << "Failed to load library" << VAR(library_dir()) << VAR(libname_);
-        return nullptr;
-    }
-
-    check_version<DbgControlUnitLibraryHolder, decltype(MaaDbgControlUnitGetVersion)>(version_func_name_);
-
-    auto create_control_unit_func = get_function<decltype(MaaDbgControlUnitCreate)>(create_func_name_);
-    if (!create_control_unit_func) {
-        LogError << "Failed to get function create_control_unit";
-        return nullptr;
-    }
-
-    auto destroy_control_unit_func = get_function<decltype(MaaDbgControlUnitDestroy)>(destroy_func_name_);
-    if (!destroy_control_unit_func) {
-        LogError << "Failed to get function destroy_control_unit";
-        return nullptr;
-    }
-
-    auto control_unit_handle = create_control_unit_func(read_path);
-
-    if (!control_unit_handle) {
-        LogError << "Failed to create control unit";
-        return nullptr;
-    }
-
-    return std::shared_ptr<MAA_CTRL_UNIT_NS::ControlUnitAPI>(control_unit_handle, destroy_control_unit_func);
-}
-
-std::shared_ptr<MAA_CTRL_UNIT_NS::FullControlUnitAPI> ReplayControlUnitLibraryHolder::create_control_unit(const char* recording_path)
-{
-    if (!load_library(library_dir() / libname_)) {
-        LogError << "Failed to load library" << VAR(library_dir()) << VAR(libname_);
-        return nullptr;
-    }
-
-    check_version<ReplayControlUnitLibraryHolder, decltype(MaaReplayControlUnitGetVersion)>(version_func_name_);
-
-    auto create_control_unit_func = get_function<decltype(MaaReplayControlUnitCreate)>(create_func_name_);
-    if (!create_control_unit_func) {
-        LogError << "Failed to get function create_control_unit";
-        return nullptr;
-    }
-
-    auto destroy_control_unit_func = get_function<decltype(MaaReplayControlUnitDestroy)>(destroy_func_name_);
-    if (!destroy_control_unit_func) {
-        LogError << "Failed to get function destroy_control_unit";
-        return nullptr;
-    }
-
-    auto control_unit_handle = create_control_unit_func(recording_path);
-
-    if (!control_unit_handle) {
-        LogError << "Failed to create control unit";
-        return nullptr;
-    }
-
-    return std::shared_ptr<MAA_CTRL_UNIT_NS::FullControlUnitAPI>(control_unit_handle, destroy_control_unit_func);
-}
-
-std::shared_ptr<MAA_CTRL_UNIT_NS::CustomControlUnitAPI>
-    CustomControlUnitLibraryHolder::create_control_unit(MaaCustomControllerCallbacks* controller, void* controller_arg)
-{
-    if (!load_library(library_dir() / libname_)) {
-        LogError << "Failed to load library" << VAR(library_dir()) << VAR(libname_);
-        return nullptr;
-    }
-
-    check_version<CustomControlUnitLibraryHolder, decltype(MaaCustomControlUnitGetVersion)>(version_func_name_);
-
-    auto create_control_unit_func = get_function<decltype(MaaCustomControlUnitCreate)>(create_func_name_);
-    if (!create_control_unit_func) {
-        LogError << "Failed to get function create_control_unit";
-        return nullptr;
-    }
-
-    auto destroy_control_unit_func = get_function<decltype(MaaCustomControlUnitDestroy)>(destroy_func_name_);
-    if (!destroy_control_unit_func) {
-        LogError << "Failed to get function destroy_control_unit";
-        return nullptr;
-    }
-
-    auto control_unit_handle = create_control_unit_func(controller, controller_arg);
-
-    if (!control_unit_handle) {
-        LogError << "Failed to create control unit";
-        return nullptr;
-    }
-
-    return std::shared_ptr<MAA_CTRL_UNIT_NS::CustomControlUnitAPI>(control_unit_handle, destroy_control_unit_func);
-}
-
-std::shared_ptr<MAA_CTRL_UNIT_NS::ControlUnitAPI>
-    PlayCoverControlUnitLibraryHolder::create_control_unit(const char* address, const char* uuid)
-{
-    if (!load_library(library_dir() / libname_)) {
-        LogError << "Failed to load library" << VAR(library_dir()) << VAR(libname_);
-        return nullptr;
-    }
-
-    check_version<PlayCoverControlUnitLibraryHolder, decltype(MaaPlayCoverControlUnitGetVersion)>(version_func_name_);
-
-    auto create_control_unit_func = get_function<decltype(MaaPlayCoverControlUnitCreate)>(create_func_name_);
-    if (!create_control_unit_func) {
-        LogError << "Failed to get function create_control_unit";
-        return nullptr;
-    }
-
-    auto destroy_control_unit_func = get_function<decltype(MaaPlayCoverControlUnitDestroy)>(destroy_func_name_);
-    if (!destroy_control_unit_func) {
-        LogError << "Failed to get function destroy_control_unit";
-        return nullptr;
-    }
-
-    auto control_unit_handle = create_control_unit_func(address, uuid);
-
-    if (!control_unit_handle) {
-        LogError << "Failed to create control unit";
-        return nullptr;
-    }
-
-    return std::shared_ptr<MAA_CTRL_UNIT_NS::ControlUnitAPI>(control_unit_handle, destroy_control_unit_func);
 }
 
 std::shared_ptr<MAA_CTRL_UNIT_NS::GamepadControlUnitAPI>
@@ -497,6 +446,91 @@ std::shared_ptr<MAA_CTRL_UNIT_NS::GamepadControlUnitAPI>
     return std::shared_ptr<MAA_CTRL_UNIT_NS::GamepadControlUnitAPI>(control_unit_handle, destroy_control_unit_func);
 }
 
+std::shared_ptr<MAA_CTRL_UNIT_NS::CustomControlUnitAPI>
+    CustomControlUnitLibraryHolder::create_control_unit(MaaCustomControllerCallbacks* controller, void* controller_arg)
+{
+    if (!load_library(library_dir() / libname_)) {
+        LogError << "Failed to load library" << VAR(library_dir()) << VAR(libname_);
+        return nullptr;
+    }
+
+    check_version<CustomControlUnitLibraryHolder, decltype(MaaCustomControlUnitGetVersion)>(version_func_name_);
+
+    auto create_control_unit_func = get_function<decltype(MaaCustomControlUnitCreate)>(create_func_name_);
+    if (!create_control_unit_func) {
+        LogError << "Failed to get function create_control_unit";
+        return nullptr;
+    }
+
+    auto destroy_control_unit_func = get_function<decltype(MaaCustomControlUnitDestroy)>(destroy_func_name_);
+    if (!destroy_control_unit_func) {
+        LogError << "Failed to get function destroy_control_unit";
+        return nullptr;
+    }
+
+    auto control_unit_handle = create_control_unit_func(controller, controller_arg);
+
+    if (!control_unit_handle) {
+        LogError << "Failed to create control unit";
+        return nullptr;
+    }
+
+    return std::shared_ptr<MAA_CTRL_UNIT_NS::CustomControlUnitAPI>(control_unit_handle, destroy_control_unit_func);
+}
+
+std::shared_ptr<MAA_CTRL_UNIT_NS::ControlUnitAPI> IpcControlUnitLibraryHolder::create_control_unit(const char* connection)
+{
+    if (!load_library(library_dir() / libname_)) {
+        return nullptr;
+    }
+    auto create = get_function<decltype(MaaIpcControlUnitCreate)>(create_func_name_);
+    auto destroy = get_function<decltype(MaaIpcControlUnitDestroy)>(destroy_func_name_);
+    if (!check_version<IpcControlUnitLibraryHolder, decltype(MaaIpcControlUnitGetVersion)>(version_func_name_) || !create || !destroy) {
+        unload_library();
+        return nullptr;
+    }
+    auto* unit = create(connection);
+    if (!unit) {
+        unload_library();
+        return nullptr;
+    }
+    return { unit, [destroy](MaaControlUnitHandle handle) {
+                destroy(handle);
+                unload_library();
+            } };
+}
+
+std::shared_ptr<MAA_CTRL_UNIT_NS::ControlUnitAPI> DbgControlUnitLibraryHolder::create_control_unit(const char* read_path)
+{
+    if (!load_library(library_dir() / libname_)) {
+        LogError << "Failed to load library" << VAR(library_dir()) << VAR(libname_);
+        return nullptr;
+    }
+
+    check_version<DbgControlUnitLibraryHolder, decltype(MaaDbgControlUnitGetVersion)>(version_func_name_);
+
+    auto create_control_unit_func = get_function<decltype(MaaDbgControlUnitCreate)>(create_func_name_);
+    if (!create_control_unit_func) {
+        LogError << "Failed to get function create_control_unit";
+        return nullptr;
+    }
+
+    auto destroy_control_unit_func = get_function<decltype(MaaDbgControlUnitDestroy)>(destroy_func_name_);
+    if (!destroy_control_unit_func) {
+        LogError << "Failed to get function destroy_control_unit";
+        return nullptr;
+    }
+
+    auto control_unit_handle = create_control_unit_func(read_path);
+
+    if (!control_unit_handle) {
+        LogError << "Failed to create control unit";
+        return nullptr;
+    }
+
+    return std::shared_ptr<MAA_CTRL_UNIT_NS::ControlUnitAPI>(control_unit_handle, destroy_control_unit_func);
+}
+
 std::shared_ptr<MAA_CTRL_UNIT_NS::FullControlUnitAPI>
     RecordControlUnitLibraryHolder::create_control_unit(std::shared_ptr<MAA_CTRL_UNIT_NS::ControlUnitAPI> inner, const char* recording_path)
 {
@@ -520,6 +554,37 @@ std::shared_ptr<MAA_CTRL_UNIT_NS::FullControlUnitAPI>
     }
 
     auto control_unit_handle = create_control_unit_func(&inner, recording_path);
+
+    if (!control_unit_handle) {
+        LogError << "Failed to create control unit";
+        return nullptr;
+    }
+
+    return std::shared_ptr<MAA_CTRL_UNIT_NS::FullControlUnitAPI>(control_unit_handle, destroy_control_unit_func);
+}
+
+std::shared_ptr<MAA_CTRL_UNIT_NS::FullControlUnitAPI> ReplayControlUnitLibraryHolder::create_control_unit(const char* recording_path)
+{
+    if (!load_library(library_dir() / libname_)) {
+        LogError << "Failed to load library" << VAR(library_dir()) << VAR(libname_);
+        return nullptr;
+    }
+
+    check_version<ReplayControlUnitLibraryHolder, decltype(MaaReplayControlUnitGetVersion)>(version_func_name_);
+
+    auto create_control_unit_func = get_function<decltype(MaaReplayControlUnitCreate)>(create_func_name_);
+    if (!create_control_unit_func) {
+        LogError << "Failed to get function create_control_unit";
+        return nullptr;
+    }
+
+    auto destroy_control_unit_func = get_function<decltype(MaaReplayControlUnitDestroy)>(destroy_func_name_);
+    if (!destroy_control_unit_func) {
+        LogError << "Failed to get function destroy_control_unit";
+        return nullptr;
+    }
+
+    auto control_unit_handle = create_control_unit_func(recording_path);
 
     if (!control_unit_handle) {
         LogError << "Failed to create control unit";
@@ -559,71 +624,6 @@ std::shared_ptr<MAA_CTRL_UNIT_NS::LinuxControlUnitAPI>
     }
 
     return std::shared_ptr<MAA_CTRL_UNIT_NS::LinuxControlUnitAPI>(control_unit_handle, destroy_control_unit_func);
-}
-
-std::shared_ptr<MAA_CTRL_UNIT_NS::LinuxControlUnitAPI> LinuxControlUnitLibraryHolder::create_control_unit(const char* config_json)
-{
-    if (!load_library(library_dir() / libname_)) {
-        LogError << "Failed to load library" << VAR(library_dir()) << VAR(libname_);
-        return nullptr;
-    }
-
-    check_version<LinuxControlUnitLibraryHolder, decltype(MaaLinuxControlUnitGetVersion)>(version_func_name_);
-
-    auto create_control_unit_func = get_function<decltype(MaaLinuxControlUnitCreate)>(create_func_name_);
-    if (!create_control_unit_func) {
-        LogError << "Failed to get function create_control_unit";
-        return nullptr;
-    }
-
-    auto destroy_control_unit_func = get_function<decltype(MaaLinuxControlUnitDestroy)>(destroy_func_name_);
-    if (!destroy_control_unit_func) {
-        LogError << "Failed to get function destroy_control_unit";
-        return nullptr;
-    }
-
-    auto control_unit_handle = create_control_unit_func(config_json);
-
-    if (!control_unit_handle) {
-        LogError << "Failed to create control unit";
-        return nullptr;
-    }
-
-    return std::shared_ptr<MAA_CTRL_UNIT_NS::LinuxControlUnitAPI>(control_unit_handle, destroy_control_unit_func);
-}
-
-std::shared_ptr<MAA_CTRL_UNIT_NS::MacOSControlUnitAPI> MacOSControlUnitLibraryHolder::create_control_unit(
-    uint32_t window_id,
-    MaaMacOSScreencapMethod screencap_method,
-    MaaMacOSInputMethod input_method)
-{
-    if (!load_library(library_dir() / libname_)) {
-        LogError << "Failed to load library" << VAR(library_dir()) << VAR(libname_);
-        return nullptr;
-    }
-
-    check_version<MacOSControlUnitLibraryHolder, decltype(MaaMacOSControlUnitGetVersion)>(version_func_name_);
-
-    auto create_control_unit_func = get_function<decltype(MaaMacOSControlUnitCreate)>(create_func_name_);
-    if (!create_control_unit_func) {
-        LogError << "Failed to get function create_control_unit";
-        return nullptr;
-    }
-
-    auto destroy_control_unit_func = get_function<decltype(MaaMacOSControlUnitDestroy)>(destroy_func_name_);
-    if (!destroy_control_unit_func) {
-        LogError << "Failed to get function destroy_control_unit";
-        return nullptr;
-    }
-
-    auto control_unit_handle = create_control_unit_func(window_id, screencap_method, input_method);
-
-    if (!control_unit_handle) {
-        LogError << "Failed to create control unit";
-        return nullptr;
-    }
-
-    return std::shared_ptr<MAA_CTRL_UNIT_NS::MacOSControlUnitAPI>(control_unit_handle, destroy_control_unit_func);
 }
 
 std::shared_ptr<MAA_CTRL_UNIT_NS::LinuxControlUnitAPI>

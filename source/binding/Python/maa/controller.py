@@ -20,21 +20,21 @@ from .library import Library
 
 __all__ = [
     "AdbController",
-    "BrowserController",
-    "HarmonyOSController",
-    "DbgController",
-    "ReplayController",
-    "RecordController",
-    "PlayCoverController",
     "Win32Controller",
-    "KWinController",
-    "GamepadController",
-    "WlRootsController",
+    "PlayCoverController",
     "LinuxController",
-    "AndroidNativeController",
+    "BrowserController",
     "IOSController",
-    "IpcController",
+    "HarmonyOSController",
+    "AndroidNativeController",
+    "GamepadController",
     "CustomController",
+    "IpcController",
+    "DbgController",
+    "RecordController",
+    "ReplayController",
+    "WlRootsController",
+    "KWinController",
 ]
 
 
@@ -903,47 +903,173 @@ class AdbController(Controller):
         ]
 
 
-class HarmonyOSController(Controller):
-    """Minimal HarmonyOS controller using an integrator-supplied HDC executable.
+class Win32Controller(Controller):
+    """Win32 控制器 / Win32 controller"""
 
-    An empty serial requires exactly one discovered device. Independent touch
-    down/move/up and key down/up are unsupported and fail explicitly.
+    def __init__(
+        self,
+        hWnd: Union[ctypes.c_void_p, int, None],
+        screencap_method: int = MaaWin32ScreencapMethodEnum.Background,
+        mouse_method: int = MaaWin32InputMethodEnum.Seize,
+        keyboard_method: int = MaaWin32InputMethodEnum.Seize,
+    ):
+        """创建 Win32 控制器 / Create Win32 controller
+
+        Args:
+            hWnd: 窗口句柄 / window handle
+            screencap_method: 使用的截图方式 / screenshot method used
+            mouse_method: 使用的鼠标输入方式 / mouse input method used
+            keyboard_method: 使用的键盘输入方式 / keyboard input method used
+
+        Raises:
+            RuntimeError: 如果创建失败
+        """
+        super().__init__()
+        self._set_win32_api_properties()
+
+        self._handle = Library.framework().MaaWin32ControllerCreate(
+            hWnd,
+            MaaWin32ScreencapMethod(screencap_method),
+            MaaWin32InputMethod(mouse_method),
+            MaaWin32InputMethod(keyboard_method),
+        )
+
+        if not self._handle:
+            raise RuntimeError("Failed to create Win32 controller.")
+
+    def _set_win32_api_properties(self):
+        Library.framework().MaaWin32ControllerCreate.restype = MaaControllerHandle
+        Library.framework().MaaWin32ControllerCreate.argtypes = [
+            ctypes.c_void_p,
+            MaaWin32ScreencapMethod,
+            MaaWin32InputMethod,
+            MaaWin32InputMethod,
+        ]
+
+
+class PlayCoverController(Controller):
+    """PlayCover 控制器 / PlayCover controller
+
+    用于在 macOS 上控制通过 PlayCover 运行的 iOS 应用
+    For controlling iOS apps running via PlayCover on macOS
     """
 
     def __init__(
         self,
-        hdc_path: Union[str, Path],
-        hdc_serial: str,
-        screencap_methods: int = MaaHarmonyOSScreencapMethodEnum.Default,
-        input_methods: int = MaaHarmonyOSInputMethodEnum.Default,
-        config: Optional[dict[str, Any]] = None,
-        agent_path: Union[str, Path] = "",
+        address: str,
+        uuid: str,
     ):
-        self._handle = None
-        super().__init__()
-        self._set_harmonyos_api_properties()
-        self._handle = Library.framework().MaaHarmonyOSControllerCreate(
-            os.fsencode(os.fspath(hdc_path)),
-            hdc_serial.encode(),
-            MaaHarmonyOSScreencapMethod(screencap_methods),
-            MaaHarmonyOSInputMethod(input_methods),
-            json.dumps(config if config is not None else {}, ensure_ascii=False).encode(),
-            os.fsencode(os.fspath(agent_path)),
-        )
-        if not self._handle:
-            raise RuntimeError("Failed to create HarmonyOS controller")
+        """创建 PlayCover 控制器 / Create PlayCover controller
 
-    def _set_harmonyos_api_properties(self):
-        api = Library.framework()
-        if not hasattr(api, "MaaHarmonyOSControllerCreate"):
-            raise RuntimeError("HarmonyOS controller is not available in the current build")
-        api.MaaHarmonyOSControllerCreate.restype = MaaControllerHandle
-        api.MaaHarmonyOSControllerCreate.argtypes = [
+        Args:
+            address: PlayTools 服务地址 (host:port) / PlayTools service endpoint (host:port)
+            uuid: 目标应用 bundle identifier / Target app bundle identifier
+
+        Raises:
+            RuntimeError: 如果创建失败
+        """
+        super().__init__()
+        self._set_playcover_api_properties()
+
+        self._handle = Library.framework().MaaPlayCoverControllerCreate(
+            address.encode(),
+            uuid.encode(),
+        )
+
+        if not self._handle:
+            raise RuntimeError("Failed to create PlayCover controller.")
+
+    def _set_playcover_api_properties(self):
+        Library.framework().MaaPlayCoverControllerCreate.restype = MaaControllerHandle
+        Library.framework().MaaPlayCoverControllerCreate.argtypes = [
             ctypes.c_char_p,
             ctypes.c_char_p,
-            MaaHarmonyOSScreencapMethod,
-            MaaHarmonyOSInputMethod,
-            ctypes.c_char_p,
+        ]
+
+
+class MacOSController(Controller):
+    """MacOS 控制器 / MacOS controller"""
+
+    def __init__(
+        self,
+        window_id: int,
+        screencap_method: int = MaaMacOSScreencapMethodEnum.ScreenCaptureKit,
+        input_method: int = MaaMacOSInputMethodEnum.GlobalEvent,
+    ):
+        """创建 MacOS 控制器 / Create MacOS controller
+
+        Args:
+            window_id: 窗口 ID / window ID
+            screencap_method: 使用的截图方式 / screenshot method used
+            input_method: 使用的输入方式 / input method used
+
+        Raises:
+            RuntimeError: 如果创建失败
+        """
+        super().__init__()
+        self._set_macos_api_properties()
+
+        self._handle = Library.framework().MaaMacOSControllerCreate(
+            window_id,
+            MaaMacOSScreencapMethod(screencap_method),
+            MaaMacOSInputMethod(input_method),
+        )
+
+        if not self._handle:
+            raise RuntimeError("Failed to create MacOS controller.")
+
+    def _set_macos_api_properties(self):
+        Library.framework().MaaMacOSControllerCreate.restype = MaaControllerHandle
+        Library.framework().MaaMacOSControllerCreate.argtypes = [
+            ctypes.c_uint32,
+            MaaMacOSScreencapMethod,
+            MaaMacOSInputMethod,
+        ]
+
+
+class LinuxController(Controller):
+    """Linux 控制器 / Linux controller
+
+    通过 JSON 配置截图方式和输入方式，支持多种 Linux 显示服务器 (Wayland/X11) 和控制方式。
+    Configurable screencap and input methods via JSON for various Linux display servers.
+
+    窗口捕获 (gamescope 等): screencap_method 为 PipeWire 时设置 pw_node_id 直连会话 daemon 节点
+    (节点可用 MaaToolkitGamescopeInstanceFindAll 发现); 输入方式 Libei 需提供 eis_socket_path
+    (如 /run/user/1000/gamescope-0-ei)。
+    Window capture (gamescope etc.): with PipeWire screencap, set pw_node_id to attach to a
+    session-daemon node directly (discover nodes with MaaToolkitGamescopeInstanceFindAll); use
+    input_method Libei with eis_socket_path for libei (EIS) input.
+    """
+
+    def __init__(
+        self,
+        config: dict[str, Any],
+    ):
+        """创建 Linux 控制器 / Create Linux controller
+
+        Args:
+            config: 控制器配置 JSON 对象，包含 screencap_method、input_method 等字段
+                    Controller config JSON object, containing screencap_method, input_method, etc.
+                    gamescope 节点直连示例 / gamescope node example:
+                    {"screencap_method": 4, "input_method": 4, "pw_node_id": 70,
+                     "eis_socket_path": "/run/user/1000/gamescope-0-ei"}
+
+        Raises:
+            RuntimeError: 如果创建失败
+        """
+        super().__init__()
+        self._set_linux_api_properties()
+
+        self._handle = Library.framework().MaaLinuxControllerCreate(
+            json.dumps(config, ensure_ascii=False).encode(),
+        )
+
+        if not self._handle:
+            raise RuntimeError("Failed to create Linux controller.")
+
+    def _set_linux_api_properties(self):
+        Library.framework().MaaLinuxControllerCreate.restype = MaaControllerHandle
+        Library.framework().MaaLinuxControllerCreate.argtypes = [
             ctypes.c_char_p,
         ]
 
@@ -1006,102 +1132,48 @@ class IOSController(Controller):
             MaaIOSConnectionMethod, ctypes.c_char_p]
 
 
-class IpcController(Controller):
-    """Attach to a Provider using the connection string it supplied."""
+class HarmonyOSController(Controller):
+    """Minimal HarmonyOS controller using an integrator-supplied HDC executable.
 
-    def __init__(self, connection: str):
-        super().__init__()
-        if "\0" in connection:
-            raise ValueError("connection contains a NUL character")
-        create = Library.framework().MaaIpcControllerCreate
-        create.restype = MaaControllerHandle
-        create.argtypes = [ctypes.c_char_p]
-        self._handle = create(connection.encode("utf-8"))
-        if not self._handle:
-            raise RuntimeError("Failed to create IPC controller")
-
-
-class Win32Controller(Controller):
-    """Win32 控制器 / Win32 controller"""
+    An empty serial requires exactly one discovered device. Independent touch
+    down/move/up and key down/up are unsupported and fail explicitly.
+    """
 
     def __init__(
         self,
-        hWnd: Union[ctypes.c_void_p, int, None],
-        screencap_method: int = MaaWin32ScreencapMethodEnum.Background,
-        mouse_method: int = MaaWin32InputMethodEnum.Seize,
-        keyboard_method: int = MaaWin32InputMethodEnum.Seize,
+        hdc_path: Union[str, Path],
+        hdc_serial: str,
+        screencap_methods: int = MaaHarmonyOSScreencapMethodEnum.Default,
+        input_methods: int = MaaHarmonyOSInputMethodEnum.Default,
+        config: Optional[dict[str, Any]] = None,
+        agent_path: Union[str, Path] = "",
     ):
-        """创建 Win32 控制器 / Create Win32 controller
-
-        Args:
-            hWnd: 窗口句柄 / window handle
-            screencap_method: 使用的截图方式 / screenshot method used
-            mouse_method: 使用的鼠标输入方式 / mouse input method used
-            keyboard_method: 使用的键盘输入方式 / keyboard input method used
-
-        Raises:
-            RuntimeError: 如果创建失败
-        """
+        self._handle = None
         super().__init__()
-        self._set_win32_api_properties()
-
-        self._handle = Library.framework().MaaWin32ControllerCreate(
-            hWnd,
-            MaaWin32ScreencapMethod(screencap_method),
-            MaaWin32InputMethod(mouse_method),
-            MaaWin32InputMethod(keyboard_method),
+        self._set_harmonyos_api_properties()
+        self._handle = Library.framework().MaaHarmonyOSControllerCreate(
+            os.fsencode(os.fspath(hdc_path)),
+            hdc_serial.encode(),
+            MaaHarmonyOSScreencapMethod(screencap_methods),
+            MaaHarmonyOSInputMethod(input_methods),
+            json.dumps(config if config is not None else {}, ensure_ascii=False).encode(),
+            os.fsencode(os.fspath(agent_path)),
         )
-
         if not self._handle:
-            raise RuntimeError("Failed to create Win32 controller.")
+            raise RuntimeError("Failed to create HarmonyOS controller")
 
-    def _set_win32_api_properties(self):
-        Library.framework().MaaWin32ControllerCreate.restype = MaaControllerHandle
-        Library.framework().MaaWin32ControllerCreate.argtypes = [
-            ctypes.c_void_p,
-            MaaWin32ScreencapMethod,
-            MaaWin32InputMethod,
-            MaaWin32InputMethod,
-        ]
-
-
-class MacOSController(Controller):
-    """MacOS 控制器 / MacOS controller"""
-
-    def __init__(
-        self,
-        window_id: int,
-        screencap_method: int = MaaMacOSScreencapMethodEnum.ScreenCaptureKit,
-        input_method: int = MaaMacOSInputMethodEnum.GlobalEvent,
-    ):
-        """创建 MacOS 控制器 / Create MacOS controller
-
-        Args:
-            window_id: 窗口 ID / window ID
-            screencap_method: 使用的截图方式 / screenshot method used
-            input_method: 使用的输入方式 / input method used
-
-        Raises:
-            RuntimeError: 如果创建失败
-        """
-        super().__init__()
-        self._set_macos_api_properties()
-
-        self._handle = Library.framework().MaaMacOSControllerCreate(
-            window_id,
-            MaaMacOSScreencapMethod(screencap_method),
-            MaaMacOSInputMethod(input_method),
-        )
-
-        if not self._handle:
-            raise RuntimeError("Failed to create MacOS controller.")
-
-    def _set_macos_api_properties(self):
-        Library.framework().MaaMacOSControllerCreate.restype = MaaControllerHandle
-        Library.framework().MaaMacOSControllerCreate.argtypes = [
-            ctypes.c_uint32,
-            MaaMacOSScreencapMethod,
-            MaaMacOSInputMethod,
+    def _set_harmonyos_api_properties(self):
+        api = Library.framework()
+        if not hasattr(api, "MaaHarmonyOSControllerCreate"):
+            raise RuntimeError("HarmonyOS controller is not available in the current build")
+        api.MaaHarmonyOSControllerCreate.restype = MaaControllerHandle
+        api.MaaHarmonyOSControllerCreate.argtypes = [
+            ctypes.c_char_p,
+            ctypes.c_char_p,
+            MaaHarmonyOSScreencapMethod,
+            MaaHarmonyOSInputMethod,
+            ctypes.c_char_p,
+            ctypes.c_char_p,
         ]
 
 
@@ -1147,321 +1219,6 @@ class AndroidNativeController(Controller):
             ctypes.c_char_p,
         ]
         return create
-
-
-class PlayCoverController(Controller):
-    """PlayCover 控制器 / PlayCover controller
-
-    用于在 macOS 上控制通过 PlayCover 运行的 iOS 应用
-    For controlling iOS apps running via PlayCover on macOS
-    """
-
-    def __init__(
-        self,
-        address: str,
-        uuid: str,
-    ):
-        """创建 PlayCover 控制器 / Create PlayCover controller
-
-        Args:
-            address: PlayTools 服务地址 (host:port) / PlayTools service endpoint (host:port)
-            uuid: 目标应用 bundle identifier / Target app bundle identifier
-
-        Raises:
-            RuntimeError: 如果创建失败
-        """
-        super().__init__()
-        self._set_playcover_api_properties()
-
-        self._handle = Library.framework().MaaPlayCoverControllerCreate(
-            address.encode(),
-            uuid.encode(),
-        )
-
-        if not self._handle:
-            raise RuntimeError("Failed to create PlayCover controller.")
-
-    def _set_playcover_api_properties(self):
-        Library.framework().MaaPlayCoverControllerCreate.restype = MaaControllerHandle
-        Library.framework().MaaPlayCoverControllerCreate.argtypes = [
-            ctypes.c_char_p,
-            ctypes.c_char_p,
-        ]
-
-
-class WlRootsController(Controller):
-    """WlRoots 控制器 / WlRoots controller
-
-    用于在 Linux 上控制在 wlroots 合成器中运行的应用
-    For controlling apps running in wlroots compositor on Linux
-    """
-
-    def __init__(
-        self,
-        wlr_socket_path: str,
-        use_win32_vk_code: bool = False,
-    ):
-        """创建 WlRoots 控制器 / Create WlRoots controller
-
-        . deprecated::
-            Use LinuxController instead.
-
-        Args:
-            wlr_socket_path: Wayland Socket 路径 / Wayland Socket Path
-            use_win32_vk_code: 为 True 时按键被视为 Win32 VK 键码并转换为 Linux evdev 码；
-                默认 False，按原始 evdev 码处理
-                / When True, key codes are interpreted as Win32 Virtual-Key codes and translated
-                to Linux evdev codes internally; default False passes raw evdev codes through
-
-        Raises:
-            RuntimeError: 如果创建失败
-        """
-        warnings.warn(
-            "WlRootsController is deprecated, use LinuxController instead.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        super().__init__()
-        self._set_wlroots_api_properties()
-
-        self._handle = Library.framework().MaaWlRootsControllerCreate(
-            wlr_socket_path.encode(),
-            MaaBool(use_win32_vk_code),
-        )
-
-        if not self._handle:
-            raise RuntimeError("Failed to create WlRoots controller.")
-
-    def _set_wlroots_api_properties(self):
-        Library.framework().MaaWlRootsControllerCreate.restype = MaaControllerHandle
-        Library.framework().MaaWlRootsControllerCreate.argtypes = [
-            ctypes.c_char_p,
-            MaaBool,
-        ]
-
-
-class KWinController(Controller):
-    """KWin 控制器 (Linux Wayland) / KWin controller (Linux Wayland)
-
-    通过 PipeWire / xdg-desktop-portal 截图，通过 /dev/uinput 模拟输入。
-    Screencap via PipeWire / xdg-desktop-portal, input via /dev/uinput.
-    """
-
-    def __init__(
-        self,
-        device_node: str,
-        screen_width: int,
-        screen_height: int,
-        use_win32_vk_code: bool = False,
-    ):
-        """创建 KWin 控制器 / Create KWin controller
-
-        . deprecated::
-            Use LinuxController instead.
-
-        Args:
-            device_node: uinput 设备节点路径 (如 "/dev/uinput") / uinput device node path
-            screen_width: 屏幕宽度（像素） / Screen width in pixels
-            screen_height: 屏幕高度（像素） / Screen height in pixels
-            use_win32_vk_code: 为 True 时按键被视为 Win32 VK 键码并转换为 Linux evdev 码；
-                默认 False，按原始 evdev 码处理
-                / When True, key codes are interpreted as Win32 Virtual-Key codes and translated
-                to Linux evdev codes internally; default False passes raw evdev codes through
-
-        Raises:
-            RuntimeError: 如果创建失败
-        """
-        warnings.warn(
-            "KWinController is deprecated, use LinuxController instead.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        super().__init__()
-        self._set_kwin_api_properties()
-
-        if not hasattr(Library.framework(), "MaaKWinControllerCreate"):
-            raise RuntimeError(
-                "MaaKWinControllerCreate API is not available in the current build."
-            )
-
-        self._handle = Library.framework().MaaKWinControllerCreate(
-            os.fsencode(os.fspath(device_node)),
-            screen_width,
-            screen_height,
-            MaaBool(use_win32_vk_code),
-        )
-
-        if not self._handle:
-            raise RuntimeError("Failed to create KWin controller.")
-
-    def _set_kwin_api_properties(self):
-        Library.framework().MaaKWinControllerCreate.restype = MaaControllerHandle
-        Library.framework().MaaKWinControllerCreate.argtypes = [
-            ctypes.c_char_p,
-            ctypes.c_int32,
-            ctypes.c_int32,
-            MaaBool,
-        ]
-
-
-class LinuxController(Controller):
-    """Linux 控制器 / Linux controller
-
-    通过 JSON 配置截图方式和输入方式，支持多种 Linux 显示服务器 (Wayland/X11) 和控制方式。
-    Configurable screencap and input methods via JSON for various Linux display servers.
-
-    窗口捕获 (gamescope 等): screencap_method 为 PipeWire 时设置 pw_node_id 直连会话 daemon 节点
-    (节点可用 MaaToolkitGamescopeInstanceFindAll 发现); 输入方式 Libei 需提供 eis_socket_path
-    (如 /run/user/1000/gamescope-0-ei)。
-    Window capture (gamescope etc.): with PipeWire screencap, set pw_node_id to attach to a
-    session-daemon node directly (discover nodes with MaaToolkitGamescopeInstanceFindAll); use
-    input_method Libei with eis_socket_path for libei (EIS) input.
-    """
-
-    def __init__(
-        self,
-        config: dict[str, Any],
-    ):
-        """创建 Linux 控制器 / Create Linux controller
-
-        Args:
-            config: 控制器配置 JSON 对象，包含 screencap_method、input_method 等字段
-                    Controller config JSON object, containing screencap_method, input_method, etc.
-                    gamescope 节点直连示例 / gamescope node example:
-                    {"screencap_method": 4, "input_method": 4, "pw_node_id": 70,
-                     "eis_socket_path": "/run/user/1000/gamescope-0-ei"}
-
-        Raises:
-            RuntimeError: 如果创建失败
-        """
-        super().__init__()
-        self._set_linux_api_properties()
-
-        self._handle = Library.framework().MaaLinuxControllerCreate(
-            json.dumps(config, ensure_ascii=False).encode(),
-        )
-
-        if not self._handle:
-            raise RuntimeError("Failed to create Linux controller.")
-
-    def _set_linux_api_properties(self):
-        Library.framework().MaaLinuxControllerCreate.restype = MaaControllerHandle
-        Library.framework().MaaLinuxControllerCreate.argtypes = [
-            ctypes.c_char_p,
-        ]
-
-
-class DbgController(Controller):
-    """调试控制器，轮播图片截图，基本输入操作直接返回成功
-
-    Debug controller that cycles through images from a directory"""
-
-    def __init__(
-        self,
-        read_path: Union[str, Path],
-    ):
-        """创建调试控制器 / Create debug controller
-
-        Args:
-            read_path: 图片目录（或单个图片文件）路径。连接时加载所有图片，截图时轮播。
-
-                        Path to a directory of images (or a single image file). Images are loaded on
-                        connect and cycled on screencap.
-
-        Raises:
-            RuntimeError: 如果创建失败
-        """
-        super().__init__()
-        self._set_dbg_api_properties()
-
-        self._handle = Library.framework().MaaDbgControllerCreate(
-            str(read_path).encode(),
-        )
-
-        if not self._handle:
-            raise RuntimeError("Failed to create dbg controller.")
-
-    def _set_dbg_api_properties(self):
-        Library.framework().MaaDbgControllerCreate.restype = MaaControllerHandle
-        Library.framework().MaaDbgControllerCreate.argtypes = [
-            ctypes.c_char_p,
-        ]
-
-
-class ReplayController(Controller):
-    """回放控制器，用于回放录制文件 / Replay controller for replaying recorded operations"""
-
-    def __init__(
-        self,
-        recording_path: Union[str, Path],
-    ):
-        """创建回放控制器 / Create replay controller
-
-        Args:
-            recording_path: 录制 JSONL 文件路径，由 RecordController 写入。截图路径基于该文件所在目录解析。
-
-                            Path to the recording JSONL file written by RecordController. Screenshot
-                            paths are resolved relative to this file's parent directory.
-
-        Raises:
-            RuntimeError: 如果创建失败
-        """
-        super().__init__()
-        self._set_replay_api_properties()
-
-        self._handle = Library.framework().MaaReplayControllerCreate(
-            str(recording_path).encode(),
-        )
-
-        if not self._handle:
-            raise RuntimeError("Failed to create replay controller.")
-
-    def _set_replay_api_properties(self):
-        Library.framework().MaaReplayControllerCreate.restype = MaaControllerHandle
-        Library.framework().MaaReplayControllerCreate.argtypes = [
-            ctypes.c_char_p,
-        ]
-
-
-class RecordController(Controller):
-    """录制控制器，包装现有控制器并记录所有操作
-    Record controller that wraps an existing controller and records all operations"""
-
-    def __init__(
-        self,
-        inner: Controller,
-        recording_path: Union[str, Path],
-    ):
-        """创建录制控制器 / Create record controller
-
-        Args:
-            inner: 被包装的内部控制器 / The inner controller to wrap
-            recording_path: 录制 JSONL 文件输出路径。截图会保存到同目录下的 "{stem}-Screenshot" 文件夹。
-
-                            Path to the recording JSONL file to write. Screenshots are saved to a
-                            "{stem}-Screenshot" folder in the same directory.
-
-        Raises:
-            RuntimeError: 如果创建失败
-        """
-        super().__init__()
-        self._inner = inner
-        self._set_record_api_properties()
-
-        self._handle = Library.framework().MaaRecordControllerCreate(
-            inner._handle,
-            str(recording_path).encode(),
-        )
-
-        if not self._handle:
-            raise RuntimeError("Failed to create record controller.")
-
-    def _set_record_api_properties(self):
-        Library.framework().MaaRecordControllerCreate.restype = MaaControllerHandle
-        Library.framework().MaaRecordControllerCreate.argtypes = [
-            MaaControllerHandle,
-            ctypes.c_char_p,
-        ]
 
 
 class GamepadController(Controller):
@@ -2072,6 +1829,249 @@ class CustomController(Controller):
             ctypes.c_void_p,
             ctypes.c_uint32,
             ctypes.c_uint64,
+        ]
+
+
+class IpcController(Controller):
+    """Attach to a Provider using the connection string it supplied."""
+
+    def __init__(self, connection: str):
+        super().__init__()
+        if "\0" in connection:
+            raise ValueError("connection contains a NUL character")
+        create = Library.framework().MaaIpcControllerCreate
+        create.restype = MaaControllerHandle
+        create.argtypes = [ctypes.c_char_p]
+        self._handle = create(connection.encode("utf-8"))
+        if not self._handle:
+            raise RuntimeError("Failed to create IPC controller")
+
+
+class DbgController(Controller):
+    """调试控制器，轮播图片截图，基本输入操作直接返回成功
+
+    Debug controller that cycles through images from a directory"""
+
+    def __init__(
+        self,
+        read_path: Union[str, Path],
+    ):
+        """创建调试控制器 / Create debug controller
+
+        Args:
+            read_path: 图片目录（或单个图片文件）路径。连接时加载所有图片，截图时轮播。
+
+                        Path to a directory of images (or a single image file). Images are loaded on
+                        connect and cycled on screencap.
+
+        Raises:
+            RuntimeError: 如果创建失败
+        """
+        super().__init__()
+        self._set_dbg_api_properties()
+
+        self._handle = Library.framework().MaaDbgControllerCreate(
+            str(read_path).encode(),
+        )
+
+        if not self._handle:
+            raise RuntimeError("Failed to create dbg controller.")
+
+    def _set_dbg_api_properties(self):
+        Library.framework().MaaDbgControllerCreate.restype = MaaControllerHandle
+        Library.framework().MaaDbgControllerCreate.argtypes = [
+            ctypes.c_char_p,
+        ]
+
+
+class RecordController(Controller):
+    """录制控制器，包装现有控制器并记录所有操作
+    Record controller that wraps an existing controller and records all operations"""
+
+    def __init__(
+        self,
+        inner: Controller,
+        recording_path: Union[str, Path],
+    ):
+        """创建录制控制器 / Create record controller
+
+        Args:
+            inner: 被包装的内部控制器 / The inner controller to wrap
+            recording_path: 录制 JSONL 文件输出路径。截图会保存到同目录下的 "{stem}-Screenshot" 文件夹。
+
+                            Path to the recording JSONL file to write. Screenshots are saved to a
+                            "{stem}-Screenshot" folder in the same directory.
+
+        Raises:
+            RuntimeError: 如果创建失败
+        """
+        super().__init__()
+        self._inner = inner
+        self._set_record_api_properties()
+
+        self._handle = Library.framework().MaaRecordControllerCreate(
+            inner._handle,
+            str(recording_path).encode(),
+        )
+
+        if not self._handle:
+            raise RuntimeError("Failed to create record controller.")
+
+    def _set_record_api_properties(self):
+        Library.framework().MaaRecordControllerCreate.restype = MaaControllerHandle
+        Library.framework().MaaRecordControllerCreate.argtypes = [
+            MaaControllerHandle,
+            ctypes.c_char_p,
+        ]
+
+
+class ReplayController(Controller):
+    """回放控制器，用于回放录制文件 / Replay controller for replaying recorded operations"""
+
+    def __init__(
+        self,
+        recording_path: Union[str, Path],
+    ):
+        """创建回放控制器 / Create replay controller
+
+        Args:
+            recording_path: 录制 JSONL 文件路径，由 RecordController 写入。截图路径基于该文件所在目录解析。
+
+                            Path to the recording JSONL file written by RecordController. Screenshot
+                            paths are resolved relative to this file's parent directory.
+
+        Raises:
+            RuntimeError: 如果创建失败
+        """
+        super().__init__()
+        self._set_replay_api_properties()
+
+        self._handle = Library.framework().MaaReplayControllerCreate(
+            str(recording_path).encode(),
+        )
+
+        if not self._handle:
+            raise RuntimeError("Failed to create replay controller.")
+
+    def _set_replay_api_properties(self):
+        Library.framework().MaaReplayControllerCreate.restype = MaaControllerHandle
+        Library.framework().MaaReplayControllerCreate.argtypes = [
+            ctypes.c_char_p,
+        ]
+
+
+class WlRootsController(Controller):
+    """WlRoots 控制器 / WlRoots controller
+
+    用于在 Linux 上控制在 wlroots 合成器中运行的应用
+    For controlling apps running in wlroots compositor on Linux
+    """
+
+    def __init__(
+        self,
+        wlr_socket_path: str,
+        use_win32_vk_code: bool = False,
+    ):
+        """创建 WlRoots 控制器 / Create WlRoots controller
+
+        . deprecated::
+            Use LinuxController instead.
+
+        Args:
+            wlr_socket_path: Wayland Socket 路径 / Wayland Socket Path
+            use_win32_vk_code: 为 True 时按键被视为 Win32 VK 键码并转换为 Linux evdev 码；
+                默认 False，按原始 evdev 码处理
+                / When True, key codes are interpreted as Win32 Virtual-Key codes and translated
+                to Linux evdev codes internally; default False passes raw evdev codes through
+
+        Raises:
+            RuntimeError: 如果创建失败
+        """
+        warnings.warn(
+            "WlRootsController is deprecated, use LinuxController instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        super().__init__()
+        self._set_wlroots_api_properties()
+
+        self._handle = Library.framework().MaaWlRootsControllerCreate(
+            wlr_socket_path.encode(),
+            MaaBool(use_win32_vk_code),
+        )
+
+        if not self._handle:
+            raise RuntimeError("Failed to create WlRoots controller.")
+
+    def _set_wlroots_api_properties(self):
+        Library.framework().MaaWlRootsControllerCreate.restype = MaaControllerHandle
+        Library.framework().MaaWlRootsControllerCreate.argtypes = [
+            ctypes.c_char_p,
+            MaaBool,
+        ]
+
+
+class KWinController(Controller):
+    """KWin 控制器 (Linux Wayland) / KWin controller (Linux Wayland)
+
+    通过 PipeWire / xdg-desktop-portal 截图，通过 /dev/uinput 模拟输入。
+    Screencap via PipeWire / xdg-desktop-portal, input via /dev/uinput.
+    """
+
+    def __init__(
+        self,
+        device_node: str,
+        screen_width: int,
+        screen_height: int,
+        use_win32_vk_code: bool = False,
+    ):
+        """创建 KWin 控制器 / Create KWin controller
+
+        . deprecated::
+            Use LinuxController instead.
+
+        Args:
+            device_node: uinput 设备节点路径 (如 "/dev/uinput") / uinput device node path
+            screen_width: 屏幕宽度（像素） / Screen width in pixels
+            screen_height: 屏幕高度（像素） / Screen height in pixels
+            use_win32_vk_code: 为 True 时按键被视为 Win32 VK 键码并转换为 Linux evdev 码；
+                默认 False，按原始 evdev 码处理
+                / When True, key codes are interpreted as Win32 Virtual-Key codes and translated
+                to Linux evdev codes internally; default False passes raw evdev codes through
+
+        Raises:
+            RuntimeError: 如果创建失败
+        """
+        warnings.warn(
+            "KWinController is deprecated, use LinuxController instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        super().__init__()
+        self._set_kwin_api_properties()
+
+        if not hasattr(Library.framework(), "MaaKWinControllerCreate"):
+            raise RuntimeError(
+                "MaaKWinControllerCreate API is not available in the current build."
+            )
+
+        self._handle = Library.framework().MaaKWinControllerCreate(
+            os.fsencode(os.fspath(device_node)),
+            screen_width,
+            screen_height,
+            MaaBool(use_win32_vk_code),
+        )
+
+        if not self._handle:
+            raise RuntimeError("Failed to create KWin controller.")
+
+    def _set_kwin_api_properties(self):
+        Library.framework().MaaKWinControllerCreate.restype = MaaControllerHandle
+        Library.framework().MaaKWinControllerCreate.argtypes = [
+            ctypes.c_char_p,
+            ctypes.c_int32,
+            ctypes.c_int32,
+            MaaBool,
         ]
 
 

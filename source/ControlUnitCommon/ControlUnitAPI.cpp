@@ -15,18 +15,18 @@ RelativeMovableUnit::~RelativeMovableUnit() = default;
 ShellableUnit::~ShellableUnit() = default;
 
 AdbControlUnitAPI::~AdbControlUnitAPI() = default;
-HarmonyOSControlUnitAPI::~HarmonyOSControlUnitAPI() = default;
+Win32ControlUnitAPI::~Win32ControlUnitAPI() = default;
+MacOSControlUnitAPI::~MacOSControlUnitAPI() = default;
+LinuxControlUnitAPI::~LinuxControlUnitAPI() = default;
 BrowserControlUnitAPI::~BrowserControlUnitAPI() = default;
 IOSControlUnitAPI::~IOSControlUnitAPI() = default;
 IOSDeviceAPI::~IOSDeviceAPI() = default;
+HarmonyOSControlUnitAPI::~HarmonyOSControlUnitAPI() = default;
 AndroidNativeControlUnitAPI::~AndroidNativeControlUnitAPI() = default;
-Win32ControlUnitAPI::~Win32ControlUnitAPI() = default;
-MacOSControlUnitAPI::~MacOSControlUnitAPI() = default;
+GamepadControlUnitAPI::~GamepadControlUnitAPI() = default;
+CustomControlUnitAPI::~CustomControlUnitAPI() = default;
 WlRootsControlUnitAPI::~WlRootsControlUnitAPI() = default;
 KWinControlUnitAPI::~KWinControlUnitAPI() = default;
-LinuxControlUnitAPI::~LinuxControlUnitAPI() = default;
-CustomControlUnitAPI::~CustomControlUnitAPI() = default;
-GamepadControlUnitAPI::~GamepadControlUnitAPI() = default;
 FullControlUnitAPI::~FullControlUnitAPI() = default;
 
 MAA_CTRL_UNIT_NS_END

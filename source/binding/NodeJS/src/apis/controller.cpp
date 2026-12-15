@@ -508,76 +508,265 @@ maajs::ValueType load_adb_controller(maajs::EnvType env)
     return ctor;
 }
 
-HarmonyOSControllerImpl* HarmonyOSControllerImpl::ctor(const maajs::CallbackInfo& info)
-{
-    auto [hdc_path, hdc_serial, screencap_methods, input_methods, config, agent_path] =
-        maajs::UnWrapArgs<HarmonyOSControllerCtorParam, void>(info);
-    auto ctrl = MaaHarmonyOSControllerCreate(
-        hdc_path.c_str(),
-        hdc_serial.c_str(),
-        screencap_methods.value_or(MaaHarmonyOSScreencapMethod_Default),
-        input_methods.value_or(MaaHarmonyOSInputMethod_Default),
-        config.value_or("{}").c_str(),
-        agent_path.value_or("").c_str());
-    return ctrl ? new HarmonyOSControllerImpl(ctrl, true) : nullptr;
-}
-
-#ifdef MAA_JS_WITH_TOOLKIT
-namespace
-{
-std::optional<std::vector<HarmonyOSDevice>> find_harmonyos_devices(const std::optional<std::string>& hdc)
-{
-    auto lst = MaaToolkitHarmonyOSDeviceListCreate();
-    const bool succ = hdc ? MaaToolkitHarmonyOSDeviceFindSpecified(hdc->c_str(), lst) : MaaToolkitHarmonyOSDeviceFind(lst);
-    if (!succ) {
-        MaaToolkitHarmonyOSDeviceListDestroy(lst);
-        return std::nullopt;
-    }
-
-    std::vector<HarmonyOSDevice> result;
-    const auto size = MaaToolkitHarmonyOSDeviceListSize(lst);
-    result.reserve(size);
-    for (size_t i = 0; i < size; i++) {
-        const auto* dev = MaaToolkitHarmonyOSDeviceListAt(lst, i);
-        result.push_back(
-            std::make_tuple(
-                std::string(MaaToolkitHarmonyOSDeviceGetName(dev)),
-                std::string(MaaToolkitHarmonyOSDeviceGetHdcPath(dev)),
-                std::string(MaaToolkitHarmonyOSDeviceGetHdcSerial(dev)),
-                MaaToolkitHarmonyOSDeviceGetScreencapMethods(dev),
-                MaaToolkitHarmonyOSDeviceGetInputMethods(dev),
-                std::string(MaaToolkitHarmonyOSDeviceGetConfig(dev))));
-    }
-    MaaToolkitHarmonyOSDeviceListDestroy(lst);
-    return result;
-}
-} // namespace
-#endif
-
-maajs::PromiseType HarmonyOSControllerImpl::find(maajs::EnvType env, maajs::OptionalParam<std::string> hdc)
+maajs::PromiseType Win32ControllerImpl::start_child_session_provider(maajs::EnvType env)
 {
 #ifdef MAA_JS_WITH_TOOLKIT
-    using Result = std::optional<std::vector<HarmonyOSDevice>>;
-    auto worker = new maajs::AsyncWork<Result>(env, [hdc]() -> Result { return find_harmonyos_devices(hdc); });
+    auto worker = new maajs::AsyncWork<std::optional<Win32ChildSession>>(env, Win32ChildSession::start);
     worker->Queue();
     return worker->Promise();
 #else
     std::ignore = env;
-    std::ignore = hdc;
-    throw_toolkit_unavailable("HarmonyOSController.find");
+    throw_toolkit_unavailable("Win32Controller.start_child_session_provider");
 #endif
 }
 
-void HarmonyOSControllerImpl::init_proto(maajs::ObjectType, maajs::FunctionType ctor)
+maajs::PromiseType Win32ControllerImpl::find(maajs::EnvType env)
+{
+#ifdef MAA_JS_WITH_TOOLKIT
+    using Result = std::optional<std::vector<Win32Device>>;
+    auto worker = new maajs::AsyncWork<Result>(env, []() -> Result {
+        auto lst = MaaToolkitDesktopWindowListCreate();
+        if (!MaaToolkitDesktopWindowFindAll(lst)) {
+            MaaToolkitDesktopWindowListDestroy(lst);
+            return std::nullopt;
+        }
+
+        std::vector<Win32Device> result;
+        auto size = MaaToolkitDesktopWindowListSize(lst);
+        result.reserve(size);
+        for (size_t i = 0; i < size; i++) {
+            auto dev = MaaToolkitDesktopWindowListAt(lst, i);
+            result.push_back(
+                std::make_tuple(
+                    reinterpret_cast<uintptr_t>(MaaToolkitDesktopWindowGetHandle(dev)),
+                    std::string(MaaToolkitDesktopWindowGetClassName(dev)),
+                    std::string(MaaToolkitDesktopWindowGetWindowName(dev))));
+        }
+        MaaToolkitDesktopWindowListDestroy(lst);
+
+        return result;
+    });
+    worker->Queue();
+    return worker->Promise();
+#else
+    std::ignore = env;
+    throw_toolkit_unavailable("Win32Controller.find");
+#endif
+}
+
+Win32ControllerImpl* Win32ControllerImpl::ctor(const maajs::CallbackInfo& info)
+{
+    auto [hwnd, screencap_method, mouse_method, keyboard_method] = maajs::UnWrapArgs<Win32ControllerCtorParam, void>(info);
+    auto ctrl = MaaWin32ControllerCreate(reinterpret_cast<void*>(hwnd.value_or(0)), screencap_method, mouse_method, keyboard_method);
+    if (!ctrl) {
+        return nullptr;
+    }
+    return new Win32ControllerImpl(ctrl, true);
+}
+
+void Win32ControllerImpl::init_proto(maajs::ObjectType, maajs::FunctionType ctor)
+{
+    MAA_BIND_FUNC(ctor, "find", find);
+    MAA_BIND_FUNC(ctor, "start_child_session_provider", start_child_session_provider);
+}
+
+maajs::ValueType load_win32_controller(maajs::EnvType env)
+{
+    maajs::FunctionType ctor;
+    maajs::NativeClass<Win32ControllerImpl>::init<ControllerImpl>(env, ctor, &ExtContext::get(env)->controllerCtor);
+    ExtContext::get(env)->win32ControllerCtor = maajs::PersistentFunction(ctor);
+#ifdef MAA_JS_WITH_TOOLKIT
+    maajs::FunctionType session_ctor;
+    maajs::NativeClass<Win32ChildSessionImpl>::init(env, session_ctor);
+    ExtContext::get(env)->win32ChildSessionCtor = maajs::PersistentFunction(session_ctor);
+#endif
+    return ctor;
+}
+
+PlayCoverControllerImpl* PlayCoverControllerImpl::ctor(const maajs::CallbackInfo& info)
+{
+    auto [address, uuid] = maajs::UnWrapArgs<PlayCoverControllerCtorParam, void>(info);
+    auto ctrl = MaaPlayCoverControllerCreate(address.c_str(), uuid.c_str());
+    if (!ctrl) {
+        return nullptr;
+    }
+    return new PlayCoverControllerImpl(ctrl, true);
+}
+
+void PlayCoverControllerImpl::init_proto(maajs::ObjectType, maajs::FunctionType)
+{
+}
+
+maajs::ValueType load_playcover_controller(maajs::EnvType env)
+{
+    maajs::FunctionType ctor;
+    maajs::NativeClass<PlayCoverControllerImpl>::init<ControllerImpl>(env, ctor, &ExtContext::get(env)->controllerCtor);
+    ExtContext::get(env)->playcoverControllerCtor = maajs::PersistentFunction(ctor);
+    return ctor;
+}
+
+maajs::PromiseType MacOSControllerImpl::find(maajs::EnvType env)
+{
+#ifdef MAA_JS_WITH_TOOLKIT
+    using Result = std::optional<std::vector<MacOSDevice>>;
+    auto worker = new maajs::AsyncWork<Result>(env, []() -> Result {
+        auto lst = MaaToolkitDesktopWindowListCreate();
+        if (!MaaToolkitDesktopWindowFindAll(lst)) {
+            MaaToolkitDesktopWindowListDestroy(lst);
+            return std::nullopt;
+        }
+
+        std::vector<MacOSDevice> result;
+        auto size = MaaToolkitDesktopWindowListSize(lst);
+        result.reserve(size);
+        for (size_t i = 0; i < size; i++) {
+            auto dev = MaaToolkitDesktopWindowListAt(lst, i);
+            result.push_back(
+                std::make_tuple(
+                    reinterpret_cast<uintptr_t>(MaaToolkitDesktopWindowGetHandle(dev)),
+                    std::string(MaaToolkitDesktopWindowGetClassName(dev)),
+                    std::string(MaaToolkitDesktopWindowGetWindowName(dev))));
+        }
+        MaaToolkitDesktopWindowListDestroy(lst);
+
+        return result;
+    });
+    worker->Queue();
+    return worker->Promise();
+#else
+    std::ignore = env;
+    throw_toolkit_unavailable("MacOSController.find");
+#endif
+}
+
+MacOSControllerImpl* MacOSControllerImpl::ctor(const maajs::CallbackInfo& info)
+{
+    auto [window_id, screencap_method, input_method] = maajs::UnWrapArgs<MacOSControllerCtorParam, void>(info);
+    auto ctrl = MaaMacOSControllerCreate(window_id, screencap_method, input_method);
+    if (!ctrl) {
+        return nullptr;
+    }
+    return new MacOSControllerImpl(ctrl, true);
+}
+
+void MacOSControllerImpl::init_proto(maajs::ObjectType, maajs::FunctionType ctor)
 {
     MAA_BIND_FUNC(ctor, "find", find);
 }
 
-maajs::ValueType load_harmonyos_controller(maajs::EnvType env)
+maajs::ValueType load_macos_controller(maajs::EnvType env)
 {
     maajs::FunctionType ctor;
-    maajs::NativeClass<HarmonyOSControllerImpl>::init<ControllerImpl>(env, ctor, &ExtContext::get(env)->controllerCtor);
-    ExtContext::get(env)->harmonyosControllerCtor = maajs::PersistentFunction(ctor);
+    maajs::NativeClass<MacOSControllerImpl>::init<ControllerImpl>(env, ctor, &ExtContext::get(env)->controllerCtor);
+    ExtContext::get(env)->macosControllerCtor = maajs::PersistentFunction(ctor);
+    return ctor;
+}
+
+maajs::PromiseType LinuxControllerImpl::find_wlr_compositor(maajs::EnvType env)
+{
+#ifdef MAA_JS_WITH_TOOLKIT
+    using Result = std::optional<std::vector<WlRootsCompositor>>;
+    auto worker = new maajs::AsyncWork<Result>(env, []() -> Result {
+        auto lst = MaaToolkitDesktopWindowListCreate();
+        if (!MaaToolkitDesktopWindowFindAll(lst)) {
+            MaaToolkitDesktopWindowListDestroy(lst);
+            return std::nullopt;
+        }
+
+        std::vector<WlRootsCompositor> result;
+        auto size = MaaToolkitDesktopWindowListSize(lst);
+        result.reserve(size);
+        for (size_t i = 0; i < size; i++) {
+            auto dev = MaaToolkitDesktopWindowListAt(lst, i);
+            result.push_back(
+                std::make_tuple(
+                    reinterpret_cast<uint64_t>(MaaToolkitDesktopWindowGetHandle(dev)),
+                    std::string(MaaToolkitDesktopWindowGetClassName(dev)),
+                    std::string(MaaToolkitDesktopWindowGetWindowName(dev))));
+        }
+        MaaToolkitDesktopWindowListDestroy(lst);
+
+        return result;
+    });
+    worker->Queue();
+    return worker->Promise();
+#else
+    std::ignore = env;
+    throw_toolkit_unavailable("LinuxController.find_wlr_compositor");
+#endif
+}
+
+maajs::PromiseType LinuxControllerImpl::find_gamescope_instances(maajs::EnvType env)
+{
+#ifdef MAA_JS_WITH_TOOLKIT
+    using Result = std::optional<std::vector<GamescopeInstance>>;
+    auto worker = new maajs::AsyncWork<Result>(env, []() -> Result {
+        auto lst = MaaToolkitGamescopeInstanceListCreate();
+        if (!MaaToolkitGamescopeInstanceFindAll(lst)) {
+            MaaToolkitGamescopeInstanceListDestroy(lst);
+            return std::nullopt;
+        }
+
+        std::vector<GamescopeInstance> result;
+        auto size = MaaToolkitGamescopeInstanceListSize(lst);
+        result.reserve(size);
+        for (size_t i = 0; i < size; i++) {
+            auto instance = MaaToolkitGamescopeInstanceListAt(lst, i);
+            result.push_back(
+                std::make_tuple(
+                    MaaToolkitGamescopeInstanceGetDisplayNo(instance),
+                    MaaToolkitGamescopeInstanceGetPipeWireNodeId(instance),
+                    std::string(MaaToolkitGamescopeInstanceGetEisSocketPath(instance))));
+        }
+        MaaToolkitGamescopeInstanceListDestroy(lst);
+
+        return result;
+    });
+    worker->Queue();
+    return worker->Promise();
+#else
+    std::ignore = env;
+    throw_toolkit_unavailable("LinuxController.find_gamescope_instances");
+#endif
+}
+
+LinuxControllerImpl* LinuxControllerImpl::ctor(const maajs::CallbackInfo& info)
+{
+    auto [config_json] = maajs::UnWrapArgs<LinuxControllerCtorParam, void>(info);
+    auto ctrl = MaaLinuxControllerCreate(config_json.c_str());
+    if (!ctrl) {
+        return nullptr;
+    }
+    return new LinuxControllerImpl(ctrl, true);
+}
+
+maajs::ValueType LinuxControllerImpl::create_portal_helper(maajs::EnvType env)
+{
+#ifdef MAA_JS_WITH_TOOLKIT
+    return maajs::CallCtorHelper(*ExtContext::get(env)->portalHelperCtor);
+#else
+    std::ignore = env;
+    throw_toolkit_unavailable("LinuxController.create_portal_helper");
+#endif
+}
+
+void LinuxControllerImpl::init_proto(maajs::ObjectType, maajs::FunctionType ctor)
+{
+    MAA_BIND_FUNC(ctor, "find_wlr_compositor", find_wlr_compositor);
+    MAA_BIND_FUNC(ctor, "find_gamescope_instances", find_gamescope_instances);
+    MAA_BIND_FUNC(ctor, "create_portal_helper", create_portal_helper);
+}
+
+maajs::ValueType load_linux_controller(maajs::EnvType env)
+{
+    maajs::FunctionType ctor;
+    maajs::NativeClass<LinuxControllerImpl>::init<ControllerImpl>(env, ctor, &ExtContext::get(env)->controllerCtor);
+    ExtContext::get(env)->linuxControllerCtor = maajs::PersistentFunction(ctor);
+#ifdef MAA_JS_WITH_TOOLKIT
+    maajs::FunctionType helper_ctor;
+    maajs::NativeClass<PortalHelperImpl>::init(env, helper_ctor);
+    ExtContext::get(env)->portalHelperCtor = maajs::PersistentFunction(helper_ctor);
+#endif
     return ctor;
 }
 
@@ -675,244 +864,76 @@ maajs::ValueType load_ios_controller(maajs::EnvType env)
     return ctor;
 }
 
-IpcControllerImpl* IpcControllerImpl::ctor(const maajs::CallbackInfo& info)
+HarmonyOSControllerImpl* HarmonyOSControllerImpl::ctor(const maajs::CallbackInfo& info)
 {
-    auto [connection] = maajs::UnWrapArgs<std::tuple<std::string>, void>(info);
-    if (connection.find('\0') != std::string::npos) {
-        throw maajs::MaaError { "connection contains a NUL character" };
+    auto [hdc_path, hdc_serial, screencap_methods, input_methods, config, agent_path] =
+        maajs::UnWrapArgs<HarmonyOSControllerCtorParam, void>(info);
+    auto ctrl = MaaHarmonyOSControllerCreate(
+        hdc_path.c_str(),
+        hdc_serial.c_str(),
+        screencap_methods.value_or(MaaHarmonyOSScreencapMethod_Default),
+        input_methods.value_or(MaaHarmonyOSInputMethod_Default),
+        config.value_or("{}").c_str(),
+        agent_path.value_or("").c_str());
+    return ctrl ? new HarmonyOSControllerImpl(ctrl, true) : nullptr;
+}
+
+#ifdef MAA_JS_WITH_TOOLKIT
+namespace
+{
+std::optional<std::vector<HarmonyOSDevice>> find_harmonyos_devices(const std::optional<std::string>& hdc)
+{
+    auto lst = MaaToolkitHarmonyOSDeviceListCreate();
+    const bool succ = hdc ? MaaToolkitHarmonyOSDeviceFindSpecified(hdc->c_str(), lst) : MaaToolkitHarmonyOSDeviceFind(lst);
+    if (!succ) {
+        MaaToolkitHarmonyOSDeviceListDestroy(lst);
+        return std::nullopt;
     }
-    auto* ctrl = MaaIpcControllerCreate(connection.c_str());
-    return ctrl ? new IpcControllerImpl(ctrl, true) : nullptr;
-}
 
-maajs::ValueType load_ipc_controller(maajs::EnvType env)
-{
-    maajs::FunctionType ctor;
-    maajs::NativeClass<IpcControllerImpl>::init<ControllerImpl>(env, ctor, &ExtContext::get(env)->controllerCtor);
-    ExtContext::get(env)->ipcControllerCtor = maajs::PersistentFunction(ctor);
-    return ctor;
+    std::vector<HarmonyOSDevice> result;
+    const auto size = MaaToolkitHarmonyOSDeviceListSize(lst);
+    result.reserve(size);
+    for (size_t i = 0; i < size; i++) {
+        const auto* dev = MaaToolkitHarmonyOSDeviceListAt(lst, i);
+        result.push_back(
+            std::make_tuple(
+                std::string(MaaToolkitHarmonyOSDeviceGetName(dev)),
+                std::string(MaaToolkitHarmonyOSDeviceGetHdcPath(dev)),
+                std::string(MaaToolkitHarmonyOSDeviceGetHdcSerial(dev)),
+                MaaToolkitHarmonyOSDeviceGetScreencapMethods(dev),
+                MaaToolkitHarmonyOSDeviceGetInputMethods(dev),
+                std::string(MaaToolkitHarmonyOSDeviceGetConfig(dev))));
+    }
+    MaaToolkitHarmonyOSDeviceListDestroy(lst);
+    return result;
 }
+} // namespace
+#endif
 
-maajs::PromiseType Win32ControllerImpl::start_child_session_provider(maajs::EnvType env)
+maajs::PromiseType HarmonyOSControllerImpl::find(maajs::EnvType env, maajs::OptionalParam<std::string> hdc)
 {
 #ifdef MAA_JS_WITH_TOOLKIT
-    auto worker = new maajs::AsyncWork<std::optional<Win32ChildSession>>(env, Win32ChildSession::start);
+    using Result = std::optional<std::vector<HarmonyOSDevice>>;
+    auto worker = new maajs::AsyncWork<Result>(env, [hdc]() -> Result { return find_harmonyos_devices(hdc); });
     worker->Queue();
     return worker->Promise();
 #else
     std::ignore = env;
-    throw_toolkit_unavailable("Win32Controller.start_child_session_provider");
+    std::ignore = hdc;
+    throw_toolkit_unavailable("HarmonyOSController.find");
 #endif
 }
 
-maajs::PromiseType Win32ControllerImpl::find(maajs::EnvType env)
-{
-#ifdef MAA_JS_WITH_TOOLKIT
-    using Result = std::optional<std::vector<Win32Device>>;
-    auto worker = new maajs::AsyncWork<Result>(env, []() -> Result {
-        auto lst = MaaToolkitDesktopWindowListCreate();
-        if (!MaaToolkitDesktopWindowFindAll(lst)) {
-            MaaToolkitDesktopWindowListDestroy(lst);
-            return std::nullopt;
-        }
-
-        std::vector<Win32Device> result;
-        auto size = MaaToolkitDesktopWindowListSize(lst);
-        result.reserve(size);
-        for (size_t i = 0; i < size; i++) {
-            auto dev = MaaToolkitDesktopWindowListAt(lst, i);
-            result.push_back(
-                std::make_tuple(
-                    reinterpret_cast<uintptr_t>(MaaToolkitDesktopWindowGetHandle(dev)),
-                    std::string(MaaToolkitDesktopWindowGetClassName(dev)),
-                    std::string(MaaToolkitDesktopWindowGetWindowName(dev))));
-        }
-        MaaToolkitDesktopWindowListDestroy(lst);
-
-        return result;
-    });
-    worker->Queue();
-    return worker->Promise();
-#else
-    std::ignore = env;
-    throw_toolkit_unavailable("Win32Controller.find");
-#endif
-}
-
-Win32ControllerImpl* Win32ControllerImpl::ctor(const maajs::CallbackInfo& info)
-{
-    auto [hwnd, screencap_method, mouse_method, keyboard_method] = maajs::UnWrapArgs<Win32ControllerCtorParam, void>(info);
-    auto ctrl = MaaWin32ControllerCreate(reinterpret_cast<void*>(hwnd.value_or(0)), screencap_method, mouse_method, keyboard_method);
-    if (!ctrl) {
-        return nullptr;
-    }
-    return new Win32ControllerImpl(ctrl, true);
-}
-
-void Win32ControllerImpl::init_proto(maajs::ObjectType, maajs::FunctionType ctor)
-{
-    MAA_BIND_FUNC(ctor, "find", find);
-    MAA_BIND_FUNC(ctor, "start_child_session_provider", start_child_session_provider);
-}
-
-maajs::ValueType load_win32_controller(maajs::EnvType env)
-{
-    maajs::FunctionType ctor;
-    maajs::NativeClass<Win32ControllerImpl>::init<ControllerImpl>(env, ctor, &ExtContext::get(env)->controllerCtor);
-    ExtContext::get(env)->win32ControllerCtor = maajs::PersistentFunction(ctor);
-#ifdef MAA_JS_WITH_TOOLKIT
-    maajs::FunctionType session_ctor;
-    maajs::NativeClass<Win32ChildSessionImpl>::init(env, session_ctor);
-    ExtContext::get(env)->win32ChildSessionCtor = maajs::PersistentFunction(session_ctor);
-#endif
-    return ctor;
-}
-
-maajs::PromiseType MacOSControllerImpl::find(maajs::EnvType env)
-{
-#ifdef MAA_JS_WITH_TOOLKIT
-    using Result = std::optional<std::vector<MacOSDevice>>;
-    auto worker = new maajs::AsyncWork<Result>(env, []() -> Result {
-        auto lst = MaaToolkitDesktopWindowListCreate();
-        if (!MaaToolkitDesktopWindowFindAll(lst)) {
-            MaaToolkitDesktopWindowListDestroy(lst);
-            return std::nullopt;
-        }
-
-        std::vector<MacOSDevice> result;
-        auto size = MaaToolkitDesktopWindowListSize(lst);
-        result.reserve(size);
-        for (size_t i = 0; i < size; i++) {
-            auto dev = MaaToolkitDesktopWindowListAt(lst, i);
-            result.push_back(
-                std::make_tuple(
-                    reinterpret_cast<uintptr_t>(MaaToolkitDesktopWindowGetHandle(dev)),
-                    std::string(MaaToolkitDesktopWindowGetClassName(dev)),
-                    std::string(MaaToolkitDesktopWindowGetWindowName(dev))));
-        }
-        MaaToolkitDesktopWindowListDestroy(lst);
-
-        return result;
-    });
-    worker->Queue();
-    return worker->Promise();
-#else
-    std::ignore = env;
-    throw_toolkit_unavailable("MacOSController.find");
-#endif
-}
-
-MacOSControllerImpl* MacOSControllerImpl::ctor(const maajs::CallbackInfo& info)
-{
-    auto [window_id, screencap_method, input_method] = maajs::UnWrapArgs<MacOSControllerCtorParam, void>(info);
-    auto ctrl = MaaMacOSControllerCreate(window_id, screencap_method, input_method);
-    if (!ctrl) {
-        return nullptr;
-    }
-    return new MacOSControllerImpl(ctrl, true);
-}
-
-void MacOSControllerImpl::init_proto(maajs::ObjectType, maajs::FunctionType ctor)
+void HarmonyOSControllerImpl::init_proto(maajs::ObjectType, maajs::FunctionType ctor)
 {
     MAA_BIND_FUNC(ctor, "find", find);
 }
 
-maajs::ValueType load_macos_controller(maajs::EnvType env)
+maajs::ValueType load_harmonyos_controller(maajs::EnvType env)
 {
     maajs::FunctionType ctor;
-    maajs::NativeClass<MacOSControllerImpl>::init<ControllerImpl>(env, ctor, &ExtContext::get(env)->controllerCtor);
-    ExtContext::get(env)->macosControllerCtor = maajs::PersistentFunction(ctor);
-    return ctor;
-}
-
-PlayCoverControllerImpl* PlayCoverControllerImpl::ctor(const maajs::CallbackInfo& info)
-{
-    auto [address, uuid] = maajs::UnWrapArgs<PlayCoverControllerCtorParam, void>(info);
-    auto ctrl = MaaPlayCoverControllerCreate(address.c_str(), uuid.c_str());
-    if (!ctrl) {
-        return nullptr;
-    }
-    return new PlayCoverControllerImpl(ctrl, true);
-}
-
-void PlayCoverControllerImpl::init_proto(maajs::ObjectType, maajs::FunctionType)
-{
-}
-
-maajs::ValueType load_playcover_controller(maajs::EnvType env)
-{
-    maajs::FunctionType ctor;
-    maajs::NativeClass<PlayCoverControllerImpl>::init<ControllerImpl>(env, ctor, &ExtContext::get(env)->controllerCtor);
-    ExtContext::get(env)->playcoverControllerCtor = maajs::PersistentFunction(ctor);
-    return ctor;
-}
-
-DbgControllerImpl* DbgControllerImpl::ctor(const maajs::CallbackInfo& info)
-{
-    auto [read_path] = maajs::UnWrapArgs<DbgControllerCtorParam, void>(info);
-    auto ctrl = MaaDbgControllerCreate(read_path.c_str());
-    if (!ctrl) {
-        return nullptr;
-    }
-    return new DbgControllerImpl(ctrl, true);
-}
-
-void DbgControllerImpl::init_proto(maajs::ObjectType, maajs::FunctionType)
-{
-}
-
-maajs::ValueType load_dbg_controller(maajs::EnvType env)
-{
-    maajs::FunctionType ctor;
-    maajs::NativeClass<DbgControllerImpl>::init<ControllerImpl>(env, ctor, &ExtContext::get(env)->controllerCtor);
-    ExtContext::get(env)->dbgControllerCtor = maajs::PersistentFunction(ctor);
-    return ctor;
-}
-
-ReplayControllerImpl* ReplayControllerImpl::ctor(const maajs::CallbackInfo& info)
-{
-    auto [recording_path] = maajs::UnWrapArgs<ReplayControllerCtorParam, void>(info);
-    auto ctrl = MaaReplayControllerCreate(recording_path.c_str());
-    if (!ctrl) {
-        return nullptr;
-    }
-    return new ReplayControllerImpl(ctrl, true);
-}
-
-void ReplayControllerImpl::init_proto(maajs::ObjectType, maajs::FunctionType)
-{
-}
-
-maajs::ValueType load_replay_controller(maajs::EnvType env)
-{
-    maajs::FunctionType ctor;
-    maajs::NativeClass<ReplayControllerImpl>::init<ControllerImpl>(env, ctor, &ExtContext::get(env)->controllerCtor);
-    ExtContext::get(env)->replayControllerCtor = maajs::PersistentFunction(ctor);
-    return ctor;
-}
-
-RecordControllerImpl* RecordControllerImpl::ctor(const maajs::CallbackInfo& info)
-{
-    auto [inner_ctrl, recording_path] = maajs::UnWrapArgs<RecordControllerCtorParam, void>(info);
-    if (!inner_ctrl || !inner_ctrl->controller) {
-        return nullptr;
-    }
-    auto ctrl = MaaRecordControllerCreate(inner_ctrl->controller, recording_path.c_str());
-    if (!ctrl) {
-        return nullptr;
-    }
-    return new RecordControllerImpl(ctrl, true);
-}
-
-void RecordControllerImpl::init_proto(maajs::ObjectType, maajs::FunctionType)
-{
-}
-
-maajs::ValueType load_record_controller(maajs::EnvType env)
-{
-    maajs::FunctionType ctor;
-    maajs::NativeClass<RecordControllerImpl>::init<ControllerImpl>(env, ctor, &ExtContext::get(env)->controllerCtor);
-    ExtContext::get(env)->recordControllerCtor = maajs::PersistentFunction(ctor);
+    maajs::NativeClass<HarmonyOSControllerImpl>::init<ControllerImpl>(env, ctor, &ExtContext::get(env)->controllerCtor);
+    ExtContext::get(env)->harmonyosControllerCtor = maajs::PersistentFunction(ctor);
     return ctor;
 }
 
@@ -935,164 +956,6 @@ maajs::ValueType load_gamepad_controller(maajs::EnvType env)
     maajs::FunctionType ctor;
     maajs::NativeClass<GamepadControllerImpl>::init<ControllerImpl>(env, ctor, &ExtContext::get(env)->controllerCtor);
     ExtContext::get(env)->gamepadControllerCtor = maajs::PersistentFunction(ctor);
-    return ctor;
-}
-
-WlRootsControllerImpl* WlRootsControllerImpl::ctor(const maajs::CallbackInfo& info)
-{
-    auto [wlr_socket_path, use_win32_vk_code] = maajs::UnWrapArgs<WlRootsControllerCtorParam, void>(info);
-    auto ctrl = MaaWlRootsControllerCreate(wlr_socket_path.c_str(), use_win32_vk_code.value_or(false));
-    if (!ctrl) {
-        return nullptr;
-    }
-    return new WlRootsControllerImpl(ctrl, true);
-}
-
-maajs::PromiseType WlRootsControllerImpl::find(maajs::EnvType env)
-{
-    return LinuxControllerImpl::find_wlr_compositor(env);
-}
-
-maajs::PromiseType LinuxControllerImpl::find_wlr_compositor(maajs::EnvType env)
-{
-#ifdef MAA_JS_WITH_TOOLKIT
-    using Result = std::optional<std::vector<WlRootsCompositor>>;
-    auto worker = new maajs::AsyncWork<Result>(env, []() -> Result {
-        auto lst = MaaToolkitDesktopWindowListCreate();
-        if (!MaaToolkitDesktopWindowFindAll(lst)) {
-            MaaToolkitDesktopWindowListDestroy(lst);
-            return std::nullopt;
-        }
-
-        std::vector<WlRootsCompositor> result;
-        auto size = MaaToolkitDesktopWindowListSize(lst);
-        result.reserve(size);
-        for (size_t i = 0; i < size; i++) {
-            auto dev = MaaToolkitDesktopWindowListAt(lst, i);
-            result.push_back(
-                std::make_tuple(
-                    reinterpret_cast<uint64_t>(MaaToolkitDesktopWindowGetHandle(dev)),
-                    std::string(MaaToolkitDesktopWindowGetClassName(dev)),
-                    std::string(MaaToolkitDesktopWindowGetWindowName(dev))));
-        }
-        MaaToolkitDesktopWindowListDestroy(lst);
-
-        return result;
-    });
-    worker->Queue();
-    return worker->Promise();
-#else
-    std::ignore = env;
-    throw_toolkit_unavailable("LinuxController.find_wlr_compositor");
-#endif
-}
-
-maajs::PromiseType LinuxControllerImpl::find_gamescope_instances(maajs::EnvType env)
-{
-#ifdef MAA_JS_WITH_TOOLKIT
-    using Result = std::optional<std::vector<GamescopeInstance>>;
-    auto worker = new maajs::AsyncWork<Result>(env, []() -> Result {
-        auto lst = MaaToolkitGamescopeInstanceListCreate();
-        if (!MaaToolkitGamescopeInstanceFindAll(lst)) {
-            MaaToolkitGamescopeInstanceListDestroy(lst);
-            return std::nullopt;
-        }
-
-        std::vector<GamescopeInstance> result;
-        auto size = MaaToolkitGamescopeInstanceListSize(lst);
-        result.reserve(size);
-        for (size_t i = 0; i < size; i++) {
-            auto instance = MaaToolkitGamescopeInstanceListAt(lst, i);
-            result.push_back(
-                std::make_tuple(
-                    MaaToolkitGamescopeInstanceGetDisplayNo(instance),
-                    MaaToolkitGamescopeInstanceGetPipeWireNodeId(instance),
-                    std::string(MaaToolkitGamescopeInstanceGetEisSocketPath(instance))));
-        }
-        MaaToolkitGamescopeInstanceListDestroy(lst);
-
-        return result;
-    });
-    worker->Queue();
-    return worker->Promise();
-#else
-    std::ignore = env;
-    throw_toolkit_unavailable("LinuxController.find_gamescope_instances");
-#endif
-}
-
-KWinControllerImpl* KWinControllerImpl::ctor(const maajs::CallbackInfo& info)
-{
-    auto [device_node, screen_width, screen_height, use_win32_vk_code] = maajs::UnWrapArgs<KWinControllerCtorParam, void>(info);
-    auto ctrl = MaaKWinControllerCreate(device_node.c_str(), screen_width, screen_height, use_win32_vk_code.value_or(false));
-    if (!ctrl) {
-        return nullptr;
-    }
-    return new KWinControllerImpl(ctrl, true);
-}
-
-void KWinControllerImpl::init_proto(maajs::ObjectType, maajs::FunctionType)
-{
-}
-
-maajs::ValueType load_kwin_controller(maajs::EnvType env)
-{
-    maajs::FunctionType ctor;
-    maajs::NativeClass<KWinControllerImpl>::init<ControllerImpl>(env, ctor, &ExtContext::get(env)->controllerCtor);
-    ExtContext::get(env)->kwinControllerCtor = maajs::PersistentFunction(ctor);
-    return ctor;
-}
-
-LinuxControllerImpl* LinuxControllerImpl::ctor(const maajs::CallbackInfo& info)
-{
-    auto [config_json] = maajs::UnWrapArgs<LinuxControllerCtorParam, void>(info);
-    auto ctrl = MaaLinuxControllerCreate(config_json.c_str());
-    if (!ctrl) {
-        return nullptr;
-    }
-    return new LinuxControllerImpl(ctrl, true);
-}
-
-maajs::ValueType LinuxControllerImpl::create_portal_helper(maajs::EnvType env)
-{
-#ifdef MAA_JS_WITH_TOOLKIT
-    return maajs::CallCtorHelper(*ExtContext::get(env)->portalHelperCtor);
-#else
-    std::ignore = env;
-    throw_toolkit_unavailable("LinuxController.create_portal_helper");
-#endif
-}
-
-void LinuxControllerImpl::init_proto(maajs::ObjectType, maajs::FunctionType ctor)
-{
-    MAA_BIND_FUNC(ctor, "find_wlr_compositor", find_wlr_compositor);
-    MAA_BIND_FUNC(ctor, "find_gamescope_instances", find_gamescope_instances);
-    MAA_BIND_FUNC(ctor, "create_portal_helper", create_portal_helper);
-}
-
-maajs::ValueType load_linux_controller(maajs::EnvType env)
-{
-    maajs::FunctionType ctor;
-    maajs::NativeClass<LinuxControllerImpl>::init<ControllerImpl>(env, ctor, &ExtContext::get(env)->controllerCtor);
-    ExtContext::get(env)->linuxControllerCtor = maajs::PersistentFunction(ctor);
-#ifdef MAA_JS_WITH_TOOLKIT
-    maajs::FunctionType helper_ctor;
-    maajs::NativeClass<PortalHelperImpl>::init(env, helper_ctor);
-    ExtContext::get(env)->portalHelperCtor = maajs::PersistentFunction(helper_ctor);
-#endif
-    return ctor;
-}
-
-void WlRootsControllerImpl::init_proto(maajs::ObjectType, maajs::FunctionType ctor)
-{
-    MAA_BIND_FUNC(ctor, "find", find);
-}
-
-maajs::ValueType load_wlroots_controller(maajs::EnvType env)
-{
-    maajs::FunctionType ctor;
-    maajs::NativeClass<WlRootsControllerImpl>::init<ControllerImpl>(env, ctor, &ExtContext::get(env)->controllerCtor);
-    ExtContext::get(env)->wlrootsControllerCtor = maajs::PersistentFunction(ctor);
     return ctor;
 }
 
@@ -1225,5 +1088,142 @@ maajs::ValueType load_custom_controller(maajs::EnvType env)
     maajs::FunctionType ctor;
     maajs::NativeClass<CustomControllerImpl>::init<ControllerImpl>(env, ctor, &ExtContext::get(env)->controllerCtor);
     ExtContext::get(env)->customControllerCtor = maajs::PersistentFunction(ctor);
+    return ctor;
+}
+
+IpcControllerImpl* IpcControllerImpl::ctor(const maajs::CallbackInfo& info)
+{
+    auto [connection] = maajs::UnWrapArgs<std::tuple<std::string>, void>(info);
+    if (connection.find('\0') != std::string::npos) {
+        throw maajs::MaaError { "connection contains a NUL character" };
+    }
+    auto* ctrl = MaaIpcControllerCreate(connection.c_str());
+    return ctrl ? new IpcControllerImpl(ctrl, true) : nullptr;
+}
+
+maajs::ValueType load_ipc_controller(maajs::EnvType env)
+{
+    maajs::FunctionType ctor;
+    maajs::NativeClass<IpcControllerImpl>::init<ControllerImpl>(env, ctor, &ExtContext::get(env)->controllerCtor);
+    ExtContext::get(env)->ipcControllerCtor = maajs::PersistentFunction(ctor);
+    return ctor;
+}
+
+DbgControllerImpl* DbgControllerImpl::ctor(const maajs::CallbackInfo& info)
+{
+    auto [read_path] = maajs::UnWrapArgs<DbgControllerCtorParam, void>(info);
+    auto ctrl = MaaDbgControllerCreate(read_path.c_str());
+    if (!ctrl) {
+        return nullptr;
+    }
+    return new DbgControllerImpl(ctrl, true);
+}
+
+void DbgControllerImpl::init_proto(maajs::ObjectType, maajs::FunctionType)
+{
+}
+
+maajs::ValueType load_dbg_controller(maajs::EnvType env)
+{
+    maajs::FunctionType ctor;
+    maajs::NativeClass<DbgControllerImpl>::init<ControllerImpl>(env, ctor, &ExtContext::get(env)->controllerCtor);
+    ExtContext::get(env)->dbgControllerCtor = maajs::PersistentFunction(ctor);
+    return ctor;
+}
+
+RecordControllerImpl* RecordControllerImpl::ctor(const maajs::CallbackInfo& info)
+{
+    auto [inner_ctrl, recording_path] = maajs::UnWrapArgs<RecordControllerCtorParam, void>(info);
+    if (!inner_ctrl || !inner_ctrl->controller) {
+        return nullptr;
+    }
+    auto ctrl = MaaRecordControllerCreate(inner_ctrl->controller, recording_path.c_str());
+    if (!ctrl) {
+        return nullptr;
+    }
+    return new RecordControllerImpl(ctrl, true);
+}
+
+void RecordControllerImpl::init_proto(maajs::ObjectType, maajs::FunctionType)
+{
+}
+
+maajs::ValueType load_record_controller(maajs::EnvType env)
+{
+    maajs::FunctionType ctor;
+    maajs::NativeClass<RecordControllerImpl>::init<ControllerImpl>(env, ctor, &ExtContext::get(env)->controllerCtor);
+    ExtContext::get(env)->recordControllerCtor = maajs::PersistentFunction(ctor);
+    return ctor;
+}
+
+ReplayControllerImpl* ReplayControllerImpl::ctor(const maajs::CallbackInfo& info)
+{
+    auto [recording_path] = maajs::UnWrapArgs<ReplayControllerCtorParam, void>(info);
+    auto ctrl = MaaReplayControllerCreate(recording_path.c_str());
+    if (!ctrl) {
+        return nullptr;
+    }
+    return new ReplayControllerImpl(ctrl, true);
+}
+
+void ReplayControllerImpl::init_proto(maajs::ObjectType, maajs::FunctionType)
+{
+}
+
+maajs::ValueType load_replay_controller(maajs::EnvType env)
+{
+    maajs::FunctionType ctor;
+    maajs::NativeClass<ReplayControllerImpl>::init<ControllerImpl>(env, ctor, &ExtContext::get(env)->controllerCtor);
+    ExtContext::get(env)->replayControllerCtor = maajs::PersistentFunction(ctor);
+    return ctor;
+}
+
+WlRootsControllerImpl* WlRootsControllerImpl::ctor(const maajs::CallbackInfo& info)
+{
+    auto [wlr_socket_path, use_win32_vk_code] = maajs::UnWrapArgs<WlRootsControllerCtorParam, void>(info);
+    auto ctrl = MaaWlRootsControllerCreate(wlr_socket_path.c_str(), use_win32_vk_code.value_or(false));
+    if (!ctrl) {
+        return nullptr;
+    }
+    return new WlRootsControllerImpl(ctrl, true);
+}
+
+maajs::PromiseType WlRootsControllerImpl::find(maajs::EnvType env)
+{
+    return LinuxControllerImpl::find_wlr_compositor(env);
+}
+
+void WlRootsControllerImpl::init_proto(maajs::ObjectType, maajs::FunctionType ctor)
+{
+    MAA_BIND_FUNC(ctor, "find", find);
+}
+
+maajs::ValueType load_wlroots_controller(maajs::EnvType env)
+{
+    maajs::FunctionType ctor;
+    maajs::NativeClass<WlRootsControllerImpl>::init<ControllerImpl>(env, ctor, &ExtContext::get(env)->controllerCtor);
+    ExtContext::get(env)->wlrootsControllerCtor = maajs::PersistentFunction(ctor);
+    return ctor;
+}
+
+KWinControllerImpl* KWinControllerImpl::ctor(const maajs::CallbackInfo& info)
+{
+    auto [device_node, screen_width, screen_height, use_win32_vk_code] = maajs::UnWrapArgs<KWinControllerCtorParam, void>(info);
+    auto ctrl = MaaKWinControllerCreate(device_node.c_str(), screen_width, screen_height, use_win32_vk_code.value_or(false));
+    if (!ctrl) {
+        return nullptr;
+    }
+    return new KWinControllerImpl(ctrl, true);
+}
+
+void KWinControllerImpl::init_proto(maajs::ObjectType, maajs::FunctionType)
+{
+}
+
+maajs::ValueType load_kwin_controller(maajs::EnvType env)
+{
+    maajs::FunctionType ctor;
+    maajs::NativeClass<KWinControllerImpl>::init<ControllerImpl>(env, ctor, &ExtContext::get(env)->controllerCtor);
+    ExtContext::get(env)->kwinControllerCtor = maajs::PersistentFunction(ctor);
     return ctor;
 }
