@@ -108,25 +108,68 @@ struct AdbControllerImpl : public ControllerImpl
     static void init_proto(maajs::ObjectType proto, maajs::FunctionType ctor);
 };
 
-using HarmonyOSDevice =
-    std::tuple<std::string, std::string, std::string, MaaHarmonyOSScreencapMethod, MaaHarmonyOSInputMethod, std::string>;
-using HarmonyOSControllerCtorParam = std::tuple<
-    std::string,
-    std::string,
-    maajs::OptionalParam<MaaHarmonyOSScreencapMethod>,
-    maajs::OptionalParam<MaaHarmonyOSInputMethod>,
-    maajs::OptionalParam<std::string>,
-    maajs::OptionalParam<std::string>>;
+using Win32Device = std::tuple<uintptr_t, std::string, std::string>;
+using Win32ControllerCtorParam = std::tuple<std::optional<uintptr_t>, MaaWin32ScreencapMethod, MaaWin32InputMethod, MaaWin32InputMethod>;
 
-struct HarmonyOSControllerImpl : public ControllerImpl
+struct Win32ControllerImpl : public ControllerImpl
 {
     using ControllerImpl::ControllerImpl;
 
-    constexpr static char name[] = "HarmonyOSController";
+    static maajs::PromiseType find(maajs::EnvType env);
 
-    static maajs::PromiseType find(maajs::EnvType env, maajs::OptionalParam<std::string> hdc);
+    static maajs::PromiseType start_child_session_provider(maajs::EnvType env);
 
-    static HarmonyOSControllerImpl* ctor(const maajs::CallbackInfo&);
+    constexpr static char name[] = "Win32Controller";
+
+    static Win32ControllerImpl* ctor(const maajs::CallbackInfo&);
+    static void init_proto(maajs::ObjectType proto, maajs::FunctionType ctor);
+};
+
+using PlayCoverControllerCtorParam = std::tuple<std::string, std::string>;
+
+struct PlayCoverControllerImpl : public ControllerImpl
+{
+    using ControllerImpl::ControllerImpl;
+
+    constexpr static char name[] = "PlayCoverController";
+
+    static PlayCoverControllerImpl* ctor(const maajs::CallbackInfo&);
+    static void init_proto(maajs::ObjectType proto, maajs::FunctionType ctor);
+};
+
+using MacOSDevice = std::tuple<uintptr_t, std::string, std::string>;
+using MacOSControllerCtorParam = std::tuple<uint32_t, MaaMacOSScreencapMethod, MaaMacOSInputMethod>;
+
+struct MacOSControllerImpl : public ControllerImpl
+{
+    using ControllerImpl::ControllerImpl;
+
+    static maajs::PromiseType find(maajs::EnvType env);
+
+    constexpr static char name[] = "MacOSController";
+
+    static MacOSControllerImpl* ctor(const maajs::CallbackInfo&);
+    static void init_proto(maajs::ObjectType proto, maajs::FunctionType ctor);
+};
+
+using WlRootsCompositor = std::tuple<uint64_t, std::string, std::string>;
+using GamescopeInstance = std::tuple<uint32_t, uint32_t, std::string>;
+
+using LinuxControllerCtorParam = std::tuple<std::string>;
+
+struct LinuxControllerImpl : public ControllerImpl
+{
+    using ControllerImpl::ControllerImpl;
+
+    static maajs::PromiseType find_wlr_compositor(maajs::EnvType env);
+
+    static maajs::PromiseType find_gamescope_instances(maajs::EnvType env);
+
+    static maajs::ValueType create_portal_helper(maajs::EnvType env);
+
+    constexpr static char name[] = "LinuxController";
+
+    static LinuxControllerImpl* ctor(const maajs::CallbackInfo&);
     static void init_proto(maajs::ObjectType proto, maajs::FunctionType ctor);
 };
 
@@ -168,93 +211,25 @@ struct IOSControllerImpl : public ControllerImpl
     static void init_proto(maajs::ObjectType proto, maajs::FunctionType ctor);
 };
 
-struct IpcControllerImpl : public ControllerImpl
-{
-    using ControllerImpl::ControllerImpl;
-    constexpr static char name[] = "IpcController";
+using HarmonyOSDevice =
+    std::tuple<std::string, std::string, std::string, MaaHarmonyOSScreencapMethod, MaaHarmonyOSInputMethod, std::string>;
+using HarmonyOSControllerCtorParam = std::tuple<
+    std::string,
+    std::string,
+    maajs::OptionalParam<MaaHarmonyOSScreencapMethod>,
+    maajs::OptionalParam<MaaHarmonyOSInputMethod>,
+    maajs::OptionalParam<std::string>,
+    maajs::OptionalParam<std::string>>;
 
-    static IpcControllerImpl* ctor(const maajs::CallbackInfo&);
-
-    static void init_proto(maajs::ObjectType, maajs::FunctionType) {}
-};
-
-using Win32Device = std::tuple<uintptr_t, std::string, std::string>;
-using Win32ControllerCtorParam = std::tuple<std::optional<uintptr_t>, MaaWin32ScreencapMethod, MaaWin32InputMethod, MaaWin32InputMethod>;
-
-struct Win32ControllerImpl : public ControllerImpl
+struct HarmonyOSControllerImpl : public ControllerImpl
 {
     using ControllerImpl::ControllerImpl;
 
-    static maajs::PromiseType find(maajs::EnvType env);
+    constexpr static char name[] = "HarmonyOSController";
 
-    static maajs::PromiseType start_child_session_provider(maajs::EnvType env);
+    static maajs::PromiseType find(maajs::EnvType env, maajs::OptionalParam<std::string> hdc);
 
-    constexpr static char name[] = "Win32Controller";
-
-    static Win32ControllerImpl* ctor(const maajs::CallbackInfo&);
-    static void init_proto(maajs::ObjectType proto, maajs::FunctionType ctor);
-};
-
-using MacOSDevice = std::tuple<uintptr_t, std::string, std::string>;
-using MacOSControllerCtorParam = std::tuple<uint32_t, MaaMacOSScreencapMethod, MaaMacOSInputMethod>;
-
-struct MacOSControllerImpl : public ControllerImpl
-{
-    using ControllerImpl::ControllerImpl;
-
-    static maajs::PromiseType find(maajs::EnvType env);
-
-    constexpr static char name[] = "MacOSController";
-
-    static MacOSControllerImpl* ctor(const maajs::CallbackInfo&);
-    static void init_proto(maajs::ObjectType proto, maajs::FunctionType ctor);
-};
-
-using PlayCoverControllerCtorParam = std::tuple<std::string, std::string>;
-
-struct PlayCoverControllerImpl : public ControllerImpl
-{
-    using ControllerImpl::ControllerImpl;
-
-    constexpr static char name[] = "PlayCoverController";
-
-    static PlayCoverControllerImpl* ctor(const maajs::CallbackInfo&);
-    static void init_proto(maajs::ObjectType proto, maajs::FunctionType ctor);
-};
-
-using DbgControllerCtorParam = std::tuple<std::string>;
-
-struct DbgControllerImpl : public ControllerImpl
-{
-    using ControllerImpl::ControllerImpl;
-
-    constexpr static char name[] = "DbgController";
-
-    static DbgControllerImpl* ctor(const maajs::CallbackInfo&);
-    static void init_proto(maajs::ObjectType proto, maajs::FunctionType ctor);
-};
-
-using ReplayControllerCtorParam = std::tuple<std::string>;
-
-struct ReplayControllerImpl : public ControllerImpl
-{
-    using ControllerImpl::ControllerImpl;
-
-    constexpr static char name[] = "ReplayController";
-
-    static ReplayControllerImpl* ctor(const maajs::CallbackInfo&);
-    static void init_proto(maajs::ObjectType proto, maajs::FunctionType ctor);
-};
-
-using RecordControllerCtorParam = std::tuple<maajs::NativeObject<ControllerImpl>, std::string>;
-
-struct RecordControllerImpl : public ControllerImpl
-{
-    using ControllerImpl::ControllerImpl;
-
-    constexpr static char name[] = "RecordController";
-
-    static RecordControllerImpl* ctor(const maajs::CallbackInfo&);
+    static HarmonyOSControllerImpl* ctor(const maajs::CallbackInfo&);
     static void init_proto(maajs::ObjectType proto, maajs::FunctionType ctor);
 };
 
@@ -267,53 +242,6 @@ struct GamepadControllerImpl : public ControllerImpl
     constexpr static char name[] = "GamepadController";
 
     static GamepadControllerImpl* ctor(const maajs::CallbackInfo&);
-    static void init_proto(maajs::ObjectType proto, maajs::FunctionType ctor);
-};
-
-using WlRootsCompositor = std::tuple<uint64_t, std::string, std::string>;
-using WlRootsControllerCtorParam = std::tuple<std::string, maajs::OptionalParam<bool>>;
-
-using GamescopeInstance = std::tuple<uint32_t, uint32_t, std::string>;
-
-struct WlRootsControllerImpl : public ControllerImpl
-{
-    using ControllerImpl::ControllerImpl;
-
-    static maajs::PromiseType find(maajs::EnvType env);
-
-    constexpr static char name[] = "WlRootsController";
-
-    static WlRootsControllerImpl* ctor(const maajs::CallbackInfo&);
-    static void init_proto(maajs::ObjectType proto, maajs::FunctionType ctor);
-};
-
-using KWinControllerCtorParam = std::tuple<std::string, int, int, maajs::OptionalParam<bool>>;
-
-struct KWinControllerImpl : public ControllerImpl
-{
-    using ControllerImpl::ControllerImpl;
-
-    constexpr static char name[] = "KWinController";
-
-    static KWinControllerImpl* ctor(const maajs::CallbackInfo&);
-    static void init_proto(maajs::ObjectType proto, maajs::FunctionType ctor);
-};
-
-using LinuxControllerCtorParam = std::tuple<std::string>;
-
-struct LinuxControllerImpl : public ControllerImpl
-{
-    using ControllerImpl::ControllerImpl;
-
-    static maajs::PromiseType find_wlr_compositor(maajs::EnvType env);
-
-    static maajs::PromiseType find_gamescope_instances(maajs::EnvType env);
-
-    static maajs::ValueType create_portal_helper(maajs::EnvType env);
-
-    constexpr static char name[] = "LinuxController";
-
-    static LinuxControllerImpl* ctor(const maajs::CallbackInfo&);
     static void init_proto(maajs::ObjectType proto, maajs::FunctionType ctor);
 };
 
@@ -343,5 +271,77 @@ struct CustomControllerImpl : public ControllerImpl
 
     virtual void gc_mark(maajs::NativeMarkerFunc marker) override;
     static CustomControllerImpl* ctor(const maajs::CallbackInfo&);
+    static void init_proto(maajs::ObjectType proto, maajs::FunctionType ctor);
+};
+
+struct IpcControllerImpl : public ControllerImpl
+{
+    using ControllerImpl::ControllerImpl;
+    constexpr static char name[] = "IpcController";
+
+    static IpcControllerImpl* ctor(const maajs::CallbackInfo&);
+
+    static void init_proto(maajs::ObjectType, maajs::FunctionType) {}
+};
+
+using DbgControllerCtorParam = std::tuple<std::string>;
+
+struct DbgControllerImpl : public ControllerImpl
+{
+    using ControllerImpl::ControllerImpl;
+
+    constexpr static char name[] = "DbgController";
+
+    static DbgControllerImpl* ctor(const maajs::CallbackInfo&);
+    static void init_proto(maajs::ObjectType proto, maajs::FunctionType ctor);
+};
+
+using RecordControllerCtorParam = std::tuple<maajs::NativeObject<ControllerImpl>, std::string>;
+
+struct RecordControllerImpl : public ControllerImpl
+{
+    using ControllerImpl::ControllerImpl;
+
+    constexpr static char name[] = "RecordController";
+
+    static RecordControllerImpl* ctor(const maajs::CallbackInfo&);
+    static void init_proto(maajs::ObjectType proto, maajs::FunctionType ctor);
+};
+
+using ReplayControllerCtorParam = std::tuple<std::string>;
+
+struct ReplayControllerImpl : public ControllerImpl
+{
+    using ControllerImpl::ControllerImpl;
+
+    constexpr static char name[] = "ReplayController";
+
+    static ReplayControllerImpl* ctor(const maajs::CallbackInfo&);
+    static void init_proto(maajs::ObjectType proto, maajs::FunctionType ctor);
+};
+
+using WlRootsControllerCtorParam = std::tuple<std::string, maajs::OptionalParam<bool>>;
+
+struct WlRootsControllerImpl : public ControllerImpl
+{
+    using ControllerImpl::ControllerImpl;
+
+    static maajs::PromiseType find(maajs::EnvType env);
+
+    constexpr static char name[] = "WlRootsController";
+
+    static WlRootsControllerImpl* ctor(const maajs::CallbackInfo&);
+    static void init_proto(maajs::ObjectType proto, maajs::FunctionType ctor);
+};
+
+using KWinControllerCtorParam = std::tuple<std::string, int, int, maajs::OptionalParam<bool>>;
+
+struct KWinControllerImpl : public ControllerImpl
+{
+    using ControllerImpl::ControllerImpl;
+
+    constexpr static char name[] = "KWinController";
+
+    static KWinControllerImpl* ctor(const maajs::CallbackInfo&);
     static void init_proto(maajs::ObjectType proto, maajs::FunctionType ctor);
 };

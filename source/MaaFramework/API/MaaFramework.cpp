@@ -47,6 +47,131 @@ MaaController* MaaAdbControllerCreate(
     return new MAA_CTRL_NS::ControllerAgent(std::move(control_unit));
 }
 
+MaaController* MaaWin32ControllerCreate(
+    void* hWnd,
+    MaaWin32ScreencapMethod screencap_method,
+    MaaWin32InputMethod mouse_method,
+    MaaWin32InputMethod keyboard_method)
+{
+    LogFunc << VAR_VOIDP(hWnd) << VAR(screencap_method) << VAR(mouse_method) << VAR(keyboard_method);
+
+#ifndef _WIN32
+
+    LogError << "This API " << __FUNCTION__ << " is only available on Windows";
+    return nullptr;
+
+#else
+
+    auto control_unit = MAA_NS::Win32ControlUnitLibraryHolder::create_control_unit(hWnd, screencap_method, mouse_method, keyboard_method);
+
+    if (!control_unit) {
+        LogError << "Failed to create control unit";
+        return nullptr;
+    }
+
+    return new MAA_CTRL_NS::ControllerAgent(std::move(control_unit));
+#endif
+}
+
+MaaController* MaaPlayCoverControllerCreate(const char* address, const char* uuid)
+{
+    LogFunc << VAR(address) << VAR(uuid);
+
+    if (!address) {
+        LogError << "address is null";
+        return nullptr;
+    }
+
+    if (!uuid) {
+        LogError << "uuid is null";
+        return nullptr;
+    }
+
+    auto control_unit = MAA_NS::PlayCoverControlUnitLibraryHolder::create_control_unit(address, uuid);
+
+    if (!control_unit) {
+        LogError << "Failed to create control unit";
+        return nullptr;
+    }
+
+    return new MAA_CTRL_NS::ControllerAgent(std::move(control_unit));
+}
+
+MaaController* MaaMacOSControllerCreate(uint32_t window_id, MaaMacOSScreencapMethod screencap_method, MaaMacOSInputMethod input_method)
+{
+    LogFunc << VAR(window_id) << VAR(screencap_method) << VAR(input_method);
+
+#ifndef __APPLE__
+
+    LogError << "This API " << __FUNCTION__ << " is only available on macOS";
+    return nullptr;
+
+#else
+
+    auto control_unit = MAA_NS::MacOSControlUnitLibraryHolder::create_control_unit(window_id, screencap_method, input_method);
+
+    if (!control_unit) {
+        LogError << "Failed to create control unit";
+        return nullptr;
+    }
+
+    return new MAA_CTRL_NS::ControllerAgent(std::move(control_unit));
+#endif
+}
+
+MaaController* MaaLinuxControllerCreate(const char* config_json)
+{
+    LogFunc << VAR(config_json);
+
+#ifndef __linux__
+
+    LogError << "This API " << __FUNCTION__ << " is only available on Linux";
+    return nullptr;
+
+#else
+
+    auto control_unit = MAA_NS::LinuxControlUnitLibraryHolder::create_control_unit(config_json);
+
+    if (!control_unit) {
+        LogError << "Failed to create control unit";
+        return nullptr;
+    }
+
+    return new MAA_CTRL_NS::ControllerAgent(std::move(control_unit));
+#endif
+}
+
+MaaController* MaaBrowserControllerCreate(const char* target_id, const MaaBrowserConnection* connection, MaaBrowserInputMethod input_method)
+{
+    auto unit = MAA_NS::BrowserControlUnitLibraryHolder::create_control_unit(target_id, connection, input_method);
+    return unit ? new MAA_CTRL_NS::ControllerAgent(std::move(unit)) : nullptr;
+}
+
+MaaController* MaaIOSControllerCreate(
+    const char* udid,
+    MaaIOSScreencapMethod screencap_methods,
+    MaaIOSConnectionMethod connection_method,
+    const char* config_json)
+{
+    const char* selected_udid = udid ? udid : "";
+    LogFunc << VAR(selected_udid) << VAR(screencap_methods) << VAR(connection_method);
+
+    if (!udid || !*udid) {
+        LogError << "iOS device UDID is required";
+        return nullptr;
+    }
+
+    auto control_unit =
+        MAA_NS::IOSControlUnitLibraryHolder::create_control_unit(selected_udid, screencap_methods, connection_method, config_json);
+
+    if (!control_unit) {
+        LogError << "Failed to create control unit";
+        return nullptr;
+    }
+
+    return new MAA_CTRL_NS::ControllerAgent(std::move(control_unit));
+}
+
 MaaController* MaaHarmonyOSControllerCreate(
     const char* hdc_path,
     const char* hdc_serial,
@@ -89,85 +214,6 @@ MaaController* MaaHarmonyOSControllerCreate(
     return new MAA_CTRL_NS::ControllerAgent(std::move(control_unit));
 }
 
-MaaController* MaaBrowserControllerCreate(const char* target_id, const MaaBrowserConnection* connection, MaaBrowserInputMethod input_method)
-{
-    auto unit = MAA_NS::BrowserControlUnitLibraryHolder::create_control_unit(target_id, connection, input_method);
-    return unit ? new MAA_CTRL_NS::ControllerAgent(std::move(unit)) : nullptr;
-}
-
-MaaController* MaaIOSControllerCreate(
-    const char* udid,
-    MaaIOSScreencapMethod screencap_methods,
-    MaaIOSConnectionMethod connection_method,
-    const char* config_json)
-{
-    const char* selected_udid = udid ? udid : "";
-    LogFunc << VAR(selected_udid) << VAR(screencap_methods) << VAR(connection_method);
-
-    if (!udid || !*udid) {
-        LogError << "iOS device UDID is required";
-        return nullptr;
-    }
-
-    auto control_unit =
-        MAA_NS::IOSControlUnitLibraryHolder::create_control_unit(selected_udid, screencap_methods, connection_method, config_json);
-
-    if (!control_unit) {
-        LogError << "Failed to create control unit";
-        return nullptr;
-    }
-
-    return new MAA_CTRL_NS::ControllerAgent(std::move(control_unit));
-}
-
-MaaController* MaaWin32ControllerCreate(
-    void* hWnd,
-    MaaWin32ScreencapMethod screencap_method,
-    MaaWin32InputMethod mouse_method,
-    MaaWin32InputMethod keyboard_method)
-{
-    LogFunc << VAR_VOIDP(hWnd) << VAR(screencap_method) << VAR(mouse_method) << VAR(keyboard_method);
-
-#ifndef _WIN32
-
-    LogError << "This API " << __FUNCTION__ << " is only available on Windows";
-    return nullptr;
-
-#else
-
-    auto control_unit = MAA_NS::Win32ControlUnitLibraryHolder::create_control_unit(hWnd, screencap_method, mouse_method, keyboard_method);
-
-    if (!control_unit) {
-        LogError << "Failed to create control unit";
-        return nullptr;
-    }
-
-    return new MAA_CTRL_NS::ControllerAgent(std::move(control_unit));
-#endif
-}
-
-MaaController* MaaMacOSControllerCreate(uint32_t window_id, MaaMacOSScreencapMethod screencap_method, MaaMacOSInputMethod input_method)
-{
-    LogFunc << VAR(window_id) << VAR(screencap_method) << VAR(input_method);
-
-#ifndef __APPLE__
-
-    LogError << "This API " << __FUNCTION__ << " is only available on macOS";
-    return nullptr;
-
-#else
-
-    auto control_unit = MAA_NS::MacOSControlUnitLibraryHolder::create_control_unit(window_id, screencap_method, input_method);
-
-    if (!control_unit) {
-        LogError << "Failed to create control unit";
-        return nullptr;
-    }
-
-    return new MAA_CTRL_NS::ControllerAgent(std::move(control_unit));
-#endif
-}
-
 MaaController* MaaAndroidNativeControllerCreate(const char* config_json)
 {
     LogFunc << VAR(config_json);
@@ -194,15 +240,25 @@ MaaController* MaaAndroidNativeControllerCreate(const char* config_json)
 #endif
 }
 
-MaaController* MaaIpcControllerCreate(const char* connection)
+MaaController* MaaGamepadControllerCreate(void* hWnd, MaaGamepadType gamepad_type, MaaWin32ScreencapMethod screencap_method)
 {
-#ifdef MAA_WITH_IPC_CONTROLLER
-    auto unit = MAA_NS::IpcControlUnitLibraryHolder::create_control_unit(connection);
-    return unit ? new MAA_CTRL_NS::ControllerAgent(std::move(unit)) : nullptr;
-#else
-    std::ignore = connection;
-    LogError << "IPC controller support is disabled in this build";
+    LogFunc << VAR_VOIDP(hWnd) << VAR(gamepad_type) << VAR(screencap_method);
+
+#ifndef _WIN32
+
+    LogError << "This API " << __FUNCTION__ << " is only available on Windows";
     return nullptr;
+
+#else
+
+    auto control_unit = MAA_NS::GamepadControlUnitLibraryHolder::create_control_unit(hWnd, gamepad_type, screencap_method);
+
+    if (!control_unit) {
+        LogError << "Failed to create control unit";
+        return nullptr;
+    }
+
+    return new MAA_CTRL_NS::ControllerAgent(std::move(control_unit));
 #endif
 }
 
@@ -261,6 +317,18 @@ MaaController* MaaCustomControllerCreateFromLibrary(const char* library_path, co
     return new MAA_CTRL_NS::ControllerAgent(std::move(control_unit));
 }
 
+MaaController* MaaIpcControllerCreate(const char* connection)
+{
+#ifdef MAA_WITH_IPC_CONTROLLER
+    auto unit = MAA_NS::IpcControlUnitLibraryHolder::create_control_unit(connection);
+    return unit ? new MAA_CTRL_NS::ControllerAgent(std::move(unit)) : nullptr;
+#else
+    std::ignore = connection;
+    LogError << "IPC controller support is disabled in this build";
+    return nullptr;
+#endif
+}
+
 MaaController* MaaDbgControllerCreate(const char* read_path)
 {
     LogFunc << VAR(read_path);
@@ -271,25 +339,6 @@ MaaController* MaaDbgControllerCreate(const char* read_path)
     }
 
     auto control_unit = MAA_NS::DbgControlUnitLibraryHolder::create_control_unit(read_path);
-
-    if (!control_unit) {
-        LogError << "Failed to create control unit";
-        return nullptr;
-    }
-
-    return new MAA_CTRL_NS::ControllerAgent(std::move(control_unit));
-}
-
-MaaController* MaaReplayControllerCreate(const char* recording_path)
-{
-    LogFunc << VAR(recording_path);
-
-    if (!recording_path) {
-        LogError << "recording_path is null";
-        return nullptr;
-    }
-
-    auto control_unit = MAA_NS::ReplayControlUnitLibraryHolder::create_control_unit(recording_path);
 
     if (!control_unit) {
         LogError << "Failed to create control unit";
@@ -334,21 +383,16 @@ MaaController* MaaRecordControllerCreate(MaaController* inner, const char* recor
     return new MAA_CTRL_NS::ControllerAgent(std::move(control_unit));
 }
 
-MaaController* MaaPlayCoverControllerCreate(const char* address, const char* uuid)
+MaaController* MaaReplayControllerCreate(const char* recording_path)
 {
-    LogFunc << VAR(address) << VAR(uuid);
+    LogFunc << VAR(recording_path);
 
-    if (!address) {
-        LogError << "address is null";
+    if (!recording_path) {
+        LogError << "recording_path is null";
         return nullptr;
     }
 
-    if (!uuid) {
-        LogError << "uuid is null";
-        return nullptr;
-    }
-
-    auto control_unit = MAA_NS::PlayCoverControlUnitLibraryHolder::create_control_unit(address, uuid);
+    auto control_unit = MAA_NS::ReplayControlUnitLibraryHolder::create_control_unit(recording_path);
 
     if (!control_unit) {
         LogError << "Failed to create control unit";
@@ -356,28 +400,6 @@ MaaController* MaaPlayCoverControllerCreate(const char* address, const char* uui
     }
 
     return new MAA_CTRL_NS::ControllerAgent(std::move(control_unit));
-}
-
-MaaController* MaaGamepadControllerCreate(void* hWnd, MaaGamepadType gamepad_type, MaaWin32ScreencapMethod screencap_method)
-{
-    LogFunc << VAR_VOIDP(hWnd) << VAR(gamepad_type) << VAR(screencap_method);
-
-#ifndef _WIN32
-
-    LogError << "This API " << __FUNCTION__ << " is only available on Windows";
-    return nullptr;
-
-#else
-
-    auto control_unit = MAA_NS::GamepadControlUnitLibraryHolder::create_control_unit(hWnd, gamepad_type, screencap_method);
-
-    if (!control_unit) {
-        LogError << "Failed to create control unit";
-        return nullptr;
-    }
-
-    return new MAA_CTRL_NS::ControllerAgent(std::move(control_unit));
-#endif
 }
 
 MaaController* MaaWlRootsControllerCreate(const char* wlr_socket_path, MaaBool use_win32_vk_code)
@@ -392,28 +414,6 @@ MaaController* MaaWlRootsControllerCreate(const char* wlr_socket_path, MaaBool u
 #else
 
     auto control_unit = MAA_NS::WlRootsControlUnitLibraryHolder::create_control_unit(wlr_socket_path, use_win32_vk_code);
-
-    if (!control_unit) {
-        LogError << "Failed to create control unit";
-        return nullptr;
-    }
-
-    return new MAA_CTRL_NS::ControllerAgent(std::move(control_unit));
-#endif
-}
-
-MaaController* MaaLinuxControllerCreate(const char* config_json)
-{
-    LogFunc << VAR(config_json);
-
-#ifndef __linux__
-
-    LogError << "This API " << __FUNCTION__ << " is only available on Linux";
-    return nullptr;
-
-#else
-
-    auto control_unit = MAA_NS::LinuxControlUnitLibraryHolder::create_control_unit(config_json);
 
     if (!control_unit) {
         LogError << "Failed to create control unit";

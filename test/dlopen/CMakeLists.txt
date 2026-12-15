@@ -20,8 +20,12 @@ if(WITH_ADB_CONTROLLER)
     target_compile_definitions(DlopenTesting PRIVATE WITH_ADB_CONTROLLER)
 endif()
 
-if(WITH_HARMONYOS_CONTROLLER)
-    target_compile_definitions(DlopenTesting PRIVATE WITH_HARMONYOS_CONTROLLER)
+if(WITH_WIN32_CONTROLLER)
+    target_compile_definitions(DlopenTesting PRIVATE WITH_WIN32_CONTROLLER)
+endif()
+
+if(WITH_PLAYCOVER_CONTROLLER)
+    target_compile_definitions(DlopenTesting PRIVATE WITH_PLAYCOVER_CONTROLLER)
 endif()
 
 if(WITH_BROWSER_CONTROLLER)
@@ -32,12 +36,16 @@ if(WITH_IOS_CONTROLLER)
     target_compile_definitions(DlopenTesting PRIVATE WITH_IOS_CONTROLLER)
 endif()
 
-if(WITH_WIN32_CONTROLLER)
-    target_compile_definitions(DlopenTesting PRIVATE WITH_WIN32_CONTROLLER)
+if(WITH_HARMONYOS_CONTROLLER)
+    target_compile_definitions(DlopenTesting PRIVATE WITH_HARMONYOS_CONTROLLER)
 endif()
 
-if(WITH_PLAYCOVER_CONTROLLER)
-    target_compile_definitions(DlopenTesting PRIVATE WITH_PLAYCOVER_CONTROLLER)
+if(WITH_GAMEPAD_CONTROLLER)
+    target_compile_definitions(DlopenTesting PRIVATE WITH_GAMEPAD_CONTROLLER)
+endif()
+
+if(WITH_CUSTOM_CONTROLLER)
+    target_compile_definitions(DlopenTesting PRIVATE WITH_CUSTOM_CONTROLLER)
 endif()
 
 if(WITH_DBG_CONTROLLER)
@@ -46,14 +54,6 @@ endif()
 
 if(WITH_REPLAY_CONTROLLER)
     target_compile_definitions(DlopenTesting PRIVATE WITH_REPLAY_CONTROLLER)
-endif()
-
-if(WITH_CUSTOM_CONTROLLER)
-    target_compile_definitions(DlopenTesting PRIVATE WITH_CUSTOM_CONTROLLER)
-endif()
-
-if(WITH_GAMEPAD_CONTROLLER)
-    target_compile_definitions(DlopenTesting PRIVATE WITH_GAMEPAD_CONTROLLER)
 endif()
 
 add_dependencies(DlopenTesting LibraryHolder)

@@ -12,19 +12,19 @@
 MAA_CTRL_UNIT_NS_BEGIN
 class ControlUnitAPI;
 class AdbControlUnitAPI;
-class HarmonyOSControlUnitAPI;
+class Win32ControlUnitAPI;
+class MacOSControlUnitAPI;
+class LinuxControlUnitAPI;
 class BrowserControlUnitAPI;
 class IOSControlUnitAPI;
 class IOSDeviceAPI;
-class Win32ControlUnitAPI;
-class MacOSControlUnitAPI;
+class HarmonyOSControlUnitAPI;
+class AndroidNativeControlUnitAPI;
 class GamepadControlUnitAPI;
 class CustomControlUnitAPI;
+class FullControlUnitAPI;
 class WlRootsControlUnitAPI;
 class KWinControlUnitAPI;
-class LinuxControlUnitAPI;
-class FullControlUnitAPI;
-class AndroidNativeControlUnitAPI;
 MAA_CTRL_UNIT_NS_END
 
 MAA_NS_BEGIN
@@ -47,22 +47,57 @@ private:
     inline static const std::string destroy_func_name_ = "MaaAdbControlUnitDestroy";
 };
 
-class HarmonyOSControlUnitLibraryHolder : public LibraryHolder<HarmonyOSControlUnitLibraryHolder>
+class Win32ControlUnitLibraryHolder : public LibraryHolder<Win32ControlUnitLibraryHolder>
 {
 public:
-    static std::shared_ptr<MAA_CTRL_UNIT_NS::HarmonyOSControlUnitAPI> create_control_unit(
-        const char* hdc_path,
-        const char* hdc_serial,
-        MaaHarmonyOSScreencapMethod screencap_methods,
-        MaaHarmonyOSInputMethod input_methods,
-        const char* config,
-        const char* agent_path);
+    static std::shared_ptr<MAA_CTRL_UNIT_NS::Win32ControlUnitAPI> create_control_unit(
+        void* hWnd,
+        MaaWin32ScreencapMethod screencap_method,
+        MaaWin32InputMethod mouse_method,
+        MaaWin32InputMethod keyboard_method);
 
 private:
-    inline static const std::filesystem::path libname_ = MAA_NS::path("MaaHarmonyOSControlUnit");
-    inline static const std::string version_func_name_ = "MaaHarmonyOSControlUnitGetVersion";
-    inline static const std::string create_func_name_ = "MaaHarmonyOSControlUnitCreate";
-    inline static const std::string destroy_func_name_ = "MaaHarmonyOSControlUnitDestroy";
+    inline static const std::filesystem::path libname_ = MAA_NS::path("MaaWin32ControlUnit");
+    inline static const std::string version_func_name_ = "MaaWin32ControlUnitGetVersion";
+    inline static const std::string create_func_name_ = "MaaWin32ControlUnitCreate";
+    inline static const std::string destroy_func_name_ = "MaaWin32ControlUnitDestroy";
+};
+
+class PlayCoverControlUnitLibraryHolder : public LibraryHolder<PlayCoverControlUnitLibraryHolder>
+{
+public:
+    static std::shared_ptr<MAA_CTRL_UNIT_NS::ControlUnitAPI> create_control_unit(const char* address, const char* uuid);
+
+private:
+    inline static const std::filesystem::path libname_ = MAA_NS::path("MaaPlayCoverControlUnit");
+    inline static const std::string version_func_name_ = "MaaPlayCoverControlUnitGetVersion";
+    inline static const std::string create_func_name_ = "MaaPlayCoverControlUnitCreate";
+    inline static const std::string destroy_func_name_ = "MaaPlayCoverControlUnitDestroy";
+};
+
+class MacOSControlUnitLibraryHolder : public LibraryHolder<MacOSControlUnitLibraryHolder>
+{
+public:
+    static std::shared_ptr<MAA_CTRL_UNIT_NS::MacOSControlUnitAPI>
+        create_control_unit(uint32_t window_id, MaaMacOSScreencapMethod screencap_method, MaaMacOSInputMethod input_method);
+
+private:
+    inline static const std::filesystem::path libname_ = MAA_NS::path("MaaMacOSControlUnit");
+    inline static const std::string version_func_name_ = "MaaMacOSControlUnitGetVersion";
+    inline static const std::string create_func_name_ = "MaaMacOSControlUnitCreate";
+    inline static const std::string destroy_func_name_ = "MaaMacOSControlUnitDestroy";
+};
+
+class LinuxControlUnitLibraryHolder : public LibraryHolder<LinuxControlUnitLibraryHolder>
+{
+public:
+    static std::shared_ptr<MAA_CTRL_UNIT_NS::LinuxControlUnitAPI> create_control_unit(const char* config_json);
+
+private:
+    inline static const std::filesystem::path libname_ = MAA_NS::path("MaaLinuxControlUnit");
+    inline static const std::string version_func_name_ = "MaaLinuxControlUnitGetVersion";
+    inline static const std::string create_func_name_ = "MaaLinuxControlUnitCreate";
+    inline static const std::string destroy_func_name_ = "MaaLinuxControlUnitDestroy";
 };
 
 class BrowserControlUnitLibraryHolder : public LibraryHolder<BrowserControlUnitLibraryHolder>
@@ -98,45 +133,22 @@ private:
     inline static const std::string destroy_func_name_ = "MaaIOSControlUnitDestroy";
 };
 
-class IpcControlUnitLibraryHolder : public LibraryHolder<IpcControlUnitLibraryHolder>
+class HarmonyOSControlUnitLibraryHolder : public LibraryHolder<HarmonyOSControlUnitLibraryHolder>
 {
 public:
-    static std::shared_ptr<MAA_CTRL_UNIT_NS::ControlUnitAPI> create_control_unit(const char* connection);
+    static std::shared_ptr<MAA_CTRL_UNIT_NS::HarmonyOSControlUnitAPI> create_control_unit(
+        const char* hdc_path,
+        const char* hdc_serial,
+        MaaHarmonyOSScreencapMethod screencap_methods,
+        MaaHarmonyOSInputMethod input_methods,
+        const char* config,
+        const char* agent_path);
 
 private:
-    inline static const std::filesystem::path libname_ = MAA_NS::path("MaaIpcControlUnit");
-    inline static const std::string version_func_name_ = "MaaIpcControlUnitGetVersion";
-    inline static const std::string create_func_name_ = "MaaIpcControlUnitCreate";
-    inline static const std::string destroy_func_name_ = "MaaIpcControlUnitDestroy";
-};
-
-class Win32ControlUnitLibraryHolder : public LibraryHolder<Win32ControlUnitLibraryHolder>
-{
-public:
-    static std::shared_ptr<MAA_CTRL_UNIT_NS::Win32ControlUnitAPI> create_control_unit(
-        void* hWnd,
-        MaaWin32ScreencapMethod screencap_method,
-        MaaWin32InputMethod mouse_method,
-        MaaWin32InputMethod keyboard_method);
-
-private:
-    inline static const std::filesystem::path libname_ = MAA_NS::path("MaaWin32ControlUnit");
-    inline static const std::string version_func_name_ = "MaaWin32ControlUnitGetVersion";
-    inline static const std::string create_func_name_ = "MaaWin32ControlUnitCreate";
-    inline static const std::string destroy_func_name_ = "MaaWin32ControlUnitDestroy";
-};
-
-class MacOSControlUnitLibraryHolder : public LibraryHolder<MacOSControlUnitLibraryHolder>
-{
-public:
-    static std::shared_ptr<MAA_CTRL_UNIT_NS::MacOSControlUnitAPI>
-        create_control_unit(uint32_t window_id, MaaMacOSScreencapMethod screencap_method, MaaMacOSInputMethod input_method);
-
-private:
-    inline static const std::filesystem::path libname_ = MAA_NS::path("MaaMacOSControlUnit");
-    inline static const std::string version_func_name_ = "MaaMacOSControlUnitGetVersion";
-    inline static const std::string create_func_name_ = "MaaMacOSControlUnitCreate";
-    inline static const std::string destroy_func_name_ = "MaaMacOSControlUnitDestroy";
+    inline static const std::filesystem::path libname_ = MAA_NS::path("MaaHarmonyOSControlUnit");
+    inline static const std::string version_func_name_ = "MaaHarmonyOSControlUnitGetVersion";
+    inline static const std::string create_func_name_ = "MaaHarmonyOSControlUnitCreate";
+    inline static const std::string destroy_func_name_ = "MaaHarmonyOSControlUnitDestroy";
 };
 
 class AndroidNativeControlUnitLibraryHolder : public LibraryHolder<AndroidNativeControlUnitLibraryHolder>
@@ -151,28 +163,17 @@ private:
     inline static const std::string destroy_func_name_ = "MaaAndroidNativeControlUnitDestroy";
 };
 
-class DbgControlUnitLibraryHolder : public LibraryHolder<DbgControlUnitLibraryHolder>
+class GamepadControlUnitLibraryHolder : public LibraryHolder<GamepadControlUnitLibraryHolder>
 {
 public:
-    static std::shared_ptr<MAA_CTRL_UNIT_NS::ControlUnitAPI> create_control_unit(const char* read_path);
+    static std::shared_ptr<MAA_CTRL_UNIT_NS::GamepadControlUnitAPI>
+        create_control_unit(void* hWnd, MaaGamepadType gamepad_type, MaaWin32ScreencapMethod screencap_method);
 
 private:
-    inline static const std::filesystem::path libname_ = MAA_NS::path("MaaDbgControlUnit");
-    inline static const std::string version_func_name_ = "MaaDbgControlUnitGetVersion";
-    inline static const std::string create_func_name_ = "MaaDbgControlUnitCreate";
-    inline static const std::string destroy_func_name_ = "MaaDbgControlUnitDestroy";
-};
-
-class ReplayControlUnitLibraryHolder : public LibraryHolder<ReplayControlUnitLibraryHolder>
-{
-public:
-    static std::shared_ptr<MAA_CTRL_UNIT_NS::FullControlUnitAPI> create_control_unit(const char* recording_path);
-
-private:
-    inline static const std::filesystem::path libname_ = MAA_NS::path("MaaReplayControlUnit");
-    inline static const std::string version_func_name_ = "MaaReplayControlUnitGetVersion";
-    inline static const std::string create_func_name_ = "MaaReplayControlUnitCreate";
-    inline static const std::string destroy_func_name_ = "MaaReplayControlUnitDestroy";
+    inline static const std::filesystem::path libname_ = MAA_NS::path("MaaGamepadControlUnit");
+    inline static const std::string version_func_name_ = "MaaGamepadControlUnitGetVersion";
+    inline static const std::string create_func_name_ = "MaaGamepadControlUnitCreate";
+    inline static const std::string destroy_func_name_ = "MaaGamepadControlUnitDestroy";
 };
 
 class CustomControlUnitLibraryHolder : public LibraryHolder<CustomControlUnitLibraryHolder>
@@ -192,29 +193,28 @@ private:
     inline static const std::string destroy_func_name_ = "MaaCustomControlUnitDestroy";
 };
 
-class PlayCoverControlUnitLibraryHolder : public LibraryHolder<PlayCoverControlUnitLibraryHolder>
+class IpcControlUnitLibraryHolder : public LibraryHolder<IpcControlUnitLibraryHolder>
 {
 public:
-    static std::shared_ptr<MAA_CTRL_UNIT_NS::ControlUnitAPI> create_control_unit(const char* address, const char* uuid);
+    static std::shared_ptr<MAA_CTRL_UNIT_NS::ControlUnitAPI> create_control_unit(const char* connection);
 
 private:
-    inline static const std::filesystem::path libname_ = MAA_NS::path("MaaPlayCoverControlUnit");
-    inline static const std::string version_func_name_ = "MaaPlayCoverControlUnitGetVersion";
-    inline static const std::string create_func_name_ = "MaaPlayCoverControlUnitCreate";
-    inline static const std::string destroy_func_name_ = "MaaPlayCoverControlUnitDestroy";
+    inline static const std::filesystem::path libname_ = MAA_NS::path("MaaIpcControlUnit");
+    inline static const std::string version_func_name_ = "MaaIpcControlUnitGetVersion";
+    inline static const std::string create_func_name_ = "MaaIpcControlUnitCreate";
+    inline static const std::string destroy_func_name_ = "MaaIpcControlUnitDestroy";
 };
 
-class GamepadControlUnitLibraryHolder : public LibraryHolder<GamepadControlUnitLibraryHolder>
+class DbgControlUnitLibraryHolder : public LibraryHolder<DbgControlUnitLibraryHolder>
 {
 public:
-    static std::shared_ptr<MAA_CTRL_UNIT_NS::GamepadControlUnitAPI>
-        create_control_unit(void* hWnd, MaaGamepadType gamepad_type, MaaWin32ScreencapMethod screencap_method);
+    static std::shared_ptr<MAA_CTRL_UNIT_NS::ControlUnitAPI> create_control_unit(const char* read_path);
 
 private:
-    inline static const std::filesystem::path libname_ = MAA_NS::path("MaaGamepadControlUnit");
-    inline static const std::string version_func_name_ = "MaaGamepadControlUnitGetVersion";
-    inline static const std::string create_func_name_ = "MaaGamepadControlUnitCreate";
-    inline static const std::string destroy_func_name_ = "MaaGamepadControlUnitDestroy";
+    inline static const std::filesystem::path libname_ = MAA_NS::path("MaaDbgControlUnit");
+    inline static const std::string version_func_name_ = "MaaDbgControlUnitGetVersion";
+    inline static const std::string create_func_name_ = "MaaDbgControlUnitCreate";
+    inline static const std::string destroy_func_name_ = "MaaDbgControlUnitDestroy";
 };
 
 class RecordControlUnitLibraryHolder : public LibraryHolder<RecordControlUnitLibraryHolder>
@@ -230,6 +230,18 @@ private:
     inline static const std::string destroy_func_name_ = "MaaRecordControlUnitDestroy";
 };
 
+class ReplayControlUnitLibraryHolder : public LibraryHolder<ReplayControlUnitLibraryHolder>
+{
+public:
+    static std::shared_ptr<MAA_CTRL_UNIT_NS::FullControlUnitAPI> create_control_unit(const char* recording_path);
+
+private:
+    inline static const std::filesystem::path libname_ = MAA_NS::path("MaaReplayControlUnit");
+    inline static const std::string version_func_name_ = "MaaReplayControlUnitGetVersion";
+    inline static const std::string create_func_name_ = "MaaReplayControlUnitCreate";
+    inline static const std::string destroy_func_name_ = "MaaReplayControlUnitDestroy";
+};
+
 class WlRootsControlUnitLibraryHolder : public LibraryHolder<WlRootsControlUnitLibraryHolder>
 {
 public:
@@ -241,18 +253,6 @@ private:
     inline static const std::string version_func_name_ = "MaaWlRootsControlUnitGetVersion";
     inline static const std::string create_func_name_ = "MaaWlRootsControlUnitCreate";
     inline static const std::string destroy_func_name_ = "MaaWlRootsControlUnitDestroy";
-};
-
-class LinuxControlUnitLibraryHolder : public LibraryHolder<LinuxControlUnitLibraryHolder>
-{
-public:
-    static std::shared_ptr<MAA_CTRL_UNIT_NS::LinuxControlUnitAPI> create_control_unit(const char* config_json);
-
-private:
-    inline static const std::filesystem::path libname_ = MAA_NS::path("MaaLinuxControlUnit");
-    inline static const std::string version_func_name_ = "MaaLinuxControlUnitGetVersion";
-    inline static const std::string create_func_name_ = "MaaLinuxControlUnitCreate";
-    inline static const std::string destroy_func_name_ = "MaaLinuxControlUnitDestroy";
 };
 
 class KWinControlUnitLibraryHolder : public LibraryHolder<KWinControlUnitLibraryHolder>

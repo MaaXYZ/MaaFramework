@@ -29,54 +29,24 @@ extern "C"
         const char* config,
         const char* agent_path);
 
-    /**
-     * Create a HarmonyOS controller using an HDC executable supplied by the integrator.
-     * An empty hdc_serial requires exactly one device in `hdc list targets`.
-     * config must be a JSON object and is currently reserved rather than consumed.
-     * agent_path is reserved for a future device-side agent and may be empty.
-     * Independent touch down/move/up and key down/up fail explicitly.
-     */
-    MAA_FRAMEWORK_API MaaController* MaaHarmonyOSControllerCreate(
-        const char* hdc_path,
-        const char* hdc_serial,
-        MaaHarmonyOSScreencapMethod screencap_methods,
-        MaaHarmonyOSInputMethod input_methods,
-        const char* config,
-        const char* agent_path);
-
-    /**
-     * Pass an existing target_id for Attach and Endpoint. Use MaaToolkitBrowserPageFindAll to enumerate tabs.
-     * A NULL connection selects Attach with the default Chrome profile.
-     * Launch takes a NULL or empty target_id and opens the configured URL on the first connection.
-     * Only Launch owns and closes the browser on destruction.
-     */
-    MAA_FRAMEWORK_API MaaController*
-    MaaBrowserControllerCreate(const char* target_id, const MaaBrowserConnection* connection, MaaBrowserInputMethod input_method);
-
-    /**
-     * Create an iOS controller using a running XDeviceBridge server.
-     * udid is required; transport and capture selections use their iOS enums.
-     * config_json: optional server_port (XDB_PORT or 17423), wifi_address, wifi_port (49152),
-     * shared_control (false), max_bitrate (omitted, bit/s), max_fps (0/unlimited), hardware_decode (false).
-     * Video options apply to Stream; max_fps limits receiver output, not device encoding.
-     * max_bitrate and max_fps require xdb Server 1.6.0 or later.
-     * xdb owns phone credentials and DDI setup.
-     * Stream obtains decoded BGRA; ScreenshotService obtains lossless PNG.
-     * Touch coordinates use the last delivered image geometry; contacts 0..4 are supported.
-     * Text accepts US-layout ASCII, tab and newline; unsupported text is rejected.
-     */
-    MAA_FRAMEWORK_API MaaController* MaaIOSControllerCreate(
-        const char* udid,
-        MaaIOSScreencapMethod screencap_methods,
-        MaaIOSConnectionMethod connection_method,
-        const char* config_json);
-
     /** Pass a null hWnd to connect to the host and use the desktop or select a window later with BindTarget. */
     MAA_FRAMEWORK_API MaaController* MaaWin32ControllerCreate(
         void* hWnd,
         MaaWin32ScreencapMethod screencap_method,
         MaaWin32InputMethod mouse_method,
         MaaWin32InputMethod keyboard_method);
+
+    /**
+     * @brief Create a PlayCover controller for macOS.
+     *
+     * @param address The PlayTools service address in "host:port" format.
+     * @param uuid The application bundle identifier (e.g., "com.hypergryph.arknights").
+     * @return The controller handle, or nullptr on failure.
+     *
+     * @note This controller is designed for PlayCover on macOS.
+     * @note Some features are not supported: start_app, input_text, click_key, key_down, key_up, scroll.
+     */
+    MAA_FRAMEWORK_API MaaController* MaaPlayCoverControllerCreate(const char* address, const char* uuid);
 
     /**
      * @brief Create a macOS controller for native macOS applications.
@@ -94,113 +64,6 @@ extern "C"
      */
     MAA_FRAMEWORK_API MaaController*
         MaaMacOSControllerCreate(uint32_t window_id, MaaMacOSScreencapMethod screencap_method, MaaMacOSInputMethod input_method);
-
-    /**
-     * @brief Create an Android native controller backed by MaaAndroidNativeControlUnit.
-     *
-     * @param config_json JSON config for the control unit. Required fields:
-     *                    - library_path: path to the Android native control unit library
-     *                    - screen_resolution.width / screen_resolution.height: raw screenshot and touch resolution
-     *                    Optional fields:
-     *                    - display_id: target display id, defaults to 0
-     *                    - force_stop: whether to force stop before start_app, defaults to false
-     * @return The controller handle, or nullptr on failure.
-     *
-     * @note This controller is only available on Android.
-     * @note The configured screen_resolution must match the control unit's raw screenshot/touch coordinate space.
-     * @note Multi-touch is supported: contact is the finger id (0 for the first finger). The external
-     *       library's TouchArgs must carry contact.
-     */
-    MAA_FRAMEWORK_API MaaController* MaaAndroidNativeControllerCreate(const char* config_json);
-
-    /**
-     * @brief Create a controller for a listening IPC Controller Provider.
-     * @param connection UTF-8 JSON containing a loopback TCP endpoint and a nonempty token.
-     * @return A controller that owns a copy of the connection details, or NULL for an invalid connection string.
-     * @note MaaControllerPostConnection performs the handshake. Treat the connection string as a credential.
-     */
-    MAA_FRAMEWORK_API MaaController* MaaIpcControllerCreate(const char* connection);
-
-    /// Borrows the frozen callback table, its functions and controller_arg until the last control unit reference is released.
-    MAA_FRAMEWORK_API MaaController* MaaCustomControllerCreate(MaaCustomControllerCallbacks* controller, void* controller_arg);
-
-    /**
-     * Pass MAA_CUSTOM_CONTROLLER_ABI_VERSION and the byte size of the caller's table.
-     * Copies complete known slots during creation. Omitted trailing slots are NULL and unknown trailing slots are ignored.
-     * Keep the callback functions and controller_arg (passed as trans_arg) valid until the last control unit reference is released.
-     * Returns NULL for an unsupported ABI version, a NULL table, or a known prefix that is empty or ends within a slot.
-     */
-    MAA_FRAMEWORK_API MaaController* MaaCustomControllerCreateV2(
-        const MaaCustomControllerCallbacks* controller,
-        void* controller_arg,
-        uint32_t abi_version,
-        MaaSize struct_size);
-
-    /**
-     * Load an exact UTF-8 library path and call its native controller factory.
-     * config_json is a UTF-8 JSON object string. Pass NULL to use "{}".
-     * Returns a new controller to connect and destroy, or NULL on failure (see the log).
-     */
-    MAA_FRAMEWORK_API MaaController* MaaCustomControllerCreateFromLibrary(const char* library_path, const char* config_json);
-
-    /**
-     * @brief Create a debug controller that serves images from a directory.
-     *
-     * @param read_path Path to a directory of images (or a single image file).
-     *                  Images are loaded on connect and cycled through on each screencap request.
-     *                  All input operations (click, swipe, etc.) are no-ops that return success.
-     * @return The controller handle, or nullptr on failure.
-     */
-    MAA_FRAMEWORK_API MaaController* MaaDbgControllerCreate(const char* read_path);
-
-    /**
-     * @brief Create a replay controller that replays recorded operations.
-     *
-     * @param recording_path Path to the recording JSONL file written by MaaRecordControllerCreate.
-     *                       Screenshot image paths in the file are resolved relative to this file's parent directory.
-     * @return The controller handle, or nullptr on failure.
-     */
-    MAA_FRAMEWORK_API MaaController* MaaReplayControllerCreate(const char* recording_path);
-
-    /**
-     * @brief Create a record controller that wraps an existing controller and records all operations.
-     *
-     * @param inner The inner controller to forward all operations to. Must not be null.
-     *              The record controller does NOT take ownership of the inner controller.
-     * @param recording_path Path to the recording JSONL file to write.
-     *                       Screenshot images will be saved to a "{stem}-Screenshot" folder
-     *                       in the same directory as this file.
-     *                       The recorded file can be replayed using MaaReplayControllerCreate.
-     * @return The record controller handle, or nullptr on failure.
-     */
-    MAA_FRAMEWORK_API MaaController* MaaRecordControllerCreate(MaaController* inner, const char* recording_path);
-
-    /**
-     * @brief Create a PlayCover controller for macOS.
-     *
-     * @param address The PlayTools service address in "host:port" format.
-     * @param uuid The application bundle identifier (e.g., "com.hypergryph.arknights").
-     * @return The controller handle, or nullptr on failure.
-     *
-     * @note This controller is designed for PlayCover on macOS.
-     * @note Some features are not supported: start_app, input_text, click_key, key_down, key_up, scroll.
-     */
-    MAA_FRAMEWORK_API MaaController* MaaPlayCoverControllerCreate(const char* address, const char* uuid);
-
-    /**
-     * @brief Create a wlroots controller for Linux.
-     *
-     * @deprecated Use MaaLinuxControllerCreate instead.
-     */
-    MAA_FRAMEWORK_API MaaController* MaaWlRootsControllerCreate(const char* wlr_socket_path, MaaBool use_win32_vk_code);
-
-    /**
-     * @brief Create a KWin / Linux Wayland controller via PipeWire and /dev/uinput.
-     *
-     * @deprecated Use MaaLinuxControllerCreate instead.
-     */
-    MAA_FRAMEWORK_API MaaController*
-        MaaKWinControllerCreate(const char* device_node, int screen_width, int screen_height, MaaBool use_win32_vk_code);
 
     /**
      * @brief Create a Linux controller for native Linux applications.
@@ -239,6 +102,66 @@ extern "C"
     MAA_FRAMEWORK_API MaaController* MaaLinuxControllerCreate(const char* config_json);
 
     /**
+     * Pass an existing target_id for Attach and Endpoint. Use MaaToolkitBrowserPageFindAll to enumerate tabs.
+     * A NULL connection selects Attach with the default Chrome profile.
+     * Launch takes a NULL or empty target_id and opens the configured URL on the first connection.
+     * Only Launch owns and closes the browser on destruction.
+     */
+    MAA_FRAMEWORK_API MaaController*
+    MaaBrowserControllerCreate(const char* target_id, const MaaBrowserConnection* connection, MaaBrowserInputMethod input_method);
+
+    /**
+     * Create an iOS controller using a running XDeviceBridge server.
+     * udid is required; transport and capture selections use their iOS enums.
+     * config_json: optional server_port (XDB_PORT or 17423), wifi_address, wifi_port (49152),
+     * shared_control (false), max_bitrate (omitted, bit/s), max_fps (0/unlimited), hardware_decode (false).
+     * Video options apply to Stream; max_fps limits receiver output, not device encoding.
+     * max_bitrate and max_fps require xdb Server 1.6.0 or later.
+     * xdb owns phone credentials and DDI setup.
+     * Stream obtains decoded BGRA; ScreenshotService obtains lossless PNG.
+     * Touch coordinates use the last delivered image geometry; contacts 0..4 are supported.
+     * Text accepts US-layout ASCII, tab and newline; unsupported text is rejected.
+     */
+    MAA_FRAMEWORK_API MaaController* MaaIOSControllerCreate(
+        const char* udid,
+        MaaIOSScreencapMethod screencap_methods,
+        MaaIOSConnectionMethod connection_method,
+        const char* config_json);
+
+    /**
+     * Create a HarmonyOS controller using an HDC executable supplied by the integrator.
+     * An empty hdc_serial requires exactly one device in `hdc list targets`.
+     * config must be a JSON object and is currently reserved rather than consumed.
+     * agent_path is reserved for a future device-side agent and may be empty.
+     * Independent touch down/move/up and key down/up fail explicitly.
+     */
+    MAA_FRAMEWORK_API MaaController* MaaHarmonyOSControllerCreate(
+        const char* hdc_path,
+        const char* hdc_serial,
+        MaaHarmonyOSScreencapMethod screencap_methods,
+        MaaHarmonyOSInputMethod input_methods,
+        const char* config,
+        const char* agent_path);
+
+    /**
+     * @brief Create an Android native controller backed by MaaAndroidNativeControlUnit.
+     *
+     * @param config_json JSON config for the control unit. Required fields:
+     *                    - library_path: path to the Android native control unit library
+     *                    - screen_resolution.width / screen_resolution.height: raw screenshot and touch resolution
+     *                    Optional fields:
+     *                    - display_id: target display id, defaults to 0
+     *                    - force_stop: whether to force stop before start_app, defaults to false
+     * @return The controller handle, or nullptr on failure.
+     *
+     * @note This controller is only available on Android.
+     * @note The configured screen_resolution must match the control unit's raw screenshot/touch coordinate space.
+     * @note Multi-touch is supported: contact is the finger id (0 for the first finger). The external
+     *       library's TouchArgs must carry contact.
+     */
+    MAA_FRAMEWORK_API MaaController* MaaAndroidNativeControllerCreate(const char* config_json);
+
+    /**
      * @brief Create a virtual gamepad controller for Windows.
      *
      * @param hWnd Window handle for screencap (optional, can be nullptr if screencap not needed).
@@ -261,6 +184,83 @@ extern "C"
      */
     MAA_FRAMEWORK_API MaaController*
         MaaGamepadControllerCreate(void* hWnd, MaaGamepadType gamepad_type, MaaWin32ScreencapMethod screencap_method);
+
+    /// Borrows the frozen callback table, its functions and controller_arg until the last control unit reference is released.
+    MAA_FRAMEWORK_API MaaController* MaaCustomControllerCreate(MaaCustomControllerCallbacks* controller, void* controller_arg);
+
+    /**
+     * Pass MAA_CUSTOM_CONTROLLER_ABI_VERSION and the byte size of the caller's table.
+     * Copies complete known slots during creation. Omitted trailing slots are NULL and unknown trailing slots are ignored.
+     * Keep the callback functions and controller_arg (passed as trans_arg) valid until the last control unit reference is released.
+     * Returns NULL for an unsupported ABI version, a NULL table, or a known prefix that is empty or ends within a slot.
+     */
+    MAA_FRAMEWORK_API MaaController* MaaCustomControllerCreateV2(
+        const MaaCustomControllerCallbacks* controller,
+        void* controller_arg,
+        uint32_t abi_version,
+        MaaSize struct_size);
+
+    /**
+     * Load an exact UTF-8 library path and call its native controller factory.
+     * config_json is a UTF-8 JSON object string. Pass NULL to use "{}".
+     * Returns a new controller to connect and destroy, or NULL on failure (see the log).
+     */
+    MAA_FRAMEWORK_API MaaController* MaaCustomControllerCreateFromLibrary(const char* library_path, const char* config_json);
+
+    /**
+     * @brief Create a controller for a listening IPC Controller Provider.
+     * @param connection UTF-8 JSON containing a loopback TCP endpoint and a nonempty token.
+     * @return A controller that owns a copy of the connection details, or NULL for an invalid connection string.
+     * @note MaaControllerPostConnection performs the handshake. Treat the connection string as a credential.
+     */
+    MAA_FRAMEWORK_API MaaController* MaaIpcControllerCreate(const char* connection);
+
+    /**
+     * @brief Create a debug controller that serves images from a directory.
+     *
+     * @param read_path Path to a directory of images (or a single image file).
+     *                  Images are loaded on connect and cycled through on each screencap request.
+     *                  All input operations (click, swipe, etc.) are no-ops that return success.
+     * @return The controller handle, or nullptr on failure.
+     */
+    MAA_FRAMEWORK_API MaaController* MaaDbgControllerCreate(const char* read_path);
+
+    /**
+     * @brief Create a record controller that wraps an existing controller and records all operations.
+     *
+     * @param inner The inner controller to forward all operations to. Must not be null.
+     *              The record controller does NOT take ownership of the inner controller.
+     * @param recording_path Path to the recording JSONL file to write.
+     *                       Screenshot images will be saved to a "{stem}-Screenshot" folder
+     *                       in the same directory as this file.
+     *                       The recorded file can be replayed using MaaReplayControllerCreate.
+     * @return The record controller handle, or nullptr on failure.
+     */
+    MAA_FRAMEWORK_API MaaController* MaaRecordControllerCreate(MaaController* inner, const char* recording_path);
+
+    /**
+     * @brief Create a replay controller that replays recorded operations.
+     *
+     * @param recording_path Path to the recording JSONL file written by MaaRecordControllerCreate.
+     *                       Screenshot image paths in the file are resolved relative to this file's parent directory.
+     * @return The controller handle, or nullptr on failure.
+     */
+    MAA_FRAMEWORK_API MaaController* MaaReplayControllerCreate(const char* recording_path);
+
+    /**
+     * @brief Create a wlroots controller for Linux.
+     *
+     * @deprecated Use MaaLinuxControllerCreate instead.
+     */
+    MAA_FRAMEWORK_API MaaController* MaaWlRootsControllerCreate(const char* wlr_socket_path, MaaBool use_win32_vk_code);
+
+    /**
+     * @brief Create a KWin / Linux Wayland controller via PipeWire and /dev/uinput.
+     *
+     * @deprecated Use MaaLinuxControllerCreate instead.
+     */
+    MAA_FRAMEWORK_API MaaController*
+        MaaKWinControllerCreate(const char* device_node, int screen_width, int screen_height, MaaBool use_win32_vk_code);
 
     MAA_FRAMEWORK_API void MaaControllerDestroy(MaaController* ctrl);
 

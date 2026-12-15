@@ -35,18 +35,6 @@ if(WITH_ADB_CONTROLLER)
     add_dependencies(MaaFramework MaaAdbControlUnit)
 endif()
 
-if(WITH_BROWSER_CONTROLLER)
-    add_dependencies(MaaFramework MaaBrowserControlUnit)
-endif()
-
-if(WITH_HARMONYOS_CONTROLLER)
-    add_dependencies(MaaFramework MaaHarmonyOSControlUnit)
-endif()
-
-if(WITH_IOS_CONTROLLER)
-    add_dependencies(MaaFramework MaaIOSControlUnit)
-endif()
-
 if(WITH_WIN32_CONTROLLER)
     add_dependencies(MaaFramework MaaWin32ControlUnit)
 endif()
@@ -55,12 +43,20 @@ if(WITH_MACOS_CONTROLLER)
     add_dependencies(MaaFramework MaaMacOSControlUnit)
 endif()
 
-if(WITH_DBG_CONTROLLER)
-    add_dependencies(MaaFramework MaaDbgControlUnit)
+if (WITH_LINUX_CONTROLLER)
+    add_dependencies(MaaFramework MaaLinuxControlUnit)
+endif ()
+
+if(WITH_BROWSER_CONTROLLER)
+    add_dependencies(MaaFramework MaaBrowserControlUnit)
 endif()
 
-if(WITH_REPLAY_CONTROLLER)
-    add_dependencies(MaaFramework MaaReplayControlUnit)
+if(WITH_IOS_CONTROLLER)
+    add_dependencies(MaaFramework MaaIOSControlUnit)
+endif()
+
+if(WITH_HARMONYOS_CONTROLLER)
+    add_dependencies(MaaFramework MaaHarmonyOSControlUnit)
 endif()
 
 if(WITH_ANDROID_NATIVE_CONTROLLER AND ANDROID)
@@ -71,13 +67,17 @@ if(WITH_CUSTOM_CONTROLLER)
     add_dependencies(LibraryHolder MaaCustomControlUnit)
 endif()
 
+if(WITH_DBG_CONTROLLER)
+    add_dependencies(MaaFramework MaaDbgControlUnit)
+endif()
+
 if(WITH_RECORD_CONTROLLER)
     add_dependencies(MaaFramework MaaRecordControlUnit)
 endif()
 
-if (WITH_LINUX_CONTROLLER)
-    add_dependencies(MaaFramework MaaLinuxControlUnit)
-endif ()
+if(WITH_REPLAY_CONTROLLER)
+    add_dependencies(MaaFramework MaaReplayControlUnit)
+endif()
 
 # 提供一个仅包含include而不链接的target, 方便处理client/server通用代码
 add_library(MaaInterface INTERFACE)

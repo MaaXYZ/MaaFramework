@@ -52,25 +52,81 @@ static maajs::ValueType load_adb_input_method(maajs::EnvType env)
     return obj;
 }
 
-static maajs::ValueType load_harmonyos_screencap_method(maajs::EnvType env)
+static maajs::ValueType load_win32_screencap_method(maajs::EnvType env)
 {
     auto obj = maajs::ObjectType::New(env);
 
-    DEM(MaaHarmonyOSScreencapMethod, SnapshotDisplayAndRecv);
-    DEM(MaaHarmonyOSScreencapMethod, ScreenCap);
-    DEM(MaaHarmonyOSScreencapMethod, All);
-    DEM(MaaHarmonyOSScreencapMethod, Default);
+    DEM(MaaWin32ScreencapMethod, GDI);
+    DEM(MaaWin32ScreencapMethod, FramePool);
+    DEM(MaaWin32ScreencapMethod, DXGI_DesktopDup);
+    DEM(MaaWin32ScreencapMethod, DXGI_DesktopDup_Window);
+    DEM(MaaWin32ScreencapMethod, PrintWindow);
+    DEM(MaaWin32ScreencapMethod, ScreenDC);
+    DEM(MaaWin32ScreencapMethod, All);
+    DEM(MaaWin32ScreencapMethod, Foreground);
+    DEM(MaaWin32ScreencapMethod, Background);
 
     return obj;
 }
 
-static maajs::ValueType load_harmonyos_input_method(maajs::EnvType env)
+static maajs::ValueType load_win32_input_method(maajs::EnvType env)
 {
     auto obj = maajs::ObjectType::New(env);
 
-    DEM(MaaHarmonyOSInputMethod, HdcShell);
-    DEM(MaaHarmonyOSInputMethod, All);
-    DEM(MaaHarmonyOSInputMethod, Default);
+    DEM(MaaWin32InputMethod, Seize);
+    DEM(MaaWin32InputMethod, SendMessage);
+    DEM(MaaWin32InputMethod, PostMessage);
+    DEM(MaaWin32InputMethod, LegacyEvent);
+    DEM(MaaWin32InputMethod, PostThreadMessage);
+    DEM(MaaWin32InputMethod, SendMessageWithCursorPos);
+    DEM(MaaWin32InputMethod, PostMessageWithCursorPos);
+    DEM(MaaWin32InputMethod, SendMessageWithWindowPos);
+    DEM(MaaWin32InputMethod, PostMessageWithWindowPos);
+    DEM(MaaWin32InputMethod, Interception);
+    DEM(MaaWin32InputMethod, AnchoredTouch);
+
+    return obj;
+}
+
+static maajs::ValueType load_macos_screencap_method(maajs::EnvType env)
+{
+    auto obj = maajs::ObjectType::New(env);
+
+    DEM(MaaMacOSScreencapMethod, ScreenCaptureKit);
+
+    return obj;
+}
+
+static maajs::ValueType load_macos_input_method(maajs::EnvType env)
+{
+    auto obj = maajs::ObjectType::New(env);
+
+    DEM(MaaMacOSInputMethod, GlobalEvent);
+    DEM(MaaMacOSInputMethod, PostToPid);
+    DEM(MaaMacOSInputMethod, Gesture);
+
+    return obj;
+}
+
+static maajs::ValueType load_linux_screencap_method(maajs::EnvType env)
+{
+    auto obj = maajs::ObjectType::New(env);
+
+    DEM(MaaLinuxScreencapMethod, Wlr);
+    DEM(MaaLinuxScreencapMethod, ExtImage);
+    DEM(MaaLinuxScreencapMethod, PipeWire);
+    DEM(MaaLinuxScreencapMethod, Weston);
+
+    return obj;
+}
+
+static maajs::ValueType load_linux_input_method(maajs::EnvType env)
+{
+    auto obj = maajs::ObjectType::New(env);
+
+    DEM(MaaLinuxInputMethod, Wlr);
+    DEM(MaaLinuxInputMethod, UInput);
+    DEM(MaaLinuxInputMethod, Libei);
 
     return obj;
 }
@@ -114,38 +170,25 @@ static maajs::ValueType load_ios_screencap_method(maajs::EnvType env)
     return obj;
 }
 
-static maajs::ValueType load_win32_screencap_method(maajs::EnvType env)
+static maajs::ValueType load_harmonyos_screencap_method(maajs::EnvType env)
 {
     auto obj = maajs::ObjectType::New(env);
 
-    DEM(MaaWin32ScreencapMethod, GDI);
-    DEM(MaaWin32ScreencapMethod, FramePool);
-    DEM(MaaWin32ScreencapMethod, DXGI_DesktopDup);
-    DEM(MaaWin32ScreencapMethod, DXGI_DesktopDup_Window);
-    DEM(MaaWin32ScreencapMethod, PrintWindow);
-    DEM(MaaWin32ScreencapMethod, ScreenDC);
-    DEM(MaaWin32ScreencapMethod, All);
-    DEM(MaaWin32ScreencapMethod, Foreground);
-    DEM(MaaWin32ScreencapMethod, Background);
+    DEM(MaaHarmonyOSScreencapMethod, SnapshotDisplayAndRecv);
+    DEM(MaaHarmonyOSScreencapMethod, ScreenCap);
+    DEM(MaaHarmonyOSScreencapMethod, All);
+    DEM(MaaHarmonyOSScreencapMethod, Default);
 
     return obj;
 }
 
-static maajs::ValueType load_win32_input_method(maajs::EnvType env)
+static maajs::ValueType load_harmonyos_input_method(maajs::EnvType env)
 {
     auto obj = maajs::ObjectType::New(env);
 
-    DEM(MaaWin32InputMethod, Seize);
-    DEM(MaaWin32InputMethod, SendMessage);
-    DEM(MaaWin32InputMethod, PostMessage);
-    DEM(MaaWin32InputMethod, LegacyEvent);
-    DEM(MaaWin32InputMethod, PostThreadMessage);
-    DEM(MaaWin32InputMethod, SendMessageWithCursorPos);
-    DEM(MaaWin32InputMethod, PostMessageWithCursorPos);
-    DEM(MaaWin32InputMethod, SendMessageWithWindowPos);
-    DEM(MaaWin32InputMethod, PostMessageWithWindowPos);
-    DEM(MaaWin32InputMethod, Interception);
-    DEM(MaaWin32InputMethod, AnchoredTouch);
+    DEM(MaaHarmonyOSInputMethod, HdcShell);
+    DEM(MaaHarmonyOSInputMethod, All);
+    DEM(MaaHarmonyOSInputMethod, Default);
 
     return obj;
 }
@@ -212,67 +255,24 @@ static maajs::ValueType load_gamepad_contact(maajs::EnvType env)
     return obj;
 }
 
-static maajs::ValueType load_macos_screencap_method(maajs::EnvType env)
-{
-    auto obj = maajs::ObjectType::New(env);
-
-    DEM(MaaMacOSScreencapMethod, ScreenCaptureKit);
-
-    return obj;
-}
-
-static maajs::ValueType load_macos_input_method(maajs::EnvType env)
-{
-    auto obj = maajs::ObjectType::New(env);
-
-    DEM(MaaMacOSInputMethod, GlobalEvent);
-    DEM(MaaMacOSInputMethod, PostToPid);
-    DEM(MaaMacOSInputMethod, Gesture);
-
-    return obj;
-}
-
-static maajs::ValueType load_linux_screencap_method(maajs::EnvType env)
-{
-    auto obj = maajs::ObjectType::New(env);
-
-    DEM(MaaLinuxScreencapMethod, Wlr);
-    DEM(MaaLinuxScreencapMethod, ExtImage);
-    DEM(MaaLinuxScreencapMethod, PipeWire);
-    DEM(MaaLinuxScreencapMethod, Weston);
-
-    return obj;
-}
-
-static maajs::ValueType load_linux_input_method(maajs::EnvType env)
-{
-    auto obj = maajs::ObjectType::New(env);
-
-    DEM(MaaLinuxInputMethod, Wlr);
-    DEM(MaaLinuxInputMethod, UInput);
-    DEM(MaaLinuxInputMethod, Libei);
-
-    return obj;
-}
-
 std::map<std::string, maajs::ValueType> load_constant(maajs::EnvType env)
 {
     return {
         { "Status", load_status(env) },
         { "AdbScreencapMethod", load_adb_screencap_method(env) },
         { "AdbInputMethod", load_adb_input_method(env) },
-        { "HarmonyOSScreencapMethod", load_harmonyos_screencap_method(env) },
-        { "HarmonyOSInputMethod", load_harmonyos_input_method(env) },
-        { "BrowserConnectionMode", load_browser_connection_mode(env) },
-        { "BrowserInputMethod", load_browser_input_method(env) },
-        { "IOSScreencapMethod", load_ios_screencap_method(env) },
-        { "IOSConnectionMethod", load_ios_connection_method(env) },
         { "Win32ScreencapMethod", load_win32_screencap_method(env) },
         { "Win32InputMethod", load_win32_input_method(env) },
         { "MacOSScreencapMethod", load_macos_screencap_method(env) },
         { "MacOSInputMethod", load_macos_input_method(env) },
         { "LinuxScreencapMethod", load_linux_screencap_method(env) },
         { "LinuxInputMethod", load_linux_input_method(env) },
+        { "BrowserConnectionMode", load_browser_connection_mode(env) },
+        { "BrowserInputMethod", load_browser_input_method(env) },
+        { "IOSScreencapMethod", load_ios_screencap_method(env) },
+        { "IOSConnectionMethod", load_ios_connection_method(env) },
+        { "HarmonyOSScreencapMethod", load_harmonyos_screencap_method(env) },
+        { "HarmonyOSInputMethod", load_harmonyos_input_method(env) },
         { "GamepadType", load_gamepad_type(env) },
         { "GamepadButton", load_gamepad_button(env) },
         { "GamepadContact", load_gamepad_contact(env) },

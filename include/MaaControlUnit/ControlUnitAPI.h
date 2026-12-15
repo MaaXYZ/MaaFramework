@@ -99,36 +99,6 @@ public:
     virtual bool find_device(/*out*/ std::vector<std::string>& devices) = 0;
 };
 
-class MAA_CONTROL_UNIT_TYPES_API HarmonyOSControlUnitAPI
-    : public ControlUnitAPI
-    , public ShellableUnit
-{
-public:
-    ~HarmonyOSControlUnitAPI() override;
-
-    virtual bool find_device(/*out*/ std::vector<std::string>& devices) = 0;
-    virtual bool find_device(/*out*/ std::vector<std::string>& devices, std::chrono::milliseconds timeout) = 0;
-    virtual bool query_device_model(const std::string& serial, /*out*/ std::string& model, std::chrono::milliseconds timeout) = 0;
-};
-
-class MAA_CONTROL_UNIT_TYPES_API BrowserControlUnitAPI : public ControlUnitAPI, public ScrollableUnit
-{
-public:
-    ~BrowserControlUnitAPI() override;
-};
-
-class MAA_CONTROL_UNIT_TYPES_API IOSControlUnitAPI : public ControlUnitAPI
-{
-public:
-    ~IOSControlUnitAPI() override;
-};
-
-class MAA_CONTROL_UNIT_TYPES_API AndroidNativeControlUnitAPI : public ControlUnitAPI
-{
-public:
-    ~AndroidNativeControlUnitAPI() override;
-};
-
 class MAA_CONTROL_UNIT_TYPES_API Win32ControlUnitAPI
     : public ControlUnitAPI
     , public ScrollableUnit
@@ -151,6 +121,61 @@ public:
     ~MacOSControlUnitAPI() override;
 };
 
+class MAA_CONTROL_UNIT_TYPES_API LinuxControlUnitAPI
+    : public ControlUnitAPI
+    , public ScrollableUnit
+    , public RelativeMovableUnit
+{
+public:
+    ~LinuxControlUnitAPI() override;
+};
+
+class MAA_CONTROL_UNIT_TYPES_API BrowserControlUnitAPI : public ControlUnitAPI, public ScrollableUnit
+{
+public:
+    ~BrowserControlUnitAPI() override;
+};
+
+class MAA_CONTROL_UNIT_TYPES_API IOSControlUnitAPI : public ControlUnitAPI
+{
+public:
+    ~IOSControlUnitAPI() override;
+};
+
+class MAA_CONTROL_UNIT_TYPES_API HarmonyOSControlUnitAPI
+    : public ControlUnitAPI
+    , public ShellableUnit
+{
+public:
+    ~HarmonyOSControlUnitAPI() override;
+
+    virtual bool find_device(/*out*/ std::vector<std::string>& devices) = 0;
+    virtual bool find_device(/*out*/ std::vector<std::string>& devices, std::chrono::milliseconds timeout) = 0;
+    virtual bool query_device_model(const std::string& serial, /*out*/ std::string& model, std::chrono::milliseconds timeout) = 0;
+};
+
+class MAA_CONTROL_UNIT_TYPES_API AndroidNativeControlUnitAPI : public ControlUnitAPI
+{
+public:
+    ~AndroidNativeControlUnitAPI() override;
+};
+
+class MAA_CONTROL_UNIT_TYPES_API GamepadControlUnitAPI : public ControlUnitAPI
+{
+public:
+    ~GamepadControlUnitAPI() override;
+};
+
+class MAA_CONTROL_UNIT_TYPES_API CustomControlUnitAPI
+    : public ControlUnitAPI
+    , public ScrollableUnit
+    , public RelativeMovableUnit
+    , public ShellableUnit
+{
+public:
+    ~CustomControlUnitAPI() override;
+};
+
 class MAA_CONTROL_UNIT_TYPES_API WlRootsControlUnitAPI
     : public ControlUnitAPI
     , public ScrollableUnit
@@ -169,31 +194,6 @@ public:
     ~KWinControlUnitAPI() override;
 };
 
-class MAA_CONTROL_UNIT_TYPES_API LinuxControlUnitAPI
-    : public ControlUnitAPI
-    , public ScrollableUnit
-    , public RelativeMovableUnit
-{
-public:
-    ~LinuxControlUnitAPI() override;
-};
-
-class MAA_CONTROL_UNIT_TYPES_API CustomControlUnitAPI
-    : public ControlUnitAPI
-    , public ScrollableUnit
-    , public RelativeMovableUnit
-    , public ShellableUnit
-{
-public:
-    ~CustomControlUnitAPI() override;
-};
-
-class MAA_CONTROL_UNIT_TYPES_API GamepadControlUnitAPI : public ControlUnitAPI
-{
-public:
-    ~GamepadControlUnitAPI() override;
-};
-
 class MAA_CONTROL_UNIT_TYPES_API FullControlUnitAPI
     : public ControlUnitAPI
     , public ScrollableUnit
@@ -208,17 +208,17 @@ MAA_CTRL_UNIT_NS_END
 
 using MaaControlUnitHandle = MAA_CTRL_UNIT_NS::ControlUnitAPI*;
 using MaaAdbControlUnitHandle = MAA_CTRL_UNIT_NS::AdbControlUnitAPI*;
-using MaaHarmonyOSControlUnitHandle = MAA_CTRL_UNIT_NS::HarmonyOSControlUnitAPI*;
-using MaaBrowserControlUnitHandle = MAA_CTRL_UNIT_NS::BrowserControlUnitAPI*;
-using MaaIOSControlUnitHandle = MAA_CTRL_UNIT_NS::IOSControlUnitAPI*;
 using MaaWin32ControlUnitHandle = MAA_CTRL_UNIT_NS::Win32ControlUnitAPI*;
 using MaaMacOSControlUnitHandle = MAA_CTRL_UNIT_NS::MacOSControlUnitAPI*;
 using MaaLinuxControlUnitHandle = MAA_CTRL_UNIT_NS::LinuxControlUnitAPI*;
-using MaaWlRootsControlUnitHandle = MAA_CTRL_UNIT_NS::LinuxControlUnitAPI*;
-using MaaKWinControlUnitHandle = MAA_CTRL_UNIT_NS::LinuxControlUnitAPI*;
+using MaaBrowserControlUnitHandle = MAA_CTRL_UNIT_NS::BrowserControlUnitAPI*;
+using MaaIOSControlUnitHandle = MAA_CTRL_UNIT_NS::IOSControlUnitAPI*;
+using MaaHarmonyOSControlUnitHandle = MAA_CTRL_UNIT_NS::HarmonyOSControlUnitAPI*;
+using MaaAndroidNativeControlUnitHandle = MAA_CTRL_UNIT_NS::AndroidNativeControlUnitAPI*;
 using MaaGamepadControlUnitHandle = MAA_CTRL_UNIT_NS::GamepadControlUnitAPI*;
 using MaaCustomControlUnitHandle = MAA_CTRL_UNIT_NS::CustomControlUnitAPI*;
-using MaaReplayControlUnitHandle = MAA_CTRL_UNIT_NS::FullControlUnitAPI*;
-using MaaRecordControlUnitHandle = MAA_CTRL_UNIT_NS::FullControlUnitAPI*;
 using MaaDbgControlUnitHandle = MAA_CTRL_UNIT_NS::ControlUnitAPI*;
-using MaaAndroidNativeControlUnitHandle = MAA_CTRL_UNIT_NS::AndroidNativeControlUnitAPI*;
+using MaaRecordControlUnitHandle = MAA_CTRL_UNIT_NS::FullControlUnitAPI*;
+using MaaReplayControlUnitHandle = MAA_CTRL_UNIT_NS::FullControlUnitAPI*;
+using MaaWlRootsControlUnitHandle = MAA_CTRL_UNIT_NS::LinuxControlUnitAPI*;
+using MaaKWinControlUnitHandle = MAA_CTRL_UNIT_NS::LinuxControlUnitAPI*;

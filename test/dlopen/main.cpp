@@ -22,24 +22,27 @@ int main()
 
 #endif
 
-#ifdef WITH_HARMONYOS_CONTROLLER
+#ifdef WITH_WIN32_CONTROLLER
 
-    std::cout << "********** HarmonyOSControlUnitLibraryHolder::create_control_unit **********" << std::endl;
-    auto harmonyos_handle = MAA_NS::HarmonyOSControlUnitLibraryHolder::create_control_unit(
-        "hdc",
-        "offline-test-device",
-        MaaHarmonyOSScreencapMethod_Default,
-        MaaHarmonyOSInputMethod_Default,
-        "{}",
-        "");
-    if (!harmonyos_handle) {
-        std::cerr << "Failed to create HarmonyOS control unit" << std::endl;
+    std::cout << "********** Win32ControlUnitLibraryHolder::create_control_unit **********" << std::endl;
+    auto win32_handle = MAA_NS::Win32ControlUnitLibraryHolder::create_control_unit(
+        FindWindowA(nullptr, nullptr),
+        MaaWin32ScreencapMethod_DXGI_DesktopDup,
+        MaaWin32InputMethod_Seize,
+        MaaWin32InputMethod_SendMessage);
+    if (!win32_handle) {
+        std::cerr << "Failed to create win32 control unit" << std::endl;
         return -1;
     }
-    MaaControlUnitHandle harmonyos_base = harmonyos_handle.get();
-    if (dynamic_cast<MAA_CTRL_UNIT_NS::HarmonyOSControlUnitAPI*>(harmonyos_base) != harmonyos_handle.get()
-        || !dynamic_cast<MAA_CTRL_UNIT_NS::ShellableUnit*>(harmonyos_base) || harmonyos_handle->connected()) {
-        std::cerr << "Invalid HarmonyOS control unit capabilities or initial state" << std::endl;
+
+#endif
+
+#ifdef WITH_PLAYCOVER_CONTROLLER
+
+    std::cout << "********** PlayCoverControlUnitLibraryHolder::create_control_unit **********" << std::endl;
+    auto playcover_handle = MAA_NS::PlayCoverControlUnitLibraryHolder::create_control_unit("127.0.0.1:1717", "com.example.app");
+    if (!playcover_handle) {
+        std::cerr << "Failed to create playcover control unit" << std::endl;
         return -1;
     }
 
@@ -70,27 +73,49 @@ int main()
 
 #endif
 
-#ifdef WITH_WIN32_CONTROLLER
+#ifdef WITH_HARMONYOS_CONTROLLER
 
-    std::cout << "********** Win32ControlUnitLibraryHolder::create_control_unit **********" << std::endl;
-    auto win32_handle = MAA_NS::Win32ControlUnitLibraryHolder::create_control_unit(
-        FindWindowA(nullptr, nullptr),
-        MaaWin32ScreencapMethod_DXGI_DesktopDup,
-        MaaWin32InputMethod_Seize,
-        MaaWin32InputMethod_SendMessage);
-    if (!win32_handle) {
-        std::cerr << "Failed to create win32 control unit" << std::endl;
+    std::cout << "********** HarmonyOSControlUnitLibraryHolder::create_control_unit **********" << std::endl;
+    auto harmonyos_handle = MAA_NS::HarmonyOSControlUnitLibraryHolder::create_control_unit(
+        "hdc",
+        "offline-test-device",
+        MaaHarmonyOSScreencapMethod_Default,
+        MaaHarmonyOSInputMethod_Default,
+        "{}",
+        "");
+    if (!harmonyos_handle) {
+        std::cerr << "Failed to create HarmonyOS control unit" << std::endl;
+        return -1;
+    }
+    MaaControlUnitHandle harmonyos_base = harmonyos_handle.get();
+    if (dynamic_cast<MAA_CTRL_UNIT_NS::HarmonyOSControlUnitAPI*>(harmonyos_base) != harmonyos_handle.get()
+        || !dynamic_cast<MAA_CTRL_UNIT_NS::ShellableUnit*>(harmonyos_base) || harmonyos_handle->connected()) {
+        std::cerr << "Invalid HarmonyOS control unit capabilities or initial state" << std::endl;
         return -1;
     }
 
 #endif
 
-#ifdef WITH_PLAYCOVER_CONTROLLER
+#ifdef WITH_GAMEPAD_CONTROLLER
 
-    std::cout << "********** PlayCoverControlUnitLibraryHolder::create_control_unit **********" << std::endl;
-    auto playcover_handle = MAA_NS::PlayCoverControlUnitLibraryHolder::create_control_unit("127.0.0.1:1717", "com.example.app");
-    if (!playcover_handle) {
-        std::cerr << "Failed to create playcover control unit" << std::endl;
+    std::cout << "********** GamepadControlUnitLibraryHolder::create_control_unit **********" << std::endl;
+    auto gamepad_handle =
+        MAA_NS::GamepadControlUnitLibraryHolder::create_control_unit(nullptr, MaaGamepadType_Xbox360, MaaWin32ScreencapMethod_None);
+    if (!gamepad_handle) {
+        std::cerr << "Failed to create gamepad control unit" << std::endl;
+        return -1;
+    }
+
+#endif
+
+#ifdef WITH_CUSTOM_CONTROLLER
+
+    MaaCustomControllerCallbacks callbacks = { };
+
+    std::cout << "********** CustomControlUnitLibraryHolder::create_control_unit **********" << std::endl;
+    auto custom_handle = MAA_NS::CustomControlUnitLibraryHolder::create_control_unit(&callbacks, nullptr);
+    if (!custom_handle) {
+        std::cerr << "Failed to create custom control unit" << std::endl;
         return -1;
     }
 
@@ -109,31 +134,6 @@ int main()
 
     // ReplayControlUnit requires a valid recording JSONL file to create successfully,
     // so it cannot be tested in this simple dlopen smoke test.
-
-#ifdef WITH_CUSTOM_CONTROLLER
-
-    MaaCustomControllerCallbacks callbacks = { };
-
-    std::cout << "********** CustomControlUnitLibraryHolder::create_control_unit **********" << std::endl;
-    auto custom_handle = MAA_NS::CustomControlUnitLibraryHolder::create_control_unit(&callbacks, nullptr);
-    if (!custom_handle) {
-        std::cerr << "Failed to create custom control unit" << std::endl;
-        return -1;
-    }
-
-#endif
-
-#ifdef WITH_GAMEPAD_CONTROLLER
-
-    std::cout << "********** GamepadControlUnitLibraryHolder::create_control_unit **********" << std::endl;
-    auto gamepad_handle =
-        MAA_NS::GamepadControlUnitLibraryHolder::create_control_unit(nullptr, MaaGamepadType_Xbox360, MaaWin32ScreencapMethod_None);
-    if (!gamepad_handle) {
-        std::cerr << "Failed to create gamepad control unit" << std::endl;
-        return -1;
-    }
-
-#endif
 
     std::cout << "********** Done **********" << std::endl;
     return 0;

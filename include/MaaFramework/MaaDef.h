@@ -369,91 +369,6 @@ typedef uint64_t MaaAdbInputMethod;
 #define MaaAdbInputMethod_All (~MaaAdbInputMethod_None)
 #define MaaAdbInputMethod_Default (MaaAdbInputMethod_All & (~MaaAdbInputMethod_EmulatorExtras))
 
-// MaaHarmonyOSScreencapMethod:
-/**
- * @brief HarmonyOS screencap method flags.
- *
- * These flags select HDC CLI capture strategies. When both are enabled,
- * SnapshotDisplayAndRecv is preferred and ScreenCap is the per-capture fallback.
- */
-typedef uint64_t MaaHarmonyOSScreencapMethod;
-#define MaaHarmonyOSScreencapMethod_None 0ULL
-#define MaaHarmonyOSScreencapMethod_SnapshotDisplayAndRecv 1ULL
-#define MaaHarmonyOSScreencapMethod_ScreenCap (1ULL << 1)
-#define MaaHarmonyOSScreencapMethod_All (MaaHarmonyOSScreencapMethod_SnapshotDisplayAndRecv | MaaHarmonyOSScreencapMethod_ScreenCap)
-#define MaaHarmonyOSScreencapMethod_Default MaaHarmonyOSScreencapMethod_All
-
-// MaaHarmonyOSInputMethod:
-/**
- * @brief HarmonyOS input method flags.
- *
- * HdcShell uses the HDC CLI for click, swipe, mapped key and text input.
- * Independent touch down/move/up and key down/up are not supported.
- */
-typedef uint64_t MaaHarmonyOSInputMethod;
-#define MaaHarmonyOSInputMethod_None 0ULL
-#define MaaHarmonyOSInputMethod_HdcShell 1ULL
-#define MaaHarmonyOSInputMethod_All MaaHarmonyOSInputMethod_HdcShell
-#define MaaHarmonyOSInputMethod_Default MaaHarmonyOSInputMethod_HdcShell
-
-typedef int32_t MaaBrowserConnectionMode;
-
-enum MaaBrowserConnectionModeEnum
-{
-    MaaBrowserConnectionMode_Attach = 0,
-    MaaBrowserConnectionMode_Launch = 1,
-    MaaBrowserConnectionMode_Endpoint = 2,
-};
-
-/** Zero-initialize before use. Strings are UTF-8 and borrowed only for the duration of the call. */
-typedef struct MaaBrowserConnection
-{
-    MaaBrowserConnectionMode mode;
-    const char* user_data_dir; ///< Attach or Launch. NULL uses the corresponding default directory.
-    const char* endpoint;      ///< Endpoint only. HTTP or browser-level WebSocket address.
-    const char* url;           ///< Launch only. Required HTTP(S) URL.
-    const char* executable;    ///< Launch only. NULL searches for a Chromium browser.
-    MaaBool headless;          ///< Launch only.
-    int32_t width;             ///< Launch only. Set both dimensions to 1..16384, or leave both zero.
-    int32_t height;
-} MaaBrowserConnection;
-
-/** Select exactly one browser input method. */
-typedef uint64_t MaaBrowserInputMethod;
-#define MaaBrowserInputMethod_None 0ULL
-#define MaaBrowserInputMethod_Mouse 1ULL
-#define MaaBrowserInputMethod_Touch (1ULL << 1)
-#define MaaBrowserInputMethod_Default MaaBrowserInputMethod_Mouse
-
-// MaaIOSScreencapMethod:
-/**
- * @brief iOS screencap method flags.
- *
- * Use bitwise OR to select the permitted backends. Video frames are preferred
- * when Stream is enabled; ScreenshotService provides a lossless RPC fallback.
- * Stream alone has no screenshot fallback. ScreenshotService alone starts no
- * video session or background video decoder.
- *
- * Default: All methods. Reported availability describes supported backends,
- * not a guarantee that every connected device/DDI exposes both services.
- */
-typedef uint64_t MaaIOSScreencapMethod;
-#define MaaIOSScreencapMethod_None 0ULL
-#define MaaIOSScreencapMethod_Stream 1ULL
-#define MaaIOSScreencapMethod_ScreenshotService (1ULL << 1)
-#define MaaIOSScreencapMethod_All (~MaaIOSScreencapMethod_None)
-#define MaaIOSScreencapMethod_Default MaaIOSScreencapMethod_All
-
-// Connection selection is independent of the wireless credentials.
-typedef int32_t MaaIOSConnectionMethod;
-
-enum MaaIOSConnectionMethodEnum
-{
-    MaaIOSConnectionMethod_Auto = 0,
-    MaaIOSConnectionMethod_USB = 1,
-    MaaIOSConnectionMethod_WiFi = 2,
-};
-
 // MaaWin32ScreencapMethod:
 /**
  * @brief Win32 screencap method flags
@@ -631,6 +546,91 @@ typedef uint64_t MaaLinuxInputMethod;
 #define MaaLinuxInputMethod_Wlr 1ULL
 #define MaaLinuxInputMethod_UInput (1ULL << 1)
 #define MaaLinuxInputMethod_Libei (1ULL << 2)
+
+typedef int32_t MaaBrowserConnectionMode;
+
+enum MaaBrowserConnectionModeEnum
+{
+    MaaBrowserConnectionMode_Attach = 0,
+    MaaBrowserConnectionMode_Launch = 1,
+    MaaBrowserConnectionMode_Endpoint = 2,
+};
+
+/** Zero-initialize before use. Strings are UTF-8 and borrowed only for the duration of the call. */
+typedef struct MaaBrowserConnection
+{
+    MaaBrowserConnectionMode mode;
+    const char* user_data_dir; ///< Attach or Launch. NULL uses the corresponding default directory.
+    const char* endpoint;      ///< Endpoint only. HTTP or browser-level WebSocket address.
+    const char* url;           ///< Launch only. Required HTTP(S) URL.
+    const char* executable;    ///< Launch only. NULL searches for a Chromium browser.
+    MaaBool headless;          ///< Launch only.
+    int32_t width;             ///< Launch only. Set both dimensions to 1..16384, or leave both zero.
+    int32_t height;
+} MaaBrowserConnection;
+
+/** Select exactly one browser input method. */
+typedef uint64_t MaaBrowserInputMethod;
+#define MaaBrowserInputMethod_None 0ULL
+#define MaaBrowserInputMethod_Mouse 1ULL
+#define MaaBrowserInputMethod_Touch (1ULL << 1)
+#define MaaBrowserInputMethod_Default MaaBrowserInputMethod_Mouse
+
+// MaaIOSScreencapMethod:
+/**
+ * @brief iOS screencap method flags.
+ *
+ * Use bitwise OR to select the permitted backends. Video frames are preferred
+ * when Stream is enabled; ScreenshotService provides a lossless RPC fallback.
+ * Stream alone has no screenshot fallback. ScreenshotService alone starts no
+ * video session or background video decoder.
+ *
+ * Default: All methods. Reported availability describes supported backends,
+ * not a guarantee that every connected device/DDI exposes both services.
+ */
+typedef uint64_t MaaIOSScreencapMethod;
+#define MaaIOSScreencapMethod_None 0ULL
+#define MaaIOSScreencapMethod_Stream 1ULL
+#define MaaIOSScreencapMethod_ScreenshotService (1ULL << 1)
+#define MaaIOSScreencapMethod_All (~MaaIOSScreencapMethod_None)
+#define MaaIOSScreencapMethod_Default MaaIOSScreencapMethod_All
+
+// Connection selection is independent of the wireless credentials.
+typedef int32_t MaaIOSConnectionMethod;
+
+enum MaaIOSConnectionMethodEnum
+{
+    MaaIOSConnectionMethod_Auto = 0,
+    MaaIOSConnectionMethod_USB = 1,
+    MaaIOSConnectionMethod_WiFi = 2,
+};
+
+// MaaHarmonyOSScreencapMethod:
+/**
+ * @brief HarmonyOS screencap method flags.
+ *
+ * These flags select HDC CLI capture strategies. When both are enabled,
+ * SnapshotDisplayAndRecv is preferred and ScreenCap is the per-capture fallback.
+ */
+typedef uint64_t MaaHarmonyOSScreencapMethod;
+#define MaaHarmonyOSScreencapMethod_None 0ULL
+#define MaaHarmonyOSScreencapMethod_SnapshotDisplayAndRecv 1ULL
+#define MaaHarmonyOSScreencapMethod_ScreenCap (1ULL << 1)
+#define MaaHarmonyOSScreencapMethod_All (MaaHarmonyOSScreencapMethod_SnapshotDisplayAndRecv | MaaHarmonyOSScreencapMethod_ScreenCap)
+#define MaaHarmonyOSScreencapMethod_Default MaaHarmonyOSScreencapMethod_All
+
+// MaaHarmonyOSInputMethod:
+/**
+ * @brief HarmonyOS input method flags.
+ *
+ * HdcShell uses the HDC CLI for click, swipe, mapped key and text input.
+ * Independent touch down/move/up and key down/up are not supported.
+ */
+typedef uint64_t MaaHarmonyOSInputMethod;
+#define MaaHarmonyOSInputMethod_None 0ULL
+#define MaaHarmonyOSInputMethod_HdcShell 1ULL
+#define MaaHarmonyOSInputMethod_All MaaHarmonyOSInputMethod_HdcShell
+#define MaaHarmonyOSInputMethod_Default MaaHarmonyOSInputMethod_HdcShell
 
 // MaaGamepadType:
 /**

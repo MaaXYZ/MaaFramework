@@ -16,52 +16,52 @@ if(WITH_ADB_CONTROLLER)
     add_dependencies(LibraryHolder MaaAdbControlUnit)
 endif()
 
-if(WITH_BROWSER_CONTROLLER)
-    add_dependencies(LibraryHolder MaaBrowserControlUnit)
-endif()
-
-if(WITH_HARMONYOS_CONTROLLER)
-    add_dependencies(LibraryHolder MaaHarmonyOSControlUnit)
-endif()
-
-if(WITH_IOS_CONTROLLER)
-    add_dependencies(LibraryHolder MaaIOSControlUnit)
-endif()
-
-if(WITH_IPC_CONTROLLER)
-    add_dependencies(LibraryHolder MaaIpcControlUnit)
-endif()
-
 if(WITH_WIN32_CONTROLLER)
     add_dependencies(LibraryHolder MaaWin32ControlUnit)
-endif()
-
-if(WITH_ANDROID_NATIVE_CONTROLLER AND ANDROID)
-    add_dependencies(LibraryHolder MaaAndroidNativeControlUnit)
 endif()
 
 if(WITH_PLAYCOVER_CONTROLLER)
     add_dependencies(LibraryHolder MaaPlayCoverControlUnit)
 endif()
 
-if(WITH_DBG_CONTROLLER)
-    add_dependencies(LibraryHolder MaaDbgControlUnit)
+if(WITH_BROWSER_CONTROLLER)
+    add_dependencies(LibraryHolder MaaBrowserControlUnit)
 endif()
 
-if(WITH_REPLAY_CONTROLLER)
-    add_dependencies(LibraryHolder MaaReplayControlUnit)
+if(WITH_IOS_CONTROLLER)
+    add_dependencies(LibraryHolder MaaIOSControlUnit)
 endif()
 
-if(WITH_CUSTOM_CONTROLLER)
-    add_dependencies(LibraryHolder MaaCustomControlUnit)
+if(WITH_HARMONYOS_CONTROLLER)
+    add_dependencies(LibraryHolder MaaHarmonyOSControlUnit)
+endif()
+
+if(WITH_ANDROID_NATIVE_CONTROLLER AND ANDROID)
+    add_dependencies(LibraryHolder MaaAndroidNativeControlUnit)
 endif()
 
 if(WITH_GAMEPAD_CONTROLLER)
     add_dependencies(LibraryHolder MaaGamepadControlUnit)
 endif()
 
+if(WITH_CUSTOM_CONTROLLER)
+    add_dependencies(LibraryHolder MaaCustomControlUnit)
+endif()
+
+if(WITH_IPC_CONTROLLER)
+    add_dependencies(LibraryHolder MaaIpcControlUnit)
+endif()
+
+if(WITH_DBG_CONTROLLER)
+    add_dependencies(LibraryHolder MaaDbgControlUnit)
+endif()
+
 if(WITH_RECORD_CONTROLLER)
     add_dependencies(LibraryHolder MaaRecordControlUnit)
+endif()
+
+if(WITH_REPLAY_CONTROLLER)
+    add_dependencies(LibraryHolder MaaReplayControlUnit)
 endif()
 
 if(WITH_WLROOTS_CONTROLLER)
