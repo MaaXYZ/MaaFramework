@@ -15,6 +15,12 @@ MaaController*
     return nullptr;
 }
 
+MaaController* MaaBrowserControllerCreate(const char*, const MaaBrowserConnection*, MaaBrowserInputMethod)
+{
+    LogError << "Browser controllers must be created by the host";
+    return nullptr;
+}
+
 MaaController* MaaIOSControllerCreate(const char*, MaaIOSScreencapMethod, MaaIOSConnectionMethod, const char*)
 {
     LogError << "MaaAgentServer Not implement this API, Please use MaaFramework";

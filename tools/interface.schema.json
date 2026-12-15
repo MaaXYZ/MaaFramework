@@ -539,6 +539,7 @@
                     "title": "控制器类型",
                     "enum": [
                         "Adb",
+                        "Browser",
                         "IOS",
                         "Win32",
                         "MacOS",
@@ -613,6 +614,50 @@
                     "title": "Adb 控制器配置",
                     "description": "Adb 控制器的具体配置。V2 协议中 input/screencap 由 MaaFramework 自动检测，无需手动配置",
                     "additionalProperties": true
+                },
+                "browser": {
+                    "title": "浏览器控制器配置",
+                    "oneOf": [
+                        {
+                            "type": "object",
+                            "properties": {
+                                "connection": { "const": "Attach", "default": "Attach" },
+                                "input": { "type": "string", "enum": ["Mouse", "Touch"], "default": "Mouse" },
+                                "url_regex": { "type": "string", "description": "供客户端筛选候选网页" },
+                                "title_regex": { "type": "string", "description": "供客户端筛选候选网页" }
+                            },
+                            "additionalProperties": false
+                        },
+                        {
+                            "type": "object",
+                            "properties": {
+                                "connection": { "const": "Launch" },
+                                "input": { "type": "string", "enum": ["Mouse", "Touch"], "default": "Mouse" },
+                                "url": { "type": "string", "pattern": "^https?://[^/\\s]+" },
+                                "headless": { "type": "boolean", "default": false },
+                                "width": { "type": "integer", "minimum": 1, "maximum": 16384 },
+                                "height": { "type": "integer", "minimum": 1, "maximum": 16384 }
+                            },
+                            "additionalProperties": false,
+                            "required": ["connection", "url"],
+                            "dependencies": { "width": ["height"], "height": ["width"] }
+                        },
+                        {
+                            "type": "object",
+                            "properties": {
+                                "connection": { "const": "Endpoint" },
+                                "input": { "type": "string", "enum": ["Mouse", "Touch"], "default": "Mouse" },
+                                "endpoint": {
+                                    "type": "string",
+                                    "pattern": "^(http://[^/@?#\\s]+(/(json/version)?)?|ws://[^/@?#\\s]+/devtools/browser(/[^#\\s]+)?)$"
+                                },
+                                "url_regex": { "type": "string", "description": "供客户端筛选候选网页" },
+                                "title_regex": { "type": "string", "description": "供客户端筛选候选网页" }
+                            },
+                            "additionalProperties": false,
+                            "required": ["connection"]
+                        }
+                    ]
                 },
                 "ios": {
                     "type": "object",

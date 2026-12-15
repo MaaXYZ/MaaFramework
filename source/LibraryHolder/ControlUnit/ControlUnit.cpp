@@ -7,6 +7,7 @@
 
 #include "MaaControlUnit/AdbControlUnitAPI.h"
 #include "MaaControlUnit/AndroidNativeControlUnitAPI.h"
+#include "MaaControlUnit/BrowserControlUnitAPI.h"
 #include "MaaControlUnit/CustomControlUnitAPI.h"
 #include "MaaControlUnit/DbgControlUnitAPI.h"
 #include "MaaControlUnit/GamepadControlUnitAPI.h"
@@ -119,6 +120,42 @@ std::shared_ptr<MAA_CTRL_UNIT_NS::HarmonyOSControlUnitAPI> HarmonyOSControlUnitL
     }
 
     return std::shared_ptr<MAA_CTRL_UNIT_NS::HarmonyOSControlUnitAPI>(control_unit_handle, destroy_control_unit_func);
+}
+
+bool BrowserControlUnitLibraryHolder::load_backend_library()
+{
+    return load_library(library_dir() / libname_)
+           && check_version<BrowserControlUnitLibraryHolder, decltype(MaaBrowserControlUnitGetVersion)>("MaaBrowserControlUnitGetVersion");
+}
+
+std::shared_ptr<MAA_CTRL_UNIT_NS::BrowserControlUnitAPI> BrowserControlUnitLibraryHolder::create_control_unit(
+    const char* target_id,
+    const MaaBrowserConnection* connection,
+    MaaBrowserInputMethod input_method)
+{
+    if (!load_backend_library()) {
+        return nullptr;
+    }
+    auto create = get_function<decltype(MaaBrowserControlUnitCreate)>("MaaBrowserControlUnitCreate");
+    auto destroy = get_function<decltype(MaaBrowserControlUnitDestroy)>("MaaBrowserControlUnitDestroy");
+    if (!create || !destroy) {
+        return nullptr;
+    }
+    auto* unit = create(target_id, connection, input_method);
+    if (!unit) {
+        return nullptr;
+    }
+    return { unit, destroy };
+}
+
+bool BrowserControlUnitLibraryHolder::find_pages(const MaaBrowserConnection* connection, MaaBrowserPageCallback callback, void* arg)
+{
+    if (!load_backend_library()) {
+        return false;
+    }
+    OnScopeLeave([] { unload_library(); });
+    auto find = get_function<decltype(MaaBrowserControlUnitFindPages)>("MaaBrowserControlUnitFindPages");
+    return find && find(connection, callback, arg);
 }
 
 bool IOSControlUnitLibraryHolder::load_backend_library()

@@ -95,6 +95,37 @@ const myAct: maa.CustomActionCallback = async self => {
 }
 
 async function api_test() {
+    assert.equal(typeof maa.BrowserController, 'function')
+    assert.equal(maa.BrowserInputMethod.Mouse, '1')
+    assert.equal(maa.BrowserInputMethod.Touch, '2')
+    for (const mode of Object.values(maa.BrowserConnectionMode)) {
+        assert.throws(() => new maa.BrowserController('', { mode }), /failed to create instance/)
+    }
+    const launcher = new maa.BrowserController('', {
+        mode: maa.BrowserConnectionMode.Launch,
+        url: 'https://example.org/',
+        executable: '__maa_missing_browser__',
+        headless: true
+    })
+    assert.equal(JSON.parse(launcher.info!).mode, 'Launch')
+    assert.equal(await launcher.post_connection().wait().failed, true)
+    launcher.destroy()
+    const endpoint = new maa.BrowserController('chosen', {
+        mode: maa.BrowserConnectionMode.Endpoint,
+        endpoint: 'http://127.0.0.1:9222'
+    })
+    assert.equal(JSON.parse(endpoint.info!).mode, 'Endpoint')
+    endpoint.destroy()
+    const connection = { user_data_dir: '__maa_missing_chrome_profile__' }
+    assert.equal(await maa.BrowserController.find(connection), null)
+    assert.throws(() => new maa.BrowserController('x\0y'), /NUL/)
+    assert.throws(() => new maa.BrowserController('x', { mode: 0.5 }), /integer/)
+    const browser = new maa.BrowserController('missing-page', connection, maa.BrowserInputMethod.Touch)
+    assert.equal(browser.connected, false)
+    assert.equal(await browser.post_connection().wait().failed, true)
+    assert.equal(await browser.post_inactive().wait().succeeded, true)
+    browser.destroy()
+
     assert.equal(typeof maa.HarmonyOSController, 'function')
     assert.equal(maa.HarmonyOSScreencapMethod.Default, '3')
     assert.equal(maa.HarmonyOSInputMethod.Default, '1')

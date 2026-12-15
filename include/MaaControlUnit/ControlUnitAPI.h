@@ -111,6 +111,12 @@ public:
     virtual bool query_device_model(const std::string& serial, /*out*/ std::string& model, std::chrono::milliseconds timeout) = 0;
 };
 
+class MAA_CONTROL_UNIT_TYPES_API BrowserControlUnitAPI : public ControlUnitAPI, public ScrollableUnit
+{
+public:
+    ~BrowserControlUnitAPI() override;
+};
+
 class MAA_CONTROL_UNIT_TYPES_API IOSControlUnitAPI : public ControlUnitAPI
 {
 public:
@@ -203,6 +209,7 @@ MAA_CTRL_UNIT_NS_END
 using MaaControlUnitHandle = MAA_CTRL_UNIT_NS::ControlUnitAPI*;
 using MaaAdbControlUnitHandle = MAA_CTRL_UNIT_NS::AdbControlUnitAPI*;
 using MaaHarmonyOSControlUnitHandle = MAA_CTRL_UNIT_NS::HarmonyOSControlUnitAPI*;
+using MaaBrowserControlUnitHandle = MAA_CTRL_UNIT_NS::BrowserControlUnitAPI*;
 using MaaIOSControlUnitHandle = MAA_CTRL_UNIT_NS::IOSControlUnitAPI*;
 using MaaWin32ControlUnitHandle = MAA_CTRL_UNIT_NS::Win32ControlUnitAPI*;
 using MaaMacOSControlUnitHandle = MAA_CTRL_UNIT_NS::MacOSControlUnitAPI*;

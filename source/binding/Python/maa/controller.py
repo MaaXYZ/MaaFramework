@@ -20,6 +20,7 @@ from .library import Library
 
 __all__ = [
     "AdbController",
+    "BrowserController",
     "HarmonyOSController",
     "DbgController",
     "ReplayController",
@@ -303,8 +304,8 @@ class Controller:
             Job: 作业对象 / Job object
 
         Note:
-            Win32 控制器和实现了 scroll 的自定义控制器支持滚动操作
-            Win32 controllers and custom controllers that implement scroll support this operation
+            Win32、macOS、浏览器和实现了 scroll 的自定义控制器支持滚动操作
+            Win32, macOS, Browser and custom controllers implementing scroll support this operation
             建议使用 120 的整数倍（WHEEL_DELTA）以获得最佳兼容性 / Using multiples of 120 (WHEEL_DELTA) is recommended
         """
         ctrl_id = Library.framework().MaaControllerPostScroll(self._handle, dx, dy)
@@ -371,11 +372,9 @@ class Controller:
         """设置控制器为不活跃状态 / Set controller to inactive state
 
         对于 Win32 控制器，这会恢复窗口位置（取消置顶）并解除输入阻断。
-        对于其他控制器，这是一个空操作，总是成功。
 
         For Win32 controllers, this restores window position (removes topmost) and unblocks user
         input.
-        For other controllers, this is a no-op that always succeeds.
 
         Returns:
             Job: 作业对象，可通过 status/wait 查询状态 / Job object, can query status via status/wait
@@ -947,6 +946,34 @@ class HarmonyOSController(Controller):
             ctypes.c_char_p,
             ctypes.c_char_p,
         ]
+
+
+class BrowserController(Controller):
+    """Use a target_id from Toolkit.find_browser_pages, or leave it empty for Launch."""
+
+    def __init__(
+        self,
+        target_id: str = "",
+        connection: BrowserConnection = BrowserConnection(),
+        input_method: int = MaaBrowserInputMethodEnum.Default,
+    ):
+        super().__init__()
+        if "\0" in target_id:
+            raise ValueError("Invalid browser target ID")
+        api = Library.framework()
+        if not hasattr(api, "MaaBrowserControllerCreate"):
+            raise RuntimeError("Browser controller is not available in the current build")
+        api.MaaBrowserControllerCreate.restype = MaaControllerHandle
+        api.MaaBrowserControllerCreate.argtypes = [
+            ctypes.c_char_p,
+            ctypes.POINTER(MaaBrowserConnection),
+            MaaBrowserInputMethod,
+        ]
+        self._handle = api.MaaBrowserControllerCreate(
+            target_id.encode(), ctypes.byref(connection._to_native()), MaaBrowserInputMethodEnum(input_method)
+        )
+        if not self._handle:
+            raise RuntimeError("Failed to create browser controller")
 
 
 class IOSController(Controller):

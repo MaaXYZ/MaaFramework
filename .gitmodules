@@ -16,3 +16,6 @@
 [submodule "3rdparty/XDeviceBridge"]
 	path = 3rdparty/XDeviceBridge
 	url = https://github.com/scrctl/XDeviceBridge.git
+[submodule "3rdparty/IXWebSocket"]
+	path = 3rdparty/IXWebSocket
+	url = https://github.com/machinezone/IXWebSocket.git

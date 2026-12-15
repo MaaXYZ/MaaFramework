@@ -35,6 +35,10 @@ if(WITH_ADB_CONTROLLER)
     add_dependencies(MaaFramework MaaAdbControlUnit)
 endif()
 
+if(WITH_BROWSER_CONTROLLER)
+    add_dependencies(MaaFramework MaaBrowserControlUnit)
+endif()
+
 if(WITH_HARMONYOS_CONTROLLER)
     add_dependencies(MaaFramework MaaHarmonyOSControlUnit)
 endif()

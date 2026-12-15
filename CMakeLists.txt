@@ -7,6 +7,7 @@ set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 include(source/MaaUtils/MaaUtils.cmake)
 
 option(WITH_ADB_CONTROLLER "build with adb controller" ON)
+option(WITH_BROWSER_CONTROLLER "build with Chrome browser controller" ON)
 option(WITH_HARMONYOS_CONTROLLER "build with HarmonyOS controller via HDC" ON)
 option(WITH_IOS_CONTROLLER "build with iOS controller via XDeviceBridge" ON)
 option(WITH_WIN32_CONTROLLER "build with win32 controller" ON)
@@ -54,6 +55,10 @@ endif()
 if(NOT WITH_IOS_CONTROLLER)
     message(STATUS "iOS controller is disabled, disable BUILD_IOS_TEST")
     set(BUILD_IOS_TEST OFF)
+endif()
+
+if(ANDROID)
+    set(WITH_BROWSER_CONTROLLER OFF)
 endif()
 
 if(WITH_HARMONYOS_CONTROLLER AND ANDROID)

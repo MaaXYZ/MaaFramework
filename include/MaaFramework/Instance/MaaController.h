@@ -45,6 +45,15 @@ extern "C"
         const char* agent_path);
 
     /**
+     * Pass an existing target_id for Attach and Endpoint. Use MaaToolkitBrowserPageFindAll to enumerate tabs.
+     * A NULL connection selects Attach with the default Chrome profile.
+     * Launch takes a NULL or empty target_id and opens the configured URL on the first connection.
+     * Only Launch owns and closes the browser on destruction.
+     */
+    MAA_FRAMEWORK_API MaaController*
+    MaaBrowserControllerCreate(const char* target_id, const MaaBrowserConnection* connection, MaaBrowserInputMethod input_method);
+
+    /**
      * Create an iOS controller using a running XDeviceBridge server.
      * udid is required; transport and capture selections use their iOS enums.
      * config_json: optional server_port (XDB_PORT or 17423), wifi_address, wifi_port (49152),
@@ -347,7 +356,7 @@ extern "C"
      * @param dy The vertical scroll delta. Positive values scroll up, negative values scroll down.
      * @return The control id of the scroll action.
      *
-     * @note Scroll is supported by Win32 controllers and custom controllers that implement scroll.
+     * @note Scroll is supported by Win32, macOS, Browser and custom controllers that implement scroll.
      * @note If the controller does not support scroll, the action will fail. Use MaaControllerStatus or
      * MaaControllerWait to check the result.
      * @note The dx/dy values are sent directly as scroll increments. Using multiples of 120 (WHEEL_DELTA) is

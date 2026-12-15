@@ -7,11 +7,13 @@
 #include "MaaUtils/Platform.h"
 
 #include "Common/Conf.h"
+#include "LibraryHolder/BrowserPage.h"
 
 MAA_CTRL_UNIT_NS_BEGIN
 class ControlUnitAPI;
 class AdbControlUnitAPI;
 class HarmonyOSControlUnitAPI;
+class BrowserControlUnitAPI;
 class IOSControlUnitAPI;
 class IOSDeviceAPI;
 class Win32ControlUnitAPI;
@@ -61,6 +63,19 @@ private:
     inline static const std::string version_func_name_ = "MaaHarmonyOSControlUnitGetVersion";
     inline static const std::string create_func_name_ = "MaaHarmonyOSControlUnitCreate";
     inline static const std::string destroy_func_name_ = "MaaHarmonyOSControlUnitDestroy";
+};
+
+class BrowserControlUnitLibraryHolder : public LibraryHolder<BrowserControlUnitLibraryHolder>
+{
+public:
+    static std::shared_ptr<MAA_CTRL_UNIT_NS::BrowserControlUnitAPI>
+    create_control_unit(const char* target_id, const MaaBrowserConnection* connection, MaaBrowserInputMethod input_method);
+
+    static bool find_pages(const MaaBrowserConnection* connection, MaaBrowserPageCallback callback, void* arg);
+
+private:
+    static bool load_backend_library();
+    inline static const std::filesystem::path libname_ = MAA_NS::path("MaaBrowserControlUnit");
 };
 
 class IOSControlUnitLibraryHolder : public LibraryHolder<IOSControlUnitLibraryHolder>

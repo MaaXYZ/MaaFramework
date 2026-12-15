@@ -20,6 +20,7 @@ static maajs::ObjectType init(maajs::EnvType env)
     maajs::BindValue(maa, "Controller", load_controller(env));
     maajs::BindValue(maa, "AdbController", load_adb_controller(env));
     maajs::BindValue(maa, "HarmonyOSController", load_harmonyos_controller(env));
+    maajs::BindValue(maa, "BrowserController", load_browser_controller(env));
     maajs::BindValue(maa, "IOSController", load_ios_controller(env));
     maajs::BindValue(maa, "IpcController", load_ipc_controller(env));
     maajs::BindValue(maa, "Win32Controller", load_win32_controller(env));

@@ -130,6 +130,21 @@ struct HarmonyOSControllerImpl : public ControllerImpl
     static void init_proto(maajs::ObjectType proto, maajs::FunctionType ctor);
 };
 
+using BrowserControllerCtorParam
+    = std::tuple<std::string, maajs::OptionalParam<maajs::ObjectType>, maajs::OptionalParam<MaaBrowserInputMethod>>;
+
+struct BrowserControllerImpl : public ControllerImpl
+{
+    using ControllerImpl::ControllerImpl;
+
+    static maajs::PromiseType find(maajs::EnvType env, maajs::OptionalParam<maajs::ObjectType> connection);
+
+    constexpr static char name[] = "BrowserController";
+
+    static BrowserControllerImpl* ctor(const maajs::CallbackInfo&);
+    static void init_proto(maajs::ObjectType proto, maajs::FunctionType ctor);
+};
+
 using IOSControllerCtorParam = std::tuple<
     std::string,
     maajs::OptionalParam<MaaIOSScreencapMethod>,

@@ -8,6 +8,7 @@
 
 #include "../foundation/spec.h"
 #include "../utils/library.h"
+#include "browser.h"
 #include "buffer.h"
 #include "callback.h"
 #include "ext.h"
@@ -577,6 +578,46 @@ maajs::ValueType load_harmonyos_controller(maajs::EnvType env)
     maajs::FunctionType ctor;
     maajs::NativeClass<HarmonyOSControllerImpl>::init<ControllerImpl>(env, ctor, &ExtContext::get(env)->controllerCtor);
     ExtContext::get(env)->harmonyosControllerCtor = maajs::PersistentFunction(ctor);
+    return ctor;
+}
+
+maajs::PromiseType BrowserControllerImpl::find(maajs::EnvType env, maajs::OptionalParam<maajs::ObjectType> connection)
+{
+#ifdef MAA_JS_WITH_TOOLKIT
+    BrowserConnectionParam options(connection.value_or(maajs::ObjectType::New(env)));
+    auto worker =
+        new maajs::AsyncWork<std::optional<std::vector<BrowserPage>>>(env, [options = std::move(options)] { return options.find_pages(); });
+    worker->Queue();
+    return worker->Promise();
+#else
+    std::ignore = env;
+    std::ignore = connection;
+    throw_toolkit_unavailable("BrowserController.find");
+#endif
+}
+
+BrowserControllerImpl* BrowserControllerImpl::ctor(const maajs::CallbackInfo& info)
+{
+    auto [target, connection, input] = maajs::UnWrapArgs<BrowserControllerCtorParam, void>(info);
+    if (target.find('\0') != std::string::npos) {
+        throw maajs::MaaError { "Browser target ID contains a NUL character" };
+    }
+    BrowserConnectionParam options(connection.value_or(maajs::ObjectType::New(info.Env())));
+    auto params = options.native();
+    auto* ctrl = MaaBrowserControllerCreate(target.c_str(), &params, input.value_or(MaaBrowserInputMethod_Default));
+    return ctrl ? new BrowserControllerImpl(ctrl, true) : nullptr;
+}
+
+void BrowserControllerImpl::init_proto(maajs::ObjectType, maajs::FunctionType ctor)
+{
+    MAA_BIND_FUNC(ctor, "find", find);
+}
+
+maajs::ValueType load_browser_controller(maajs::EnvType env)
+{
+    maajs::FunctionType ctor;
+    maajs::NativeClass<BrowserControllerImpl>::init<ControllerImpl>(env, ctor, &ExtContext::get(env)->controllerCtor);
+    ExtContext::get(env)->browserControllerCtor = maajs::PersistentFunction(ctor);
     return ctor;
 }
 

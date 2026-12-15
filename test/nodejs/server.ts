@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import './maa-server.ts'
 import { expectRegistrationError } from './custom-registration.ts'
 
@@ -9,6 +10,8 @@ async function main() {
     // console.log('MaaFw Role', maa.AgentRole)
 
     console.log('AgentServer', maa.Server)
+    assert.throws(() => maa.BrowserController.find(), /not available in AgentServer/)
+    assert.throws(() => new maa.BrowserController('chosen'), /failed to create instance/)
 
     maa.Server.register_custom_action('NodeServerAct', myAct)
     maa.Server.register_custom_recognition('NodeServerRec', myReco)

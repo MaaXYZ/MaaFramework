@@ -89,6 +89,12 @@ MaaController* MaaHarmonyOSControllerCreate(
     return new MAA_CTRL_NS::ControllerAgent(std::move(control_unit));
 }
 
+MaaController* MaaBrowserControllerCreate(const char* target_id, const MaaBrowserConnection* connection, MaaBrowserInputMethod input_method)
+{
+    auto unit = MAA_NS::BrowserControlUnitLibraryHolder::create_control_unit(target_id, connection, input_method);
+    return unit ? new MAA_CTRL_NS::ControllerAgent(std::move(unit)) : nullptr;
+}
+
 MaaController* MaaIOSControllerCreate(
     const char* udid,
     MaaIOSScreencapMethod screencap_methods,

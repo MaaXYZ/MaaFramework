@@ -227,7 +227,7 @@ declare global {
             post_key_down(keycode: number): Job<CtrlId, Controller>
             post_key_up(keycode: number): Job<CtrlId, Controller>
             /**
-             * Post a scroll action. Supported by Win32, MacOS, and custom controllers that implement scroll.
+             * Post a scroll action. Supported by Win32, MacOS, Browser and custom controllers that implement scroll.
              * Using multiples of 120 (WHEEL_DELTA) is recommended for best compatibility.
              */
             post_scroll(dx: number, dy: number): Job<CtrlId, Controller>
@@ -292,6 +292,29 @@ declare global {
 
             /** Returns null when no hdc executable is usable, [] when no device is online. */
             static find(hdc?: string): Promise<HarmonyOSDevice[] | null>
+        }
+
+        type BrowserPage = [target_id: string, title: string, url: string]
+
+        interface BrowserConnection {
+            /** Defaults to Attach. Only Launch starts and owns a browser. */
+            mode?: number
+            user_data_dir?: string
+            /** Required for Endpoint. */
+            endpoint?: string
+            /** Required for Launch. */
+            url?: string
+            executable?: string
+            headless?: boolean
+            width?: number
+            height?: number
+        }
+
+        class BrowserController extends Controller {
+            /** Supply a page ID for Attach and Endpoint, or an empty string for Launch. */
+            constructor(target_id: string, connection?: BrowserConnection, input_method?: ScreencapOrInputMethods)
+            /** List tabs in an existing browser. Chrome may ask for approval. */
+            static find(connection?: BrowserConnection): Promise<BrowserPage[] | null>
         }
 
         type IOSDevice = [name: string, udid: string, screencap_methods: ScreencapOrInputMethods, connections_json: string, state: string]
