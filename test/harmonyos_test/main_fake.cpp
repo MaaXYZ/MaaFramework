@@ -2,6 +2,7 @@
 #include <cerrno>
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <optional>
 #include <string>
@@ -397,6 +398,113 @@ void test_connect(Fixture& fixture)
     if (monitor_pid) {
         HARMONYOS_CHECK(wait_for_process_exit(*monitor_pid));
     }
+}
+
+bool log_contains_unconnected_error(const std::filesystem::path& log_file)
+{
+    std::ifstream input(log_file);
+    HARMONYOS_CHECK(input.is_open());
+    if (!input.is_open()) {
+        return false;
+    }
+    std::string line;
+    while (std::getline(input, line)) {
+        if (line.find("[ERR]") != std::string::npos && line.find("HarmonyOS device is not connected") != std::string::npos) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void test_connect_none_method(Fixture& fixture)
+{
+    Unit unit(fixture, std::string(kSerial), MaaHarmonyOSScreencapMethod_None);
+    if (!unit || !connect_unit(fixture, unit)) {
+        return;
+    }
+
+    HARMONYOS_CHECK(fixture.dump_layout_count() == 0);
+    HARMONYOS_CHECK(host_temp_file_count() == 0);
+    HARMONYOS_CHECK(fixture.device_is_empty());
+
+    cv::Mat image;
+    HARMONYOS_CHECK(!unit->screencap(image));
+    HARMONYOS_CHECK(image.empty());
+    HARMONYOS_CHECK(fixture.dump_layout_count() == 0);
+
+    std::string uuid;
+    HARMONYOS_CHECK(unit->request_uuid(uuid));
+    HARMONYOS_CHECK(uuid == "Fake Model@fake-device");
+    HARMONYOS_CHECK(unit->click(1, 2));
+
+    // An explicit reconnect keeps the same guarantee.
+    HARMONYOS_CHECK(unit->connect());
+    HARMONYOS_CHECK(unit->connected());
+    HARMONYOS_CHECK(fixture.wait_for_monitor_count(2));
+    HARMONYOS_CHECK(fixture.dump_layout_count() == 0);
+    HARMONYOS_CHECK(fixture.device_is_empty());
+}
+
+void test_connect_log_clean(Fixture& fixture)
+{
+    const auto logs = fixture.root() / "logs";
+    std::error_code error;
+    std::filesystem::create_directories(logs, error);
+    HARMONYOS_CHECK(!error);
+    if (error) {
+        return;
+    }
+    const std::string log_dir = MAA_NS::path_to_utf8_string(logs);
+    HARMONYOS_CHECK(
+        MaaGlobalSetOption(MaaGlobalOption_LogDir, const_cast<char*>(log_dir.c_str()), static_cast<MaaOptionValueSize>(log_dir.size())));
+
+    const std::string hdc_path = MAA_NS::path_to_utf8_string(fixture.fake());
+    auto* controller = MaaHarmonyOSControllerCreate(
+        hdc_path.c_str(),
+        std::string(kSerial).c_str(),
+        MaaHarmonyOSScreencapMethod_Default,
+        MaaHarmonyOSInputMethod_Default,
+        "{}",
+        "");
+    HARMONYOS_CHECK(controller != nullptr);
+    if (!controller) {
+        return;
+    }
+
+    const auto connection = MaaControllerPostConnection(controller);
+    HARMONYOS_CHECK(MaaControllerWait(controller, connection) == MaaStatus_Succeeded);
+    HARMONYOS_CHECK(MaaControllerConnected(controller));
+
+    auto* uuid_buffer = MaaStringBufferCreate();
+    HARMONYOS_CHECK(uuid_buffer != nullptr);
+    if (uuid_buffer) {
+        HARMONYOS_CHECK(MaaControllerGetUuid(controller, uuid_buffer));
+        HARMONYOS_CHECK(std::string_view(MaaStringBufferGet(uuid_buffer)) == "Fake Model@fake-device");
+        MaaStringBufferDestroy(uuid_buffer);
+    }
+
+    MaaControllerDestroy(controller);
+
+    const auto log_file = logs / "maafw.log";
+    const auto file_size = std::filesystem::file_size(log_file, error);
+    HARMONYOS_CHECK(!error && file_size > 0);
+    // ControllerAgent calls get_uuid() before dispatching connect; that
+    // pre-connect probe must not emit a spurious [ERR] log line.
+    HARMONYOS_CHECK(!log_contains_unconnected_error(log_file));
+
+    Unit unconnected(fixture);
+    if (!unconnected) {
+        return;
+    }
+    std::string uuid = "unchanged";
+    HARMONYOS_CHECK(!unconnected->request_uuid(uuid));
+    HARMONYOS_CHECK(uuid == "unchanged");
+    HARMONYOS_CHECK(!log_contains_unconnected_error(log_file));
+
+    // Operational commands on an unconnected unit must still log [ERR].
+    std::string output;
+    HARMONYOS_CHECK(!unconnected->shell("echo test", output, 1s));
+    HARMONYOS_CHECK(log_contains_unconnected_error(log_file));
 }
 
 void test_auto_single(Fixture& fixture)
@@ -1425,6 +1533,12 @@ int main(int argc, char** argv)
 
     if (scenario == "connect") {
         test_connect(fixture);
+    }
+    else if (scenario == "connect_none_method") {
+        test_connect_none_method(fixture);
+    }
+    else if (scenario == "connect_log_clean") {
+        test_connect_log_clean(fixture);
     }
     else if (scenario == "auto_single") {
         test_auto_single(fixture);
