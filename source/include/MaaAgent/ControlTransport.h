@@ -32,11 +32,6 @@ class ControlTransport
     , private zmq::monitor_t
 {
 public:
-    ControlTransport()
-        : Transceiver(Protocol::Controller)
-    {
-    }
-
     static std::unique_ptr<ControlTransport> open(uint16_t loopback_port);
     bool connected();
     std::optional<ControlResponse> request(const std::string& op, json::value args = json::object { });

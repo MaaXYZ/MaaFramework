@@ -15,10 +15,6 @@
 #include "MaaUtils/Logger.h"
 #include "Message.hpp"
 
-#ifdef _WIN32
-#include "MaaAgent/IpcSocketFile.hpp"
-#endif
-
 #include "Common/Conf.h"
 
 MAA_AGENT_NS_BEGIN
@@ -51,17 +47,6 @@ public:
     ImageEncodedBuffer get_image_encoded_cache(const std::string& uuid);
 
 protected:
-    enum class Protocol
-    {
-        Agent,
-        Controller,
-    };
-
-    explicit Transceiver(Protocol protocol = Protocol::Agent)
-        : protocol_(protocol)
-    {
-    }
-
     virtual bool handle_inserted_request(const json::value& j) = 0;
 
     virtual void configure_pair_socket() { }
@@ -70,6 +55,8 @@ protected:
 
     bool dispatch_inserted_request(const json::value& j);
     bool handle_image(const ImageHeader& header);
+    bool handle_image_header(const json::value& j);
+    bool handle_image_encoded_header(const json::value& j);
 
     void init_socket(const std::string& identifier, bool bind);
     void reset_socket(std::chrono::milliseconds linger = std::chrono::milliseconds(0));
@@ -85,11 +72,8 @@ private:
     void create_pair_socket();
     void bind_socket();
     void close_socket(std::chrono::milliseconds linger);
-    void abort_socket();
     bool send_impl(const json::value& j);
-    bool send_image_frames(const json::value& header, const void* data, size_t size);
-    bool recv_image_payload(zmq::message_t& payload);
-    bool handle_image_encoded(const ImageEncodedHeader& header);
+    void handle_image_encoded(const ImageEncodedHeader& header);
 
     // is_untagged_response 只用于认领不带 _resp_id 的回包（老版本对端）
     std::optional<json::value> send_and_recv_impl(json::value req, bool (*is_untagged_response)(const json::value&));
@@ -122,6 +106,8 @@ protected:
     std::map<std::string /* uuid */, cv::Mat> recved_images_;
     std::map<std::string /* uuid */, ImageEncodedBuffer> recved_images_encoded_;
 
+    std::mutex socket_mutex_;
+
 private:
     static constexpr const char* kReqIdKey = "_req_id";
     static constexpr const char* kRespIdKey = "_resp_id";
@@ -142,13 +128,11 @@ private:
     std::mutex pending_mutex_;
     std::map<int64_t, std::optional<json::value>> pending_responses_;
 
-    const Protocol protocol_;
     bool is_bound_ = false;
 #ifdef _WIN32
-    IpcSocketFile ipc_file_;
+    void* ipc_file_ = nullptr;
 #endif
 
-    std::mutex socket_mutex_;
     zmq::pollitem_t zmq_pollitem_send_ { };
     zmq::pollitem_t zmq_pollitem_recv_ { };
     std::atomic<std::chrono::milliseconds> timeout_ { std::chrono::milliseconds::max() };

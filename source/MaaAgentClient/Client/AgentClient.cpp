@@ -302,7 +302,14 @@ bool AgentClient::handle_inserted_request(const json::value& j)
 {
     // LogFunc << VAR(j) << VAR(ipc_addr_);
 
-    if (handle_context_run_task(j)) {
+    if (handle_image_header(j)) {
+        return true;
+    }
+    else if (handle_image_encoded_header(j)) {
+        return true;
+    }
+
+    else if (handle_context_run_task(j)) {
         return true;
     }
     else if (handle_context_run_recognition(j)) {

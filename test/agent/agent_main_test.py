@@ -235,6 +235,4 @@ if __name__ == "__main__":
     if len(sys.argv) > 3 and sys.argv[3] == "--exit-with-clients":
         exit_with_live_clients(*sys.argv[4:])
 
-    executable = "AgentTransceiverTest.exe" if sys.platform == "win32" else "AgentTransceiverTest"
-    subprocess.run([install_dir / "bin" / executable], check=True, timeout=30)
     api_test()

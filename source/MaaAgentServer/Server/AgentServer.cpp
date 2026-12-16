@@ -39,6 +39,9 @@ bool AgentServer::poll(zmq::pollitem_t& item)
             }
             return false;
         }
+        if (item.events == ZMQ_POLLIN && (items[0].revents & ZMQ_POLLIN)) {
+            return true;
+        }
         if (items[1].revents & ZMQ_POLLIN) {
             LogInfo << "AgentClient disconnected" << VAR(ipc_addr_);
             msg_loop_running_ = false;
@@ -180,7 +183,13 @@ bool AgentServer::handle_inserted_request(const json::value& j)
 {
     // LogInfo << VAR(j) << VAR(ipc_addr_);
 
-    if (handle_recognition_request(j)) {
+    if (handle_image_header(j)) {
+        return true;
+    }
+    else if (handle_image_encoded_header(j)) {
+        return true;
+    }
+    else if (handle_recognition_request(j)) {
         return true;
     }
     else if (handle_action_request(j)) {
@@ -435,6 +444,7 @@ void AgentServer::request_msg_loop()
     // Otherwise ZeroMQ can reconnect this old PAIR to the client's next session
     // between Join and ShutDown, when no thread is left to handle its requests.
     msg_loop_running_ = false;
+    std::unique_lock lock(socket_mutex_);
     disconnect_monitor_.close();
     zmq_sock_.close();
 }
