@@ -9,7 +9,6 @@
 #include "MaaFramework/MaaDef.h"
 
 #include "Common/Conf.h"
-#include "Screencap/WindowCapture.h"
 
 MAA_CTRL_UNIT_NS_BEGIN
 
@@ -52,7 +51,10 @@ public:
 
 private:
     std::unique_ptr<PlayToolsClient> client_;
-    WindowCapture capture_;
+    struct WindowStream;
+    bool capture_window(cv::Mat& image);
+    std::shared_ptr<WindowStream> stream_;
+    bool warned_permission_ = false;
     std::string address_;
     std::string uuid_;
     std::unordered_map<int, std::pair<int, int>> last_touch_points_;

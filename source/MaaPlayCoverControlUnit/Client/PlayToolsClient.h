@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -52,8 +53,7 @@ public:
 
 private:
     bool open();
-    bool check_version();
-    bool fetch_screen_size(int& width, int& height);
+    bool exchange(std::string_view request, void* data, size_t size);
 
     static constexpr int MinimalVersion = 2;
 

@@ -1,4 +1,4 @@
-#include "WindowCapture.h"
+#include "Manager/PlayCoverControlUnitMgr.h"
 
 #include <chrono>
 #include <condition_variable>
@@ -9,6 +9,7 @@
 #include "MaaUtils/NoWarningCV.hpp"
 
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
+#include <mach/mach_time.h>
 
 using namespace std::chrono_literals;
 
@@ -21,7 +22,7 @@ using namespace std::chrono_literals;
     std::mutex _mutex;
     std::condition_variable _ready;
     id _latest;
-    std::chrono::steady_clock::time_point _updated;
+    uint64_t _display_time;
     bool _stopped;
 }
 
@@ -45,42 +46,28 @@ using namespace std::chrono_literals;
         return;
     }
     NSArray* attachments = (__bridge NSArray*)CMSampleBufferGetSampleAttachmentsArray(sample, false);
-    NSNumber* status = attachments.firstObject[SCStreamFrameInfoStatus];
-    if (!status) {
+    NSDictionary* info = attachments.firstObject;
+    NSNumber* status = info[SCStreamFrameInfoStatus];
+    if (!status || status.integerValue == SCFrameStatusStarted || status.integerValue == SCFrameStatusIdle) {
         return;
     }
-
     std::lock_guard lock(_mutex);
     if (_stopped) {
         return;
     }
-    switch (status.integerValue) {
-    case SCFrameStatusComplete:
-    case SCFrameStatusStarted:
-        _latest = (__bridge id)CMSampleBufferGetImageBuffer(sample);
-        break;
-    case SCFrameStatusIdle:
-        // A static window has no new pixels. Keep its last complete frame.
-        if (!_latest) {
-            return;
-        }
-        break;
-    default:
-        _latest = nil;
-        break;
-    }
-    _updated = std::chrono::steady_clock::now();
+    // Only complete frames replace the cache. Blank or suspended windows invalidate it.
+    _latest = status.integerValue == SCFrameStatusComplete ? (__bridge id)CMSampleBufferGetImageBuffer(sample) : nil;
+    NSNumber* time = info[SCStreamFrameInfoDisplayTime];
+    _display_time = time ? time.unsignedLongLongValue : mach_absolute_time();
     _ready.notify_one();
 }
 
 - (bool)read:(cv::Mat&)image size:(cv::Size)size
 {
-    // Wait for a fresh sample after an input event, without blocking on a static screen.
+    // A recent frame may predate the last touch. Allow two frames before reusing static content.
+    const auto requested = mach_absolute_time();
     std::unique_lock lock(_mutex);
-    const auto previous = _updated;
-    if (!_latest || std::chrono::steady_clock::now() - previous > 16ms) {
-        _ready.wait_for(lock, _latest ? 34ms : 2500ms, [&] { return _stopped || _updated != previous; });
-    }
+    _ready.wait_for(lock, _latest ? 34ms : 2500ms, [&] { return _stopped || _display_time >= requested; });
     if (!_latest || _stopped) {
         return false;
     }
@@ -110,10 +97,16 @@ using namespace std::chrono_literals;
 
 MAA_CTRL_UNIT_NS_BEGIN
 
+using Clock = std::chrono::steady_clock;
+
 namespace
 {
 SCWindow* find_window(const PlayToolsClient::WindowInfo& window)
 {
+    // Initialize CoreGraphics before constructing a filter in a command-line host.
+    if (!CGMainDisplayID()) {
+        return nil;
+    }
     __block SCShareableContent* content = nil;
     auto done = dispatch_semaphore_create(0);
     [SCShareableContent getShareableContentWithCompletionHandler:^(SCShareableContent* value, NSError*) {
@@ -139,29 +132,23 @@ SCWindow* find_window(const PlayToolsClient::WindowInfo& window)
 }
 } // namespace
 
-struct WindowCapture::Stream
+struct PlayCoverControlUnitMgr::WindowStream
 {
     PlayToolsClient::WindowInfo window;
+    CGWindowID id = 0;
+    Clock::time_point checked;
     MaaPlayCoverOutput* output = [MaaPlayCoverOutput new];
     SCStream* stream = nil;
 
-    ~Stream()
+    ~WindowStream()
     {
         [output stop];
         [stream stopCaptureWithCompletionHandler:nil];
     }
 
-    bool start()
+    bool start(SCWindow* target)
     {
-        // A command-line host may not have initialized the CoreGraphics display connection.
-        if (CGMainDisplayID() == kCGNullDirectDisplay) {
-            return false;
-        }
-        SCWindow* target = find_window(window);
-        if (!target) {
-            LogWarn << "No unique PlayCover window" << VAR(window.bundle_id) << VAR(window.port);
-            return false;
-        }
+        id = target.windowID;
         auto filter = [[SCContentFilter alloc] initWithDesktopIndependentWindow:target];
         if (!filter) {
             return false;
@@ -197,18 +184,9 @@ struct WindowCapture::Stream
     }
 };
 
-WindowCapture::WindowCapture() = default;
-WindowCapture::~WindowCapture() = default;
-
-void WindowCapture::reset()
-{
-    stream_.reset();
-}
-
-bool WindowCapture::screencap(PlayToolsClient& client, cv::Mat& image)
+bool PlayCoverControlUnitMgr::capture_window(cv::Mat& image)
 {
     @autoreleasepool {
-        PlayToolsClient::WindowInfo window;
         if (!stream_ && !CGPreflightScreenCaptureAccess()) {
             if (!warned_permission_) {
                 LogWarn << "PlayCover: grant Screen Recording access to use ScreenCaptureKit; using PlayTools";
@@ -216,25 +194,34 @@ bool WindowCapture::screencap(PlayToolsClient& client, cv::Mat& image)
             }
             return false;
         }
-        if (!client.window_info(window)) {
-            reset();
+        PlayToolsClient::WindowInfo window;
+        if (!client_->window_info(window)) {
+            stream_.reset();
             return false;
         }
-        if (!stream_ || stream_->window != window) {
-            reset();
-            auto stream = std::make_unique<Stream>();
-            stream->window = window;
-            if (!stream->start()) {
+        // Fullscreen transitions can replace a window without changing its geometry.
+        const bool changed = !stream_ || stream_->window != window;
+        if (changed || Clock::now() - stream_->checked >= 1s) {
+            SCWindow* target = find_window(window);
+            if (!target) {
+                stream_.reset();
                 return false;
             }
-            stream_ = std::move(stream);
+            if (changed || stream_->id != target.windowID) {
+                stream_ = std::make_shared<WindowStream>();
+                stream_->window = window;
+                if (!stream_->start(target)) {
+                    stream_.reset();
+                    return false;
+                }
+            }
+            stream_->checked = Clock::now();
         }
-        if (![stream_->output read:image size:cv::Size(window.width, window.height)]) {
-            LogWarn << "No usable ScreenCaptureKit frame, falling back to PlayTools";
-            reset();
-            return false;
+        if ([stream_->output read:image size:cv::Size(window.width, window.height)]) {
+            return true;
         }
-        return true;
+        stream_.reset();
+        return false;
     }
 }
 

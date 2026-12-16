@@ -2,9 +2,11 @@
 
 #include <array>
 #include <boost/asio.hpp>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <sstream>
+#include <tuple>
 
 #ifdef _WIN32
 #include <winsock2.h>
@@ -15,6 +17,7 @@
 #include "MaaUtils/Logger.h"
 
 using boost::asio::ip::tcp;
+using namespace std::string_view_literals;
 
 MAA_CTRL_UNIT_NS_BEGIN
 
@@ -73,7 +76,7 @@ std::pair<int, int> PlayToolsClient::screen_size() const
 
 bool PlayToolsClient::open()
 {
-    if (socket_.is_open()) {
+    if (connected()) {
         return true;
     }
 
@@ -89,10 +92,6 @@ bool PlayToolsClient::open()
 
     tcp::resolver resolver(context_);
 
-    std::array<uint8_t, 4> buffer;
-    constexpr char handshake[4] = { 'M', 'A', 'A', 0 };
-    constexpr char signature[4] = { 'O', 'K', 'A', 'Y' };
-
     boost::system::error_code ec;
     auto endpoints = resolver.resolve(host, port, ec);
     if (ec) {
@@ -102,91 +101,53 @@ bool PlayToolsClient::open()
     boost::asio::connect(socket_, endpoints, ec);
     if (ec) {
         LogError << "Cannot connect to" << address_ << ec.message();
-        return false;
-    }
-    boost::asio::write(socket_, boost::asio::buffer(handshake), ec);
-    if (ec) {
-        LogError << "Cannot send handshake:" << ec.message();
-        return false;
-    }
-    boost::asio::read(socket_, boost::asio::buffer(buffer, 4), ec);
-    if (ec) {
-        LogError << "Cannot read handshake response:" << ec.message();
-        return false;
-    }
-
-    if (std::memcmp(buffer.data(), signature, 4) != 0) {
-        LogError << "Got invalid response from PlayTools";
         close();
         return false;
     }
-
-    if (!check_version() || !fetch_screen_size(screen_size_.first, screen_size_.second)) {
-        close();
-        return false;
-    }
-
-    return true;
-}
-
-bool PlayToolsClient::check_version()
-{
+    char signature[4];
     uint32_t version = 0;
-    constexpr char request[6] = { 0, 4, 'V', 'E', 'R', 'N' };
-
-    boost::system::error_code ec;
-    boost::asio::write(socket_, boost::asio::buffer(request), ec);
-    if (ec) {
-        LogError << "Cannot send version request:" << ec.message();
+    std::array<uint16_t, 2> size;
+    if (!exchange("MAA\0"sv, signature, sizeof(signature)) || std::memcmp(signature, "OKAY", 4) != 0
+        || !exchange("\0\4VERN"sv, &version, sizeof(version)) || ntohl(version) < MinimalVersion
+        || !exchange("\0\4SIZE"sv, size.data(), sizeof(size)) || !size[0] || !size[1]) {
+        LogError << "PlayTools handshake failed";
+        close();
         return false;
     }
-    boost::asio::read(socket_, boost::asio::buffer(&version, sizeof(version)), ec);
-    if (ec) {
-        LogError << "Cannot read version response:" << ec.message();
-        return false;
-    }
-
-    version = ntohl(version);
-    if (version < MinimalVersion) {
-        LogError << "Unsupported PlayTools version:" << version << "minimal required:" << MinimalVersion;
-        return false;
-    }
-
-    // BNDL and RECT require MaaTools v3. Never match a remote game to a local window.
+    screen_size_ = { ntohs(size[0]), ntohs(size[1]) };
+    // Only MaaTools v3+ on this Mac can identify a local game window.
     const auto peer = socket_.remote_endpoint(ec);
-    if (version >= 3 && !ec && peer.address().is_loopback()) {
+    if (!ec && ntohl(version) >= 3 && peer.address().is_loopback()) {
         local_port_ = peer.port();
     }
-    LogInfo << "PlayTools version:" << version;
+    LogInfo << "PlayTools" << ntohl(version) << VAR(screen_size_.first) << VAR(screen_size_.second);
     return true;
 }
 
-bool PlayToolsClient::fetch_screen_size(int& width, int& height)
+bool PlayToolsClient::exchange(std::string_view request, void* data, size_t size)
 {
-    uint16_t w = 0, h = 0;
-    constexpr char request[6] = { 0, 4, 'S', 'I', 'Z', 'E' };
-
+    // A missing reply must not block the controller or leave a partial reply for the next command.
+    context_.restart();
     boost::system::error_code ec;
-    boost::asio::write(socket_, boost::asio::buffer(request), ec);
+    boost::asio::async_write(socket_, boost::asio::buffer(request), [&](auto error, size_t) {
+        if (error) {
+            ec = error;
+            return;
+        }
+        boost::asio::async_read(socket_, boost::asio::buffer(data, size), [&](auto result, size_t) { ec = result; });
+    });
+    context_.run_for(std::chrono::seconds(5));
+    if (!context_.stopped()) {
+        // Drain pending handlers before the caller's buffers go out of scope.
+        socket_.close(ec);
+        context_.run();
+        ec = boost::asio::error::timed_out;
+    }
     if (ec) {
-        LogError << "Cannot send size request:" << ec.message();
+        LogError << "PlayTools exchange failed" << ec.message();
+        close();
         return false;
     }
-    boost::asio::read(socket_, boost::asio::buffer(&w, sizeof(w)), ec);
-    if (ec) {
-        LogError << "Cannot read screen width:" << ec.message();
-        return false;
-    }
-    boost::asio::read(socket_, boost::asio::buffer(&h, sizeof(h)), ec);
-    if (ec) {
-        LogError << "Cannot read screen height:" << ec.message();
-        return false;
-    }
-
-    width = ntohs(w);
-    height = ntohs(h);
-
-    LogInfo << "Screen size:" << width << "x" << height;
     return true;
 }
 
@@ -195,94 +156,48 @@ bool PlayToolsClient::window_info(WindowInfo& window)
     if (!open() || !local_port_) {
         return false;
     }
-    boost::system::error_code ec;
     if (bundle_id_.empty()) {
-        constexpr char request[] = { 0, 4, 'B', 'N', 'D', 'L' };
         uint32_t length = 0;
-        boost::asio::write(socket_, boost::asio::buffer(request), ec);
-        if (!ec) {
-            boost::asio::read(socket_, boost::asio::buffer(&length, sizeof(length)), ec);
-        }
-        if (ec || !length || ntohl(length) > 1024) {
+        if (!exchange("\0\4BNDL"sv, &length, sizeof(length)) || !length || ntohl(length) > 1024) {
             close();
             return false;
         }
         bundle_id_.resize(ntohl(length));
-        boost::asio::read(socket_, boost::asio::buffer(bundle_id_), ec);
-        if (ec) {
-            close();
+        if (!exchange({ }, bundle_id_.data(), bundle_id_.size())) {
             return false;
         }
     }
 
-    // Keep the capture aligned after resize, fullscreen or a title-bar change.
-    constexpr char rect[] = { 0, 4, 'R', 'E', 'C', 'T' };
-    std::array<uint16_t, 8> bounds { };
-    boost::asio::write(socket_, boost::asio::buffer(rect), ec);
-    if (!ec) {
-        boost::asio::read(socket_, boost::asio::buffer(bounds), ec);
-    }
-    if (ec) {
-        close();
+    // RECT returns window and content bounds in points. Scale the title bar to touch pixels.
+    std::array<uint16_t, 8> bounds;
+    if (!exchange("\0\4RECT"sv, bounds.data(), sizeof(bounds))) {
         return false;
     }
-    const int frame_height = ntohs(bounds[3]);
-    const int content_height = ntohs(bounds[7]);
-    if (!content_height || frame_height < content_height || !bounds[6] || bounds[2] != bounds[6] || !connected()
-        || screen_size_.second <= 0) {
+    const int frame = ntohs(bounds[3]);
+    const int content = ntohs(bounds[7]);
+    if (!content || frame < content || !bounds[6] || bounds[2] != bounds[6]) {
         return false;
     }
     const auto [width, height] = screen_size_;
-    const int title = static_cast<int>(std::lround(double(frame_height - content_height) * height / content_height));
-    window = { bundle_id_, local_port_, width, height, title };
+    window = { bundle_id_, local_port_, width, height, static_cast<int>(std::lround(double(frame - content) * height / content)) };
     return true;
 }
 
 bool PlayToolsClient::screencap(std::vector<uint8_t>& buffer, int& width, int& height)
 {
-    if (!open()) {
+    uint32_t length = 0;
+    if (!open() || !exchange("\0\4SCRN"sv, &length, sizeof(length))) {
         return false;
     }
-
-    uint32_t image_size = 0;
-    constexpr char request[6] = { 0, 4, 'S', 'C', 'R', 'N' };
-
-    boost::system::error_code ec;
-    boost::asio::write(socket_, boost::asio::buffer(request), ec);
-    if (ec) {
-        LogError << "Cannot send screencap request:" << ec.message();
+    std::tie(width, height) = screen_size_;
+    const size_t expected = static_cast<size_t>(width) * height * 4;
+    if (ntohl(length) != expected) {
+        LogError << "Invalid PlayTools screenshot size" << ntohl(length) << VAR(expected);
         close();
         return false;
     }
-    boost::asio::read(socket_, boost::asio::buffer(&image_size, sizeof(image_size)), ec);
-    if (ec) {
-        LogError << "Cannot read screencap size:" << ec.message();
-        close();
-        return false;
-    }
-    image_size = ntohl(image_size);
-
-    if (image_size == 0) {
-        LogError << "Cannot get screencap: invalid image size";
-        return false;
-    }
-
-    size_t expected_size = static_cast<size_t>(screen_size_.first) * screen_size_.second * 4;
-    if (image_size != expected_size) {
-        LogWarn << "Image size mismatch: got" << image_size << "expected" << expected_size;
-    }
-
-    buffer.resize(image_size);
-    boost::asio::read(socket_, boost::asio::buffer(buffer.data(), image_size), ec);
-    if (ec) {
-        LogError << "Cannot read screencap data:" << ec.message();
-        close();
-        return false;
-    }
-
-    width = screen_size_.first;
-    height = screen_size_.second;
-    return true;
+    buffer.resize(expected);
+    return exchange({ }, buffer.data(), buffer.size());
 }
 
 bool PlayToolsClient::touch(TouchPhase phase, int x, int y, int contact)
