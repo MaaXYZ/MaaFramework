@@ -333,7 +333,7 @@ bool WlrInput::init()
         std::ignore = wl_output;
         const auto self = static_cast<WlrInput*>(data);
         LogTrace << "Output mode" << VAR(flags) << VAR(width) << VAR(height) << VAR(refresh);
-        if (flags == WL_OUTPUT_MODE_CURRENT) {
+        if ((flags & WL_OUTPUT_MODE_CURRENT) != 0) {
             self->screen_size_ = { width, height };
             LogDebug << "Setting screen size" << VAR(width) << VAR(height);
         }
