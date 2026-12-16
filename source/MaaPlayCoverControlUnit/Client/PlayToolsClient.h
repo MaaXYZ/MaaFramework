@@ -32,6 +32,18 @@ public:
     void close();
     bool connected() const;
 
+    struct WindowInfo
+    {
+        std::string bundle_id;
+        uint16_t port = 0;
+        int width = 0;
+        int height = 0;
+        int title_height = 0;
+
+        bool operator==(const WindowInfo&) const = default;
+    };
+
+    bool window_info(WindowInfo& window);
     bool screencap(std::vector<uint8_t>& buffer, int& width, int& height);
     bool touch(TouchPhase phase, int x, int y, int contact);
     bool terminate();
@@ -48,6 +60,8 @@ private:
     boost::asio::io_context context_;
     boost::asio::ip::tcp::socket socket_;
     std::string address_;
+    std::string bundle_id_;
+    uint16_t local_port_ = 0;
     std::pair<int, int> screen_size_ { 0, 0 };
 };
 

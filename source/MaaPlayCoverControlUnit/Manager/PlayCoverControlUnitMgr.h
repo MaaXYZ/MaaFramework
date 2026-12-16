@@ -9,6 +9,7 @@
 #include "MaaFramework/MaaDef.h"
 
 #include "Common/Conf.h"
+#include "Screencap/WindowCapture.h"
 
 MAA_CTRL_UNIT_NS_BEGIN
 
@@ -51,6 +52,7 @@ public:
 
 private:
     std::unique_ptr<PlayToolsClient> client_;
+    WindowCapture capture_;
     std::string address_;
     std::string uuid_;
     std::unordered_map<int, std::pair<int, int>> last_touch_points_;

@@ -2,6 +2,7 @@
 
 #include <array>
 #include <boost/asio.hpp>
+#include <cmath>
 #include <cstring>
 #include <sstream>
 
@@ -40,6 +41,8 @@ bool PlayToolsClient::connect(const std::string& address)
 void PlayToolsClient::close()
 {
     screen_size_ = { 0, 0 };
+    bundle_id_.clear();
+    local_port_ = 0;
 
     if (!socket_.is_open()) {
         return;
@@ -149,6 +152,11 @@ bool PlayToolsClient::check_version()
         return false;
     }
 
+    // BNDL and RECT require MaaTools v3. Never match a remote game to a local window.
+    const auto peer = socket_.remote_endpoint(ec);
+    if (version >= 3 && !ec && peer.address().is_loopback()) {
+        local_port_ = peer.port();
+    }
     LogInfo << "PlayTools version:" << version;
     return true;
 }
@@ -179,6 +187,54 @@ bool PlayToolsClient::fetch_screen_size(int& width, int& height)
     height = ntohs(h);
 
     LogInfo << "Screen size:" << width << "x" << height;
+    return true;
+}
+
+bool PlayToolsClient::window_info(WindowInfo& window)
+{
+    if (!open() || !local_port_) {
+        return false;
+    }
+    boost::system::error_code ec;
+    if (bundle_id_.empty()) {
+        constexpr char request[] = { 0, 4, 'B', 'N', 'D', 'L' };
+        uint32_t length = 0;
+        boost::asio::write(socket_, boost::asio::buffer(request), ec);
+        if (!ec) {
+            boost::asio::read(socket_, boost::asio::buffer(&length, sizeof(length)), ec);
+        }
+        if (ec || !length || ntohl(length) > 1024) {
+            close();
+            return false;
+        }
+        bundle_id_.resize(ntohl(length));
+        boost::asio::read(socket_, boost::asio::buffer(bundle_id_), ec);
+        if (ec) {
+            close();
+            return false;
+        }
+    }
+
+    // Keep the capture aligned after resize, fullscreen or a title-bar change.
+    constexpr char rect[] = { 0, 4, 'R', 'E', 'C', 'T' };
+    std::array<uint16_t, 8> bounds { };
+    boost::asio::write(socket_, boost::asio::buffer(rect), ec);
+    if (!ec) {
+        boost::asio::read(socket_, boost::asio::buffer(bounds), ec);
+    }
+    if (ec) {
+        close();
+        return false;
+    }
+    const int frame_height = ntohs(bounds[3]);
+    const int content_height = ntohs(bounds[7]);
+    if (!content_height || frame_height < content_height || !bounds[6] || bounds[2] != bounds[6] || !connected()
+        || screen_size_.second <= 0) {
+        return false;
+    }
+    const auto [width, height] = screen_size_;
+    const int title = static_cast<int>(std::lround(double(frame_height - content_height) * height / content_height));
+    window = { bundle_id_, local_port_, width, height, title };
     return true;
 }
 

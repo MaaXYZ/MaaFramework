@@ -30,6 +30,7 @@ bool PlayCoverControlUnitMgr::connect()
     }
 
     LogFunc << VAR(address_);
+    capture_.reset();
     return client_->connect(address_);
 }
 
@@ -67,6 +68,7 @@ bool PlayCoverControlUnitMgr::stop_app(const std::string& intent)
 
     LogInfo << "stop_app" << VAR(intent);
     std::ignore = intent;
+    capture_.reset();
     return client_->terminate();
 }
 
@@ -79,6 +81,10 @@ bool PlayCoverControlUnitMgr::screencap(cv::Mat& image)
 
     LogTrace;
 
+    if (capture_.screencap(*client_, image)) {
+        return true;
+    }
+
     std::vector<uint8_t> buffer;
     int width = 0, height = 0;
 
@@ -87,7 +93,7 @@ bool PlayCoverControlUnitMgr::screencap(cv::Mat& image)
         return false;
     }
 
-    if (buffer.empty() || width <= 0 || height <= 0) {
+    if (width <= 0 || height <= 0 || buffer.size() != static_cast<size_t>(width) * height * 4) {
         LogError << "Invalid screencap data";
         return false;
     }
@@ -208,6 +214,7 @@ bool PlayCoverControlUnitMgr::key_up(int key)
 
 bool PlayCoverControlUnitMgr::inactive()
 {
+    capture_.reset();
     return true;
 }
 
