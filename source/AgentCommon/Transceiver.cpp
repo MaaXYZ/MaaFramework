@@ -1,6 +1,7 @@
 #include "MaaAgent/Transceiver.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cerrno>
 #include <cstdlib>
@@ -10,13 +11,12 @@
 #include <string_view>
 #include <utility>
 
+#include <zmq_addon.hpp>
+
 #ifdef _WIN32
 // afunix.h 在旧版 SDK 中可能不存在，直接定义 AF_UNIX 常量
 #ifndef AF_UNIX
 #define AF_UNIX 1
-#endif
-#ifndef IO_REPARSE_TAG_AF_UNIX
-#define IO_REPARSE_TAG_AF_UNIX 0x80000023L
 #endif
 #endif
 
@@ -32,34 +32,6 @@ Transceiver::~Transceiver()
     LogFunc;
 
     close_socket(std::chrono::milliseconds(0));
-}
-
-bool Transceiver::handle_image_header(const json::value& j)
-{
-    if (!j.is<ImageHeader>()) {
-        return false;
-    }
-
-    const ImageHeader& header = j.as<ImageHeader>();
-
-    LogTrace << VAR(header) << VAR(ipc_addr_);
-
-    return handle_image(header);
-}
-
-bool Transceiver::handle_image_encoded_header(const json::value& j)
-{
-    if (!j.is<ImageEncodedHeader>()) {
-        return false;
-    }
-
-    const ImageEncodedHeader& header = j.as<ImageEncodedHeader>();
-
-    LogTrace << VAR(header) << VAR(ipc_addr_);
-
-    handle_image_encoded(header);
-
-    return true;
 }
 
 static std::string temp_directory()
@@ -108,42 +80,12 @@ void Transceiver::create_pair_socket()
     zmq_pollitem_recv_ = zmq::pollitem_t(zmq_sock_.handle(), 0, ZMQ_POLLIN, 0);
 }
 
-#ifdef _WIN32
-static HANDLE open_ipc_file(const std::filesystem::path& path)
-{
-    constexpr DWORD share = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
-    HANDLE file = CreateFileW(path.c_str(), FILE_READ_ATTRIBUTES, share, nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
-    if (file == INVALID_HANDLE_VALUE) {
-        const auto error = GetLastError();
-        LogWarn << "Failed to open IPC socket" << VAR(path) << VAR(error);
-        return nullptr;
-    }
-    OnScopeLeave([&] { CloseHandle(file); });
-
-    FILE_ATTRIBUTE_TAG_INFO info {};
-    if (!GetFileInformationByHandleEx(file, FileAttributeTagInfo, &info, sizeof(info)) || info.ReparseTag != IO_REPARSE_TAG_AF_UNIX) {
-        LogWarn << "Cannot verify AF_UNIX socket" << VAR(path);
-        return nullptr;
-    }
-
-    // Reopen the verified file, not its path. Delete-on-close keeps it connectable
-    // and also runs when the host exits without destroying the AgentClient.
-    HANDLE cleanup = ReOpenFile(file, DELETE, share, FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_DELETE_ON_CLOSE);
-    if (cleanup == INVALID_HANDLE_VALUE) {
-        const auto error = GetLastError();
-        LogWarn << "Failed to enable IPC socket cleanup" << VAR(path) << VAR(error);
-        return nullptr;
-    }
-    return cleanup;
-}
-#endif
-
 void Transceiver::bind_socket()
 {
     zmq_sock_.bind(ipc_addr_);
 #ifdef _WIN32
     if (!is_tcp_) {
-        ipc_file_.reset(open_ipc_file(ipc_path_));
+        ipc_file_.open(ipc_path_);
     }
 #endif
 }
@@ -364,7 +306,7 @@ bool Transceiver::send(const json::value& j)
 
     std::unique_lock lock(socket_mutex_);
 
-    if (!poll(zmq_pollitem_send_)) {
+    if (!zmq_sock_ || !poll(zmq_pollitem_send_)) {
         LogError << "send canceled";
         return false;
     }
@@ -436,19 +378,8 @@ std::optional<json::value> Transceiver::send_and_recv_impl(json::value req, bool
             // LogTrace << "response" << VAR(req_id) << VAR(loop_count);
             return std::move(msg);
         }
-        else if (msg.is<ImageHeader>()) {
-            handle_image(msg.as<ImageHeader>());
-        }
-        else if (msg.is<ImageEncodedHeader>()) {
-            handle_image_encoded(msg.as<ImageEncodedHeader>());
-        }
-        else {
-            // LogTrace << "inserted request" << VAR(req_id) << VAR(loop_count);
-            dispatch_inserted_request(msg);
-        }
+        dispatch_inserted_request(msg);
     }
-    // unreachable code
-    // return std::nullopt;
 }
 
 std::optional<json::value> Transceiver::take_pending_response(int64_t req_id)
@@ -490,7 +421,7 @@ bool Transceiver::dispatch_inserted_request(const json::value& j)
 bool Transceiver::send_no_wait(const json::value& j)
 {
     std::unique_lock lock(socket_mutex_);
-    return send_impl(j);
+    return zmq_sock_ && send_impl(j);
 }
 
 bool Transceiver::send_impl(const json::value& j)
@@ -506,35 +437,86 @@ bool Transceiver::send_impl(const json::value& j)
     return true;
 }
 
+void Transceiver::abort_socket()
+{
+    // The next frame can no longer be identified reliably. Only reset_socket may resume the session.
+    zmq_sock_.set(zmq::sockopt::linger, 0);
+    zmq_sock_.close();
+}
+
 std::optional<json::value> Transceiver::recv(bool log_poll_failure)
 {
-    std::unique_lock lock(socket_mutex_);
-
-    if (!poll(zmq_pollitem_recv_)) {
-        if (log_poll_failure) {
-            LogError << "recv canceled";
+    for (;;) {
+        // Keep both image frames under one lock so another RPC cannot consume the payload.
+        std::unique_lock lock(socket_mutex_);
+        if (!zmq_sock_ || !poll(zmq_pollitem_recv_)) {
+            if (log_poll_failure) {
+                LogError << "recv canceled";
+            }
+            return std::nullopt;
         }
+
+        zmq::message_t msg;
+        if (!zmq_sock_.recv(msg, zmq::recv_flags::dontwait)) {
+            LogError << "failed to recv msg" << VAR(ipc_addr_);
+            return std::nullopt;
+        }
+
+        auto j = json::parse(msg.to_string_view());
+        if (!j) {
+            LogError << "failed to parse msg" << VAR(ipc_addr_);
+            if (msg.more() && protocol_ == Protocol::Agent) {
+                abort_socket();
+            }
+            return std::nullopt;
+        }
+        if (protocol_ == Protocol::Controller) {
+            return j;
+        }
+
+        if (j->is<ImageHeader>()) {
+            if (handle_image(j->as<ImageHeader>())) {
+                continue;
+            }
+        }
+        else if (j->is<ImageEncodedHeader>()) {
+            if (handle_image_encoded(j->as<ImageEncodedHeader>())) {
+                continue;
+            }
+        }
+        else if (!msg.more()) {
+            return j;
+        }
+
+        abort_socket();
         return std::nullopt;
     }
+}
 
-    zmq::message_t msg;
-
-    auto size_opt = zmq_sock_.recv(msg, zmq::recv_flags::dontwait);
-    if (!size_opt || *size_opt == 0) {
-        LogError << "failed to recv msg" << VAR(ipc_addr_);
-        return std::nullopt;
+bool Transceiver::send_image_frames(const json::value& header, const void* data, size_t size)
+{
+    if (!zmq_sock_ || !poll(zmq_pollitem_send_)) {
+        LogError << "send image canceled" << VAR(ipc_addr_);
+        return false;
     }
 
-    std::string_view init_str = msg.to_string_view();
-    auto jopt = json::parse(init_str);
-    if (!jopt) {
-        LogError << "failed to parse msg" << VAR(ipc_addr_);
-        return std::nullopt;
+    const auto serialized = header.dumps();
+    std::array frames { zmq::message_t(serialized.data(), serialized.size()), zmq::message_t(data, size) };
+    if (protocol_ == Protocol::Controller) {
+        // IPC controller v1 specifies independent messages for the header, pixels and reply.
+        return zmq_sock_.send(frames[0], zmq::send_flags::dontwait) && poll(zmq_pollitem_send_)
+               && zmq_sock_.send(frames[1], zmq::send_flags::dontwait);
     }
-    auto j = *std::move(jopt);
-    // LogTrace << VAR(j.to_string()) << VAR(ipc_addr_);
 
-    return j;
+    try {
+        // ZeroMQ admits the whole message atomically. A timeout here cannot leave a lone header.
+        return zmq::send_multipart(zmq_sock_, frames, zmq::send_flags::dontwait).has_value();
+    }
+    catch (const zmq::error_t& e) {
+        LogError << "failed to send image" << e.what() << VAR(ipc_addr_);
+        abort_socket();
+        return false;
+    }
 }
 
 std::string Transceiver::send_image(const cv::Mat& mat)
@@ -554,26 +536,10 @@ std::string Transceiver::send_image(const cv::Mat& mat)
         .size = mat.total() * mat.elemSize(),
     };
 
-    // send header
-    if (!poll(zmq_pollitem_send_)) {
-        LogError << "send header canceled";
-        return { };
-    }
-    std::string jstr = json::value(header).dumps();
-    zmq::message_t header_msg(jstr.data(), jstr.size());
-    bool sent = zmq_sock_.send(std::move(header_msg), zmq::send_flags::dontwait).has_value();
-    if (!sent) {
-        LogError << "failed to send header" << VAR(header) << VAR(ipc_addr_);
-        return { };
-    }
-
     // A cropped Mat may have padding between rows. The wire frame always contains packed pixels.
     const cv::Mat packed = mat.isContinuous() ? mat : mat.clone();
-    zmq::message_t img_msg(packed.data, header.size);
-    sent = poll(zmq_pollitem_send_) && zmq_sock_.send(img_msg, zmq::send_flags::dontwait).has_value();
-    if (!sent) {
-        LogError << "failed to send msg" << VAR(ipc_addr_);
-        return { };
+    if (!send_image_frames(header, packed.data, header.size)) {
+        return {};
     }
     return header.uuid;
 }
@@ -592,25 +558,8 @@ std::string Transceiver::send_image_encoded(const ImageEncodedBuffer& encoded_da
         .size = encoded_data.size(),
     };
 
-    // send header
-    if (!poll(zmq_pollitem_send_)) {
-        LogError << "send encoded header canceled";
-        return { };
-    }
-    std::string jstr = json::value(header).dumps();
-    zmq::message_t header_msg(jstr.data(), jstr.size());
-    bool sent = zmq_sock_.send(std::move(header_msg), zmq::send_flags::dontwait).has_value();
-    if (!sent) {
-        LogError << "failed to send encoded header" << VAR(header) << VAR(ipc_addr_);
-        return { };
-    }
-
-    // send encoded image data
-    zmq::message_t img_msg(encoded_data.data(), encoded_data.size());
-    sent = poll(zmq_pollitem_send_) && zmq_sock_.send(img_msg, zmq::send_flags::dontwait).has_value();
-    if (!sent) {
-        LogError << "failed to send encoded image data" << VAR(ipc_addr_);
-        return { };
+    if (!send_image_frames(header, encoded_data.data(), encoded_data.size())) {
+        return {};
     }
     return header.uuid;
 }
@@ -653,14 +602,21 @@ Transceiver::ImageEncodedBuffer Transceiver::get_image_encoded_cache(const std::
     return encoded_data;
 }
 
+bool Transceiver::recv_image_payload(zmq::message_t& payload)
+{
+    // Older Agents and IPC controllers send the payload as a separate message.
+    if (!zmq_sock_.get(zmq::sockopt::rcvmore) && !poll(zmq_pollitem_recv_)) {
+        return false;
+    }
+    return zmq_sock_.recv(payload, zmq::recv_flags::dontwait) && !payload.more() && !payload.empty();
+}
+
 bool Transceiver::handle_image(const ImageHeader& header)
 {
     LogFunc << VAR(header);
 
-    std::unique_lock lock(socket_mutex_);
-
     zmq::message_t msg;
-    if (!poll(zmq_pollitem_recv_) || !zmq_sock_.recv(msg, zmq::recv_flags::dontwait)) {
+    if (!recv_image_payload(msg)) {
         LogError << "failed to recv image" << VAR(ipc_addr_);
         return false;
     }
@@ -681,25 +637,19 @@ bool Transceiver::handle_image(const ImageHeader& header)
     return true;
 }
 
-void Transceiver::handle_image_encoded(const ImageEncodedHeader& header)
+bool Transceiver::handle_image_encoded(const ImageEncodedHeader& header)
 {
     LogFunc << VAR(header);
 
-    std::unique_lock lock(socket_mutex_);
-
     zmq::message_t msg;
-    if (!poll(zmq_pollitem_recv_) || !zmq_sock_.recv(msg, zmq::recv_flags::dontwait) || msg.empty()) {
-        LogError << "failed to recv encoded image data" << VAR(ipc_addr_);
-        return;
-    }
-
-    if (header.size != msg.size()) {
-        LogError << "encoded size mismatch" << VAR(header.size) << VAR(msg.size());
-        return;
+    if (!recv_image_payload(msg) || header.size != msg.size()) {
+        LogError << "invalid encoded image payload" << VAR(header) << VAR(msg.size());
+        return false;
     }
 
     ImageEncodedBuffer encoded_data(static_cast<const uint8_t*>(msg.data()), static_cast<const uint8_t*>(msg.data()) + msg.size());
     recved_images_encoded_.insert_or_assign(header.uuid, std::move(encoded_data));
+    return true;
 }
 
 MAA_AGENT_NS_END

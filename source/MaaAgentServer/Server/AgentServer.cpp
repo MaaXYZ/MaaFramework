@@ -180,13 +180,7 @@ bool AgentServer::handle_inserted_request(const json::value& j)
 {
     // LogInfo << VAR(j) << VAR(ipc_addr_);
 
-    if (handle_image_header(j)) {
-        return true;
-    }
-    else if (handle_image_encoded_header(j)) {
-        return true;
-    }
-    else if (handle_recognition_request(j)) {
+    if (handle_recognition_request(j)) {
         return true;
     }
     else if (handle_action_request(j)) {
