@@ -56,6 +56,17 @@ class PipelineSchemaTest(unittest.TestCase):
         self.validator.validate({"Desktop": {"action": {"type": "BindTarget", "param": {"win32": {"method": "Desktop"}}}}})
         self.assertFalse(self.validator.is_valid({"Node": {"action": "BindTarget", "bind_timeout": -1}}))
 
+    def test_combined_recognition_requires_nonempty_lists(self):
+        inline = {"recognition": "DirectHit"}
+        cases = (([], False), (["Source"], True), ([inline], True), (["Source", inline], True))
+        for kind, field in (("And", "all_of"), ("Or", "any_of")):
+            for items, valid in cases:
+                v1 = {"recognition": kind, field: items}
+                v2 = {"recognition": {"type": kind, "param": {field: items}}}
+                for node in (v1, v2):
+                    with self.subTest(node=node):
+                        self.assertEqual(self.validator.is_valid({"Source": inline, "Node": node}), valid)
+
     def test_cancelled_focus_templates(self):
         # Validate the PI map directly because legacy focus accepts arbitrary JSON.
         focus = self.validator.evolve(schema={"$ref": "#/$defs/FocusTemplateMap"})
