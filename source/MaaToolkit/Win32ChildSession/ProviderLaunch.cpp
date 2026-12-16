@@ -3,6 +3,8 @@
 #include "ProviderLaunch.h"
 
 #include <array>
+#include <chrono>
+#include <format>
 #include <sddl.h>
 
 #include "MaaUtils/Logger.h"
@@ -138,7 +140,7 @@ Handle ProviderLaunch::verify_client(const std::filesystem::path& executable, DW
         LogError << "Provider connected from a different Windows session";
         return { };
     }
-    Handle process(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, pid));
+    Handle process(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE | PROCESS_TERMINATE, FALSE, pid));
     if (!check_win32(process != nullptr, "Open Provider process")) {
         return { };
     }
@@ -229,6 +231,20 @@ bool ProviderLaunch::schedule(
         return false;
     }
 
+    // A disabled trigger supplies an expiry without launching anything. The scheduler
+    // can then remove the registration even if the host dies before DeleteTask.
+    const auto expiry = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now()) + std::chrono::minutes(15);
+    const auto boundary = std::format(L"{:%FT%T}Z", expiry);
+    ComPtr<ITriggerCollection> triggers;
+    ComPtr<ITrigger> trigger;
+    if (!check_hr(task->get_Triggers(&triggers), "Get Provider triggers")
+        || !check_hr(triggers->Create(TASK_TRIGGER_REGISTRATION, &trigger), "Create Provider expiry trigger")
+        || !check_hr(trigger->put_Enabled(VARIANT_FALSE), "Disable automatic Provider launch")
+        || !check_hr(trigger->put_EndBoundary(Variant(boundary.c_str()).bstrVal), "Set Provider task expiry")
+        || !check_hr(settings->put_DeleteExpiredTaskAfter(Variant(L"PT0S").bstrVal), "Delete expired Provider task")) {
+        return false;
+    }
+
     ComPtr<IActionCollection> actions;
     ComPtr<IAction> action;
     ComPtr<IExecAction> exec;
@@ -315,7 +331,6 @@ std::string ProviderLaunch::start(const std::filesystem::path& provider, const C
     if (!desktop.verify_session() || !remove_task()) {
         return { };
     }
-    ready_ = true;
     return { descriptor.data(), bytes };
 }
 
@@ -331,19 +346,36 @@ bool ProviderLaunch::remove_task()
     return true;
 }
 
-ProviderLaunch::~ProviderLaunch()
+void ProviderLaunch::stop_provider()
 {
     pipe_.reset();
-    // Closing the private pipe also works if the Toolkit process exits unexpectedly.
-    if (running_ && !ready_) {
-        running_->Stop();
-    }
-    // Keep the RDP apartment alive until the verified Provider has released its held inputs.
-    if (ready_) {
-        const auto deadline = GetTickCount64() + 5000;
-        while (GetTickCount64() < deadline && pump(process_.get(), 100)) {
+    if (!process_) {
+        if (running_) {
+            (void)check_hr(running_->Stop(), "Stop unverified Provider task");
         }
+        return;
     }
+
+    // Allow the Provider's pipe watcher to release inputs and finish its five-second shutdown.
+    const auto deadline = GetTickCount64() + 6000;
+    while (GetTickCount64() < deadline && pump(process_.get(), 100)) {
+    }
+    // WM_QUIT can end the STA pump before the process exits.
+    const auto now = GetTickCount64();
+    const auto remaining = now < deadline ? static_cast<DWORD>(deadline - now) : 0;
+    if (WaitForSingleObject(process_.get(), remaining) != WAIT_TIMEOUT) {
+        return;
+    }
+    LogWarn << "Stopping unresponsive child-session Provider";
+    if (check_win32(TerminateProcess(process_.get(), ERROR_TIMEOUT), "Terminate Provider")
+        && WaitForSingleObject(process_.get(), 2000) != WAIT_OBJECT_0) {
+        LogWarn << "Provider did not exit after stop";
+    }
+}
+
+ProviderLaunch::~ProviderLaunch()
+{
+    stop_provider();
     remove_task();
 }
 } // namespace maa::toolkit::child_session

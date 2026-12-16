@@ -17,6 +17,7 @@ private:
     bool schedule(const std::filesystem::path& provider, const ChildDesktop& desktop, const std::wstring& arguments, bool elevated);
     Handle verify_client(const std::filesystem::path& executable, DWORD expected_session, bool elevated) const;
     bool remove_task();
+    void stop_provider();
 
     Handle pipe_;
     Handle process_;
@@ -24,7 +25,6 @@ private:
     ComPtr<IRunningTask> running_;
     std::optional<Variant> task_name_;
     bool registered_ = false;
-    bool ready_ = false;
 };
 } // namespace maa::toolkit::child_session
 
