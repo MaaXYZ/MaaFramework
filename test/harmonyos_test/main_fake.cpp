@@ -436,6 +436,7 @@ void test_connect_none_method(Fixture& fixture)
     HARMONYOS_CHECK(unit->request_uuid(uuid));
     HARMONYOS_CHECK(uuid == "Fake Model@fake-device");
     HARMONYOS_CHECK(unit->click(1, 2));
+    HARMONYOS_CHECK(count_shell(fixture.calls(), "uitest uiInput click 1 2") == 1);
 
     // An explicit reconnect keeps the same guarantee.
     HARMONYOS_CHECK(unit->connect());

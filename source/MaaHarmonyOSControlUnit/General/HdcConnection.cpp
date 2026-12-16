@@ -194,7 +194,9 @@ bool HdcConnection::request_uuid(std::string& uuid) const
     }
 
     std::string output;
-    const bool ran = run_shell("param get const.product.model", kDefaultCommandTimeout, output);
+    // Run with the serial already validated quietly above so a concurrent
+    // disconnect before run() cannot emit a spurious [ERR] log from this probe.
+    const bool ran = process_.run({ "-t", serial, "shell", "param get const.product.model" }, kDefaultCommandTimeout, output);
     const auto parsed_model = ran ? hdc_output::parse_model_output(output) : std::nullopt;
     // The monitor can exit between the liveness check and the shell round trip.
     // Degrading to the bare serial in that case would report a successful
