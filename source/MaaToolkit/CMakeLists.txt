@@ -71,6 +71,7 @@ install(
 
 if(TARGET MaaControllerProvider)
     target_compile_definitions(MaaToolkit PRIVATE MAA_WITH_WIN32_CHILD_SESSION)
+    target_link_libraries(MaaToolkit PRIVATE wtsapi32)
     add_executable(MaaChildSessionHost
         Win32ChildSession/Host.cpp
         Win32ChildSession/ChildDesktop.cpp

@@ -187,3 +187,50 @@ void MaaToolkitWin32ChildSessionDestroy(MaaToolkitWin32ChildSession* session)
     (void)session;
 #endif
 }
+
+MaaBool MaaToolkitWin32ChildSessionLogoff(void)
+{
+#ifdef MAA_WITH_WIN32_CHILD_SESSION
+    const auto child = cs::child_id();
+    if (!child) {
+        return false;
+    }
+    if (*child == cs::no_session) {
+        return true;
+    }
+    DWORD parent = 0;
+    if (!*child || !ProcessIdToSessionId(GetCurrentProcessId(), &parent) || *child == parent) {
+        return false;
+    }
+
+    // WTS can retain a stale child ID or deny queries briefly during logoff.
+    WTSINFOW info { };
+    if (cs::session_info(*child, info, true) == S_FALSE) {
+        return true;
+    }
+    const auto logon = info.LogonTime.QuadPart;
+    if (!WTSLogoffSession(WTS_CURRENT_SERVER_HANDLE, *child, FALSE)) {
+        const auto error = GetLastError();
+        if (error != ERROR_CTX_WINSTATION_NOT_FOUND && error != ERROR_FILE_NOT_FOUND) {
+            LogError << "WTSLogoffSession" << VAR(error);
+            return false;
+        }
+        return true;
+    }
+    const auto deadline = GetTickCount64() + 15000;
+    while (GetTickCount64() < deadline) {
+        Sleep(100);
+        const auto status = cs::session_info(*child, info, true);
+        if (status == S_FALSE || (status == S_OK && logon && info.LogonTime.QuadPart && info.LogonTime.QuadPart != logon)) {
+            return true;
+        }
+        if (FAILED(status) && status != E_PENDING) {
+            return false;
+        }
+    }
+    LogWarn << "Could not confirm child desktop logoff" << VAR(*child);
+    return false;
+#else
+    return false;
+#endif
+}

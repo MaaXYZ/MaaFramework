@@ -211,12 +211,70 @@ class BundledProviderTest(unittest.TestCase):
 
     @unittest.skipUnless(os.getenv("MAA_TEST_WIN32_CHILD_SESSION") == "1", "requires an interactive Windows child desktop")
     def test_click_on_child_desktop(self):
+        import ctypes
+        from ctypes import wintypes
+
+        wts = ctypes.WinDLL("wtsapi32", use_last_error=True)
+        child = wintypes.DWORD()
+
         @contextmanager
         def child_provider():
             with Toolkit.start_win32_child_session_provider() as session:
+                self.assertTrue(wts.WTSGetChildSessionId(ctypes.byref(child)))
                 yield session.connection
 
         self.exercise_desktop(child_provider, child=True)
+        self.assert_disconnected(wts, child)
+
+    def assert_disconnected(self, wts, child):
+        import ctypes
+        from ctypes import wintypes
+
+        buffer = wintypes.LPVOID()
+        size = wintypes.DWORD()
+        self.assertTrue(wts.WTSQuerySessionInformationW(None, child, 8, ctypes.byref(buffer), ctypes.byref(size)))
+        try:
+            self.assertEqual(ctypes.cast(buffer, ctypes.POINTER(ctypes.c_int))[0], 4)  # WTSDisconnected
+        finally:
+            wts.WTSFreeMemory(buffer)
+
+    @unittest.skipUnless(os.getenv("MAA_TEST_WIN32_CHILD_RESUME") == "1", "creates and logs off a disposable desktop")
+    def test_disconnect_resume_and_logoff(self):
+        import ctypes
+        from ctypes import wintypes
+
+        wts = ctypes.WinDLL("wtsapi32", use_last_error=True)
+        child = wintypes.DWORD()
+        if wts.WTSGetChildSessionId(ctypes.byref(child)):
+            self.assertEqual(child.value, 0xFFFFFFFF, "refusing to take over an existing desktop")
+        else:
+            self.assertEqual(ctypes.get_last_error(), 1168)  # ERROR_NOT_FOUND
+
+        session = Toolkit.start_win32_child_session_provider()
+        self.assertTrue(wts.WTSGetChildSessionId(ctypes.byref(child)))
+        controller = IpcController(session.connection)
+        self.assertTrue(controller.post_connection().wait().succeeded)
+        del controller
+        session.close()
+        self.assert_disconnected(wts, child)
+
+        resumed = Toolkit.start_win32_child_session_provider()
+        current = wintypes.DWORD()
+        self.assertTrue(wts.WTSGetChildSessionId(ctypes.byref(current)))
+        self.assertEqual(current.value, child.value)
+        controller = IpcController(resumed.connection)
+        self.assertTrue(controller.post_connection().wait().succeeded)
+        del controller
+        resumed.close()
+        self.assert_disconnected(wts, child)
+        self.assertTrue(Toolkit.logoff_win32_child_session())
+        self.assertTrue(Toolkit.logoff_win32_child_session())
+        buffer = wintypes.LPVOID()
+        size = wintypes.DWORD()
+        if wts.WTSQuerySessionInformationW(None, child, 8, ctypes.byref(buffer), ctypes.byref(size)):
+            wts.WTSFreeMemory(buffer)
+            self.fail("Resumed desktop still exists after Logoff")
+        self.assertIn(ctypes.get_last_error(), (2, 7022))
 
     def exercise_desktop(self, provider, child):
         import ctypes

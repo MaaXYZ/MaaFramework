@@ -6,7 +6,6 @@
 #include <sddl.h>
 #include <shellapi.h>
 #include <wrl/implements.h>
-#include <wtsapi32.h>
 
 #include <optional>
 #include <vector>
@@ -59,7 +58,6 @@ public:
 };
 
 constexpr wchar_t registry_key[] = L"Software\\MaaFramework\\Win32ChildSession";
-constexpr DWORD no_session = 0xffffffff;
 constexpr long desktop_width = 1920;
 constexpr long desktop_height = 1080;
 
@@ -171,54 +169,6 @@ bool invoke(IDispatch* client, const wchar_t* name, WORD flags, Variant* value =
 bool set_property(IDispatch* client, const wchar_t* name, Variant value)
 {
     return invoke(client, name, DISPATCH_PROPERTYPUT, &value);
-}
-
-// Resolve the Windows 8+ functions lazily so unsupported systems can still load MaaToolkit.
-template <typename T>
-T child_session_api(const char* name)
-{
-    auto proc = GetProcAddress(GetModuleHandleW(L"wtsapi32.dll"), name);
-    if (!check_win32(proc != nullptr, name)) {
-        return nullptr;
-    }
-    return reinterpret_cast<T>(proc);
-}
-
-std::optional<DWORD> child_id()
-{
-    DWORD child = no_session;
-    static const auto get_child = child_session_api<BOOL(WINAPI*)(PULONG)>("WTSGetChildSessionId");
-    if (!get_child) {
-        return std::nullopt;
-    }
-    if (!get_child(&child) && GetLastError() != ERROR_NOT_FOUND) {
-        const auto error = GetLastError();
-        LogError << "WTSGetChildSessionId" << VAR(error);
-        return std::nullopt;
-    }
-    return child;
-}
-
-HRESULT session_info(DWORD id, WTSINFOW& info, bool wait_for_logon = false)
-{
-    LPWSTR buffer = nullptr;
-    DWORD length = 0;
-    if (!WTSQuerySessionInformationW(nullptr, id, WTSSessionInfo, &buffer, &length)) {
-        const auto error = GetLastError();
-        // The child ID can be published before the signed-in user can query its session.
-        if (error == ERROR_FILE_NOT_FOUND || error == ERROR_CTX_WINSTATION_NOT_FOUND || (wait_for_logon && error == ERROR_ACCESS_DENIED)) {
-            return S_FALSE;
-        }
-        LogError << "WTSSessionInfo" << VAR(error);
-        return HRESULT_FROM_WIN32(error);
-    }
-    std::unique_ptr<WCHAR, decltype(&WTSFreeMemory)> data(buffer, &WTSFreeMemory);
-    if (!data || length < sizeof(WTSINFOW)) {
-        LogError << "Incomplete Windows session information";
-        return E_FAIL;
-    }
-    info = *reinterpret_cast<WTSINFOW*>(buffer);
-    return S_OK;
 }
 
 std::wstring sid_text(PSID sid)
@@ -660,6 +610,9 @@ HRESULT ChildDesktop::verify_logon(DWORD parent, DWORD previous, LONGLONG previo
     }
     WTSINFOW info { };
     const auto query = session_info(child, info, true);
+    if (query == E_PENDING) {
+        return S_FALSE;
+    }
     if (query != S_OK) {
         return query;
     }
