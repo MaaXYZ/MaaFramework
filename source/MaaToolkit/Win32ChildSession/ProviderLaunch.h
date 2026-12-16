@@ -14,8 +14,8 @@ public:
     std::string start(const std::filesystem::path& provider, const ChildDesktop& desktop, HANDLE stop);
 
 private:
-    bool schedule(const std::filesystem::path& provider, const ChildDesktop& desktop, const std::wstring& arguments);
-    Handle verify_client(const std::filesystem::path& executable, DWORD expected_session) const;
+    bool schedule(const std::filesystem::path& provider, const ChildDesktop& desktop, const std::wstring& arguments, bool elevated);
+    Handle verify_client(const std::filesystem::path& executable, DWORD expected_session, bool elevated) const;
     bool remove_task();
 
     Handle pipe_;

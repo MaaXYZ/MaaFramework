@@ -27,10 +27,24 @@ std::wstring launch_id()
     return text;
 }
 
-Handle create_pipe(const std::wstring& path, const std::wstring& sid)
+std::optional<bool> process_elevated(HANDLE process)
 {
-    // The scheduled Provider runs at normal integrity even if the calling UI is elevated.
-    const auto dacl = L"D:P(A;;GA;;;" + sid + L")S:(ML;;NW;;;ME)";
+    HANDLE raw = nullptr;
+    if (!check_win32(OpenProcessToken(process, TOKEN_QUERY, &raw), "Open process token")) {
+        return std::nullopt;
+    }
+    Handle token(raw);
+    TOKEN_ELEVATION elevation { };
+    DWORD bytes = 0;
+    if (!check_win32(GetTokenInformation(token.get(), TokenElevation, &elevation, sizeof(elevation), &bytes), "Query process elevation")) {
+        return std::nullopt;
+    }
+    return elevation.TokenIsElevated != 0;
+}
+
+Handle create_pipe(const std::wstring& path, const std::wstring& sid, bool elevated)
+{
+    const auto dacl = L"D:P(A;;GA;;;" + sid + (elevated ? L")S:(ML;;NW;;;HI)" : L")S:(ML;;NW;;;ME)");
     PSECURITY_DESCRIPTOR security = nullptr;
     if (!check_win32(
             ConvertStringSecurityDescriptorToSecurityDescriptorW(dacl.c_str(), SDDL_REVISION_1, &security, nullptr),
@@ -112,7 +126,7 @@ private:
 
 } // namespace
 
-Handle ProviderLaunch::verify_client(const std::filesystem::path& executable, DWORD expected_session) const
+Handle ProviderLaunch::verify_client(const std::filesystem::path& executable, DWORD expected_session, bool elevated) const
 {
     ULONG pid = 0;
     ULONG child = 0;
@@ -137,6 +151,15 @@ Handle ProviderLaunch::verify_client(const std::filesystem::path& executable, DW
     std::error_code ec;
     if (!std::filesystem::equivalent(executable, path, ec)) {
         LogError << "Provider pipe client is not the bundled executable";
+        return { };
+    }
+    const auto actual = process_elevated(process.get());
+    if (!actual) {
+        return { };
+    }
+    LogInfo << "Child-session Provider" << VAR(pid) << VAR(child) << VAR(*actual);
+    if (*actual != elevated) {
+        LogError << "Provider elevation differs from host" << VAR(elevated) << VAR(*actual);
         return { };
     }
     return process;
@@ -170,7 +193,11 @@ std::filesystem::path provider_path()
     return executable;
 }
 
-bool ProviderLaunch::schedule(const std::filesystem::path& provider, const ChildDesktop& desktop, const std::wstring& arguments)
+bool ProviderLaunch::schedule(
+    const std::filesystem::path& provider,
+    const ChildDesktop& desktop,
+    const std::wstring& arguments,
+    bool elevated)
 {
     LogFunc;
     ComPtr<ITaskService> service;
@@ -184,11 +211,14 @@ bool ProviderLaunch::schedule(const std::filesystem::path& provider, const Child
     }
 
     Variant user(desktop.user_sid().c_str());
+    const auto level = elevated ? TASK_RUNLEVEL_HIGHEST : TASK_RUNLEVEL_LUA;
+    LogInfo << "Scheduling child-session Provider" << VAR(GetCurrentProcessId()) << VAR(elevated)
+            << (elevated ? "TASK_RUNLEVEL_HIGHEST" : "TASK_RUNLEVEL_LUA");
     ComPtr<IPrincipal> principal;
     if (!check_hr(task->get_Principal(&principal), "Get Provider principal")
         || !check_hr(principal->put_UserId(user.bstrVal), "Set Provider account")
         || !check_hr(principal->put_LogonType(TASK_LOGON_INTERACTIVE_TOKEN), "Set interactive logon")
-        || !check_hr(principal->put_RunLevel(TASK_RUNLEVEL_LUA), "Set non-elevated run level")) {
+        || !check_hr(principal->put_RunLevel(level), "Set Provider run level")) {
         return false;
     }
     ComPtr<ITaskSettings> settings;
@@ -241,8 +271,12 @@ std::string ProviderLaunch::start(const std::filesystem::path& provider, const C
     const auto task_name = L"MaaControllerProvider-" + id;
     task_name_.emplace(task_name.c_str());
     const auto name = L"\\\\.\\pipe\\" + task_name;
-    pipe_ = create_pipe(name, desktop.user_sid());
-    if (!pipe_ || !schedule(provider, desktop, L"--ready-pipe " + name + L" " + std::to_wstring(desktop.session_id()))) {
+    const auto elevated = process_elevated(GetCurrentProcess());
+    if (!elevated) {
+        return { };
+    }
+    pipe_ = create_pipe(name, desktop.user_sid(), *elevated);
+    if (!pipe_ || !schedule(provider, desktop, L"--ready-pipe " + name + L" " + std::to_wstring(desktop.session_id()), *elevated)) {
         return { };
     }
     LogInfo << "Waiting for child-session Provider";
@@ -255,7 +289,7 @@ std::string ProviderLaunch::start(const std::filesystem::path& provider, const C
     if (!completed && GetLastError() != ERROR_PIPE_CONNECTED && !connect.wait(completed, stop, desktop)) {
         return { };
     }
-    process_ = verify_client(provider, desktop.session_id());
+    process_ = verify_client(provider, desktop.session_id(), *elevated);
 
     if (!process_) {
         return { };
