@@ -340,7 +340,8 @@ ProviderLaunch::~ProviderLaunch()
     }
     // Keep the RDP apartment alive until the verified Provider has released its held inputs.
     if (ready_) {
-        while (pump(process_.get(), 100)) {
+        const auto deadline = GetTickCount64() + 5000;
+        while (GetTickCount64() < deadline && pump(process_.get(), 100)) {
         }
     }
     remove_task();
