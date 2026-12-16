@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <iostream>
 #include <optional>
@@ -15,6 +16,7 @@
 #include <meojson/json.hpp>
 
 #include "FakeHdcFixture.h"
+#include "HostPathCheck.h"
 #include "MaaUtils/Platform.h"
 #include "TestUtils.h"
 
@@ -149,16 +151,8 @@ long long current_process_id()
 #endif
 }
 
-// Counts this process's leftover `maa_hdc_<pid>_*` host temporary files: the
-// control unit must remove them even when the device-side rm had to be retried.
-size_t host_temp_file_count()
+size_t temp_file_count_in(const std::filesystem::path& directory)
 {
-    std::error_code error;
-    const auto directory = std::filesystem::temp_directory_path(error);
-    if (error || directory.empty()) {
-        HARMONYOS_CHECK(false);
-        return 0;
-    }
     const std::string prefix = "maa_hdc_" + std::to_string(current_process_id()) + "_";
     size_t count = 0;
     try {
@@ -172,6 +166,19 @@ size_t host_temp_file_count()
         HARMONYOS_CHECK(false);
     }
     return count;
+}
+
+// Counts this process's leftover `maa_hdc_<pid>_*` host temporary files: the
+// control unit must remove them even when the device-side rm had to be retried.
+size_t host_temp_file_count()
+{
+    std::error_code error;
+    const auto directory = std::filesystem::temp_directory_path(error);
+    if (error || directory.empty()) {
+        HARMONYOS_CHECK(false);
+        return 0;
+    }
+    return temp_file_count_in(directory);
 }
 
 bool connect_unit(const Fixture& fixture, Unit& unit, size_t monitor_count = 1)
@@ -295,10 +302,12 @@ size_t device_file_count(const Fixture& fixture)
 void check_transfer_cleanup(const Fixture& fixture, const std::vector<Call>& calls, const std::string& remote)
 {
     size_t receive_count = 0;
+    std::string raw_host;
     std::filesystem::path host;
     for (const auto& call : calls) {
         if (call.size() == 6 && call[0] == "-t" && call[2] == "file" && call[3] == "recv" && call[4] == remote) {
             ++receive_count;
+            raw_host = call[5];
             host = MAA_NS::path(call[5]);
         }
     }
@@ -311,6 +320,7 @@ void check_transfer_cleanup(const Fixture& fixture, const std::vector<Call>& cal
     HARMONYOS_CHECK(receive_count == 1);
     HARMONYOS_CHECK(remove_count >= 1);
     if (receive_count == 1) {
+        HARMONYOS_CHECK(harmonyos_test::is_native_absolute_host_path(raw_host));
         HARMONYOS_CHECK(host.is_absolute());
         HARMONYOS_CHECK(host.filename() == MAA_NS::path(remote).filename());
         std::error_code error;
@@ -1407,6 +1417,256 @@ void test_path_with_spaces(Fixture& fixture)
     HARMONYOS_CHECK(uuid == "Fake Model@fake-device");
     HARMONYOS_CHECK(unit->get_info().at("hdc_path").as_string() == MAA_NS::path_to_utf8_string(copied));
 }
+
+std::optional<std::string> capture_env_var(const char* name)
+{
+#ifdef _WIN32
+    const auto wide_name = MAA_NS::to_u16(name);
+    wchar_t* buffer = nullptr;
+    size_t size = 0;
+    if (::_wdupenv_s(&buffer, &size, wide_name.c_str()) != 0 || buffer == nullptr) {
+        return std::nullopt;
+    }
+    std::string value = MAA_NS::from_u16(buffer);
+    std::free(buffer);
+    return value;
+#else
+    const char* value = std::getenv(name);
+    if (!value) {
+        return std::nullopt;
+    }
+    return std::string(value);
+#endif
+}
+
+void write_env_var(const char* name, const std::optional<std::string>& value)
+{
+#ifdef _WIN32
+    const auto wide_name = MAA_NS::to_u16(name);
+    const auto wide_value = value ? MAA_NS::to_u16(*value) : std::wstring();
+    HARMONYOS_CHECK(::_wputenv_s(wide_name.c_str(), wide_value.c_str()) == 0);
+#else
+    if (value) {
+        HARMONYOS_CHECK(::setenv(name, value->c_str(), 1) == 0);
+    }
+    else {
+        HARMONYOS_CHECK(::unsetenv(name) == 0);
+    }
+#endif
+}
+
+class ScopedEnvVar
+{
+public:
+    ScopedEnvVar(const char* name, std::string value)
+        : name_(name)
+        , previous_(capture_env_var(name))
+    {
+        write_env_var(name_, std::move(value));
+    }
+
+    ~ScopedEnvVar() { write_env_var(name_, previous_); }
+
+    ScopedEnvVar(const ScopedEnvVar&) = delete;
+    ScopedEnvVar& operator=(const ScopedEnvVar&) = delete;
+
+private:
+    const char* name_;
+    std::optional<std::string> previous_;
+};
+
+class ScopedCurrentPath
+{
+public:
+    explicit ScopedCurrentPath(const std::filesystem::path& target)
+    {
+        std::error_code error;
+        previous_ = std::filesystem::current_path(error);
+        HARMONYOS_CHECK(!error);
+        if (error) {
+            return;
+        }
+        std::filesystem::current_path(target, error);
+        HARMONYOS_CHECK(!error);
+        changed_ = !error;
+    }
+
+    ~ScopedCurrentPath()
+    {
+        if (!changed_) {
+            return;
+        }
+        std::error_code error;
+        std::filesystem::current_path(previous_, error);
+        if (error) {
+            std::cerr << "failed to restore working directory: " << error.message() << '\n';
+        }
+    }
+
+    ScopedCurrentPath(const ScopedCurrentPath&) = delete;
+    ScopedCurrentPath& operator=(const ScopedCurrentPath&) = delete;
+
+    bool valid() const { return changed_; }
+
+private:
+    std::filesystem::path previous_;
+    bool changed_ = false;
+};
+
+void check_file_recv_calls(
+    const std::vector<Call>& calls,
+    size_t start_index,
+    bool require_jpeg,
+    const std::optional<std::filesystem::path>& expected_dir = std::nullopt)
+{
+    bool saw_json = false;
+    bool saw_png = false;
+    bool saw_jpeg = false;
+
+    for (size_t index = start_index; index < calls.size(); ++index) {
+        const auto& call = calls[index];
+        if (call.size() != 6 || call[0] != "-t" || call[2] != "file" || call[3] != "recv") {
+            continue;
+        }
+        const std::string& remote = call[4];
+        const std::string& raw_host = call[5];
+        if (!harmonyos_test::is_native_absolute_host_path(raw_host)) {
+            std::cerr << "non-native file recv host path: " << raw_host << '\n';
+        }
+        HARMONYOS_CHECK(harmonyos_test::is_native_absolute_host_path(raw_host));
+        const auto host = MAA_NS::path(raw_host);
+        HARMONYOS_CHECK(host.is_absolute());
+        HARMONYOS_CHECK(host.filename() == MAA_NS::path(remote).filename());
+        if (expected_dir) {
+            std::error_code error;
+            const bool same_dir = std::filesystem::equivalent(host.parent_path(), *expected_dir, error);
+            if (error || !same_dir) {
+                std::cerr << "unexpected file recv directory for " << raw_host << '\n';
+            }
+            HARMONYOS_CHECK(!error && same_dir);
+        }
+
+        saw_json |= remote.ends_with(".json");
+        saw_png |= remote.ends_with(".png");
+        saw_jpeg |= remote.ends_with(".jpeg");
+    }
+
+    HARMONYOS_CHECK(saw_json);
+    HARMONYOS_CHECK(saw_png);
+    if (require_jpeg) {
+        HARMONYOS_CHECK(saw_jpeg);
+    }
+}
+
+void test_file_recv_host_path(Fixture& fixture)
+{
+    // Subcase A: default host temporary directory covers both HdcFileTransfer
+    // entry points and all three extensions (.json via recv, .png/.jpeg via recv_keep_device).
+    {
+        Unit screencap_unit(fixture, std::string(kSerial), MaaHarmonyOSScreencapMethod_ScreenCap);
+        if (screencap_unit && connect_unit(fixture, screencap_unit)) {
+            cv::Mat image;
+            HARMONYOS_CHECK(screencap_unit->screencap(image));
+            HARMONYOS_CHECK(!image.empty());
+        }
+    }
+    {
+#ifndef _WIN32
+        // POSIX defaults to inline snapshot capture; force one fallback into
+        // capture_snapshot_via_recv() so the .jpeg recv_keep_device() path runs too.
+        fixture.write_control_flag("inline-corrupt");
+#endif
+        Unit snapshot_unit(fixture, std::string(kSerial), MaaHarmonyOSScreencapMethod_SnapshotDisplayAndRecv);
+        if (snapshot_unit && connect_unit(fixture, snapshot_unit)) {
+            cv::Mat image;
+            HARMONYOS_CHECK(snapshot_unit->screencap(image));
+            HARMONYOS_CHECK(!image.empty());
+        }
+#ifndef _WIN32
+        fixture.remove_control("inline-corrupt");
+#endif
+    }
+    check_file_recv_calls(fixture.calls(), 0, true);
+    HARMONYOS_CHECK(host_temp_file_count() == 0);
+    HARMONYOS_CHECK(fixture.device_is_empty());
+
+#ifdef _WIN32
+    // Subcase B (Windows): TMP/TEMP containing forward slashes and a trailing slash
+    // must still be normalized to native backslashes without redundant separators.
+    {
+        std::error_code error;
+        const auto slash_tmp = fixture.root() / "slash_tmp";
+        std::filesystem::create_directories(slash_tmp, error);
+        HARMONYOS_CHECK(!error);
+        if (!error) {
+            const std::string slash_value = MAA_NS::path_to_utf8_string(slash_tmp) + "/";
+            ScopedEnvVar tmp_guard("TMP", slash_value);
+            ScopedEnvVar temp_guard("TEMP", slash_value);
+
+            const auto actual_temp = std::filesystem::temp_directory_path(error);
+            const bool matches_slash =
+                !error && !actual_temp.empty() && std::filesystem::equivalent(actual_temp, slash_tmp, error) && !error;
+            HARMONYOS_CHECK(matches_slash);
+
+            const size_t before = fixture.calls().size();
+            {
+                Unit unit(fixture, std::string(kSerial), MaaHarmonyOSScreencapMethod_ScreenCap);
+                if (unit && connect_unit(fixture, unit)) {
+                    cv::Mat image;
+                    HARMONYOS_CHECK(unit->screencap(image));
+                    HARMONYOS_CHECK(!image.empty());
+                }
+            }
+            check_file_recv_calls(fixture.calls(), before, false, matches_slash ? std::optional(slash_tmp) : std::nullopt);
+            HARMONYOS_CHECK(temp_file_count_in(slash_tmp) == 0);
+            HARMONYOS_CHECK(fixture.device_is_empty());
+        }
+    }
+#endif
+
+    // Subcase C (cross-platform): relative TMPDIR (POSIX) or TMP/TEMP (Windows)
+    // must be resolved to an absolute native path before spawning hdc.
+    {
+        std::error_code error;
+        const auto rel_tmp = fixture.root() / "rel_tmp";
+        std::filesystem::create_directories(rel_tmp, error);
+        HARMONYOS_CHECK(!error);
+        if (!error) {
+            ScopedCurrentPath cwd_guard(fixture.root());
+            HARMONYOS_CHECK(cwd_guard.valid());
+            if (cwd_guard.valid()) {
+#ifdef _WIN32
+                ScopedEnvVar tmp_guard("TMP", "rel_tmp");
+                ScopedEnvVar temp_guard("TEMP", "rel_tmp");
+#else
+                ScopedEnvVar tmpdir_guard("TMPDIR", "rel_tmp");
+#endif
+                const auto actual_temp = std::filesystem::temp_directory_path(error);
+                const bool matches_rel =
+                    !error && !actual_temp.empty() && std::filesystem::equivalent(actual_temp, rel_tmp, error) && !error;
+#ifdef _WIN32
+                if (!matches_rel) {
+                    std::cerr << "note: temp_directory_path did not follow relative TEMP/TMP on this Windows runner\n";
+                }
+#else
+                HARMONYOS_CHECK(matches_rel);
+#endif
+                const size_t before = fixture.calls().size();
+                {
+                    Unit unit(fixture, std::string(kSerial), MaaHarmonyOSScreencapMethod_ScreenCap);
+                    if (unit && connect_unit(fixture, unit)) {
+                        cv::Mat image;
+                        HARMONYOS_CHECK(unit->screencap(image));
+                        HARMONYOS_CHECK(!image.empty());
+                    }
+                }
+                check_file_recv_calls(fixture.calls(), before, false, matches_rel ? std::optional(rel_tmp) : std::nullopt);
+                HARMONYOS_CHECK(temp_file_count_in(rel_tmp) == 0);
+                HARMONYOS_CHECK(fixture.device_is_empty());
+            }
+        }
+    }
+}
 } // namespace
 
 int main(int argc, char** argv)
@@ -1539,6 +1799,9 @@ int main(int argc, char** argv)
     }
     else if (scenario == "path_with_spaces") {
         test_path_with_spaces(fixture);
+    }
+    else if (scenario == "file_recv_host_path") {
+        test_file_recv_host_path(fixture);
     }
     else {
         std::cerr << "unknown fake hdc scenario: " << scenario << '\n';

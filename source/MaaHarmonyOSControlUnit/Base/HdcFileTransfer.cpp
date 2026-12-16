@@ -61,7 +61,26 @@ std::optional<std::filesystem::path> host_temp_directory()
         LogError << "failed to locate the host temporary directory" << VAR(error);
         return std::nullopt;
     }
+    if (!host_dir.is_absolute()) {
+        host_dir = std::filesystem::absolute(host_dir, error);
+        if (error || host_dir.empty()) {
+            LogError << "failed to resolve the host temporary directory" << VAR(error);
+            return std::nullopt;
+        }
+    }
+    host_dir = host_dir.lexically_normal();
+    host_dir.make_preferred();
     return host_dir;
+}
+
+// Windows hdc only treats drive-letter (`X:\...`) and UNC (`\\...`) paths with
+// native backslashes as absolute; the generic UTF-8 path helper converts `\`
+// to `/`, causing hdc to join the path onto its own working directory and fail.
+std::string host_path_for_hdc(const std::filesystem::path& host_path)
+{
+    std::filesystem::path normalized = host_path.lexically_normal();
+    normalized.make_preferred();
+    return MAA_NS::from_osstring(normalized.native());
 }
 }
 
@@ -155,7 +174,7 @@ bool HdcFileTransfer::recv(const HdcTempFile& file, std::vector<uint8_t>& conten
     }
 
     std::string output;
-    const bool received = connection_.run({ "file", "recv", file.device_path, MAA_NS::path_to_utf8_string(file.host_path) }, 60s, output);
+    const bool received = connection_.run({ "file", "recv", file.device_path, host_path_for_hdc(file.host_path) }, 60s, output);
     if (!received || !hdc_output::transfer_ok(output)) {
         LogError << "failed to receive an HDC temporary file" << VAR(file.device_path) << VAR(received) << VAR(output);
         remove(file);
@@ -193,7 +212,7 @@ bool HdcFileTransfer::recv_keep_device(const HdcTempFile& file, std::vector<uint
     }
 
     std::string output;
-    const bool received = connection_.run({ "file", "recv", file.device_path, MAA_NS::path_to_utf8_string(file.host_path) }, 60s, output);
+    const bool received = connection_.run({ "file", "recv", file.device_path, host_path_for_hdc(file.host_path) }, 60s, output);
     if (!received || !hdc_output::transfer_ok(output)) {
         LogError << "failed to receive an HDC temporary file" << VAR(file.device_path) << VAR(received) << VAR(output);
         remove(file);
