@@ -401,6 +401,18 @@ bool MessageInput::move_window_to_align_cursor(int x, int y)
         return false;
     }
 
+    // 跨线程移动窗口和投递鼠标消息各自异步，拖动时游戏可能先读到上一个点的窗口位置。
+    // 只等当前这次对齐，目标窗口响应慢时仍按原路径发消息，避免阻塞后续抬手。
+    if (config_.mode == Mode::PostMessage && mouse_down_sent_.load()) {
+        constexpr auto alignment_budget = std::chrono::microseconds(200);
+        const auto deadline = std::chrono::steady_clock::now() + alignment_budget;
+        RECT actual { };
+        while (GetWindowRect(hwnd_, &actual) && (actual.left != new_left || actual.top != new_top)
+               && std::chrono::steady_clock::now() < deadline) {
+            std::this_thread::yield();
+        }
+    }
+
     return true;
 }
 
