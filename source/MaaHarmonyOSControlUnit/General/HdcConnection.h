@@ -33,7 +33,7 @@ public:
 private:
     // Returns the serial only while the monitor child process is alive; empty
     // means the caller must fail fast instead of spawning a dead hdc command.
-    std::string active_serial_or_empty() const;
+    std::string active_serial_or_empty(bool log_when_unconnected = true) const;
 
     HdcProcess process_;
     std::string requested_serial_;

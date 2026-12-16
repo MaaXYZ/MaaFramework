@@ -136,11 +136,16 @@ void HdcConnection::disconnect() noexcept
     }
 }
 
-std::string HdcConnection::active_serial_or_empty() const
+std::string HdcConnection::active_serial_or_empty(bool log_when_unconnected) const
 {
     std::lock_guard lock(mutex_);
     if (effective_serial_.empty() || !monitor_) {
-        LogError << "HarmonyOS device is not connected";
+        if (log_when_unconnected) {
+            LogError << "HarmonyOS device is not connected";
+        }
+        else {
+            LogDebug << "HarmonyOS device is not connected";
+        }
         return { };
     }
 
@@ -183,7 +188,7 @@ bool HdcConnection::run_shell(const std::string& command, std::chrono::milliseco
 
 bool HdcConnection::request_uuid(std::string& uuid) const
 {
-    const std::string serial = active_serial_or_empty();
+    const std::string serial = active_serial_or_empty(false);
     if (serial.empty()) {
         return false;
     }
@@ -200,7 +205,7 @@ bool HdcConnection::request_uuid(std::string& uuid) const
     }
     // A concurrent reconnect can switch the auto-selected device while the query
     // is in flight; never suffix one device's model with another device's serial.
-    if (active_serial_or_empty() != serial) {
+    if (active_serial_or_empty(false) != serial) {
         LogWarn << "HarmonyOS active serial changed while reading the device model";
         return false;
     }
