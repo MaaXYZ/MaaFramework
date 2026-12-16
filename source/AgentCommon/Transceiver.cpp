@@ -11,10 +11,12 @@
 #include <utility>
 
 #ifdef _WIN32
-#include "MaaUtils/SafeWindows.hpp"
 // afunix.h 在旧版 SDK 中可能不存在，直接定义 AF_UNIX 常量
 #ifndef AF_UNIX
 #define AF_UNIX 1
+#endif
+#ifndef IO_REPARSE_TAG_AF_UNIX
+#define IO_REPARSE_TAG_AF_UNIX 0x80000023L
 #endif
 #endif
 
@@ -29,7 +31,7 @@ Transceiver::~Transceiver()
 {
     LogFunc;
 
-    uninit_socket();
+    close_socket(std::chrono::milliseconds(0));
 }
 
 bool Transceiver::handle_image_header(const json::value& j)
@@ -106,6 +108,46 @@ void Transceiver::create_pair_socket()
     zmq_pollitem_recv_ = zmq::pollitem_t(zmq_sock_.handle(), 0, ZMQ_POLLIN, 0);
 }
 
+#ifdef _WIN32
+static HANDLE open_ipc_file(const std::filesystem::path& path)
+{
+    constexpr DWORD share = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
+    HANDLE file = CreateFileW(path.c_str(), FILE_READ_ATTRIBUTES, share, nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (file == INVALID_HANDLE_VALUE) {
+        const auto error = GetLastError();
+        LogWarn << "Failed to open IPC socket" << VAR(path) << VAR(error);
+        return nullptr;
+    }
+    OnScopeLeave([&] { CloseHandle(file); });
+
+    FILE_ATTRIBUTE_TAG_INFO info {};
+    if (!GetFileInformationByHandleEx(file, FileAttributeTagInfo, &info, sizeof(info)) || info.ReparseTag != IO_REPARSE_TAG_AF_UNIX) {
+        LogWarn << "Cannot verify AF_UNIX socket" << VAR(path);
+        return nullptr;
+    }
+
+    // Reopen the verified file, not its path. Delete-on-close keeps it connectable
+    // and also runs when the host exits without destroying the AgentClient.
+    HANDLE cleanup = ReOpenFile(file, DELETE, share, FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_DELETE_ON_CLOSE);
+    if (cleanup == INVALID_HANDLE_VALUE) {
+        const auto error = GetLastError();
+        LogWarn << "Failed to enable IPC socket cleanup" << VAR(path) << VAR(error);
+        return nullptr;
+    }
+    return cleanup;
+}
+#endif
+
+void Transceiver::bind_socket()
+{
+    zmq_sock_.bind(ipc_addr_);
+#ifdef _WIN32
+    if (!is_tcp_) {
+        ipc_file_.reset(open_ipc_file(ipc_path_));
+    }
+#endif
+}
+
 void Transceiver::init_socket(const std::string& identifier, bool bind)
 {
     LogFunc << VAR(bind);
@@ -124,7 +166,7 @@ void Transceiver::init_socket(const std::string& identifier, bool bind)
     is_bound_ = bind;
 
     if (is_bound_) {
-        zmq_sock_.bind(ipc_addr_);
+        bind_socket();
     }
     else {
         zmq_sock_.connect(ipc_addr_);
@@ -226,53 +268,42 @@ bool Transceiver::should_fallback_to_tcp()
 #endif
 }
 
-void Transceiver::uninit_socket()
+void Transceiver::close_socket(std::chrono::milliseconds linger)
 {
     LogFunc << VAR(ipc_addr_);
 
-    // if (connected()) {
-    //     if (is_bound_) {
-    //         zmq_sock_.unbind(ipc_addr_);
-    //     }
-    //     else {
-    //         zmq_sock_.disconnect(ipc_addr_);
-    //     }
-    // }
-
-    // AgentClient owns the bound socket and may be destroyed without a disconnect handshake.
     if (is_bound_ && zmq_sock_) {
-        zmq_sock_.set(zmq::sockopt::linger, 0);
+        zmq_sock_.set(zmq::sockopt::linger, static_cast<int>(linger.count()));
     }
 
     zmq_sock_.close();
     zmq_ctx_.close();
 
-    // TCP 模式无需删除 socket 文件
-    if (!is_tcp_) {
-        std::error_code ec;
+    // A departing server may outlive the client's rebind at the same address.
+    if (!is_bound_ || is_tcp_) {
+        return;
+    }
+#ifdef _WIN32
+    ipc_file_.reset();
+#else
+    std::error_code ec;
+    if (std::filesystem::is_socket(std::filesystem::symlink_status(ipc_path_, ec))) {
         std::filesystem::remove(ipc_path_, ec);
     }
+#endif
 }
 
 void Transceiver::reset_socket(std::chrono::milliseconds linger)
 {
     std::unique_lock lock(socket_mutex_);
 
-    zmq_sock_.set(zmq::sockopt::linger, static_cast<int>(linger.count()));
-    zmq_sock_.close();
-
-    if (is_bound_ && !is_tcp_) {
-        std::error_code ec;
-        std::filesystem::remove(ipc_path_, ec);
-    }
-
-    zmq_ctx_.close(); // 同步等待 socket 销毁完成
+    close_socket(linger);
     zmq_ctx_ = zmq::context_t();
 
     create_pair_socket();
 
     if (is_bound_) {
-        zmq_sock_.bind(ipc_addr_);
+        bind_socket();
     }
     else {
         zmq_sock_.connect(ipc_addr_);
@@ -294,12 +325,19 @@ void Transceiver::set_timeout(const std::chrono::milliseconds& timeout)
 
 bool Transceiver::poll(zmq::pollitem_t& pollitem)
 {
-    const auto start_clock = std::chrono::steady_clock::now();
+    using namespace std::chrono;
+    const auto start_clock = steady_clock::now();
 
     while (true) {
-        auto elapsed = duration_since(start_clock);
-        auto remaining_time = timeout_ > elapsed ? timeout_ - elapsed : std::chrono::milliseconds(0);
-        auto interval = std::min(remaining_time, std::chrono::milliseconds(1000));
+        const auto now = steady_clock::now();
+        const auto deadline = shutdown_deadline_.load(std::memory_order_relaxed);
+        if (now >= deadline) {
+            return false;
+        }
+        const auto timeout = timeout_.load(std::memory_order_relaxed);
+        const auto elapsed = duration_cast<milliseconds>(now - start_clock);
+        const auto remaining = timeout > elapsed ? timeout - elapsed : milliseconds(0);
+        const auto interval = std::min({ remaining, milliseconds(1000), ceil<milliseconds>(deadline - now) });
 
         try {
             if (zmq::poll(&pollitem, 1, interval)) {
@@ -313,13 +351,11 @@ bool Transceiver::poll(zmq::pollitem_t& pollitem)
             }
         }
 
-        if (elapsed > timeout_) {
-            LogWarn << "socket is not alive" << VAR(elapsed) << VAR(timeout_) << VAR(ipc_addr_);
+        if (elapsed >= timeout) {
+            LogWarn << "socket is not alive" << VAR(elapsed) << VAR(timeout) << VAR(ipc_addr_);
             return false;
         }
     }
-    // unreachable code
-    // return false;
 }
 
 bool Transceiver::send(const json::value& j)
@@ -571,7 +607,7 @@ std::string Transceiver::send_image_encoded(const ImageEncodedBuffer& encoded_da
 
     // send encoded image data
     zmq::message_t img_msg(encoded_data.data(), encoded_data.size());
-    sent = zmq_sock_.send(img_msg, zmq::send_flags::none).has_value();
+    sent = poll(zmq_pollitem_send_) && zmq_sock_.send(img_msg, zmq::send_flags::dontwait).has_value();
     if (!sent) {
         LogError << "failed to send encoded image data" << VAR(ipc_addr_);
         return { };
@@ -652,8 +688,7 @@ void Transceiver::handle_image_encoded(const ImageEncodedHeader& header)
     std::unique_lock lock(socket_mutex_);
 
     zmq::message_t msg;
-    auto size_opt = zmq_sock_.recv(msg);
-    if (!size_opt || *size_opt == 0) {
+    if (!poll(zmq_pollitem_recv_) || !zmq_sock_.recv(msg, zmq::recv_flags::dontwait) || msg.empty()) {
         LogError << "failed to recv encoded image data" << VAR(ipc_addr_);
         return;
     }

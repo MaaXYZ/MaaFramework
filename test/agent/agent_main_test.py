@@ -9,7 +9,10 @@ AgentClient 端测试
 
 import os
 from pathlib import Path
+import subprocess
 import sys
+import tempfile
+import uuid
 
 if len(sys.argv) < 3:
     print("Usage: python agent_main_test.py <binding_dir> <install_dir>")
@@ -34,6 +37,8 @@ from maa.toolkit import Toolkit
 from maa.custom_action import CustomAction
 from agent_test_utils import (
     CONNECT_TIMEOUT_MS,
+    PROCESS_TIMEOUT_SECONDS,
+    assert_server_stops_on_client_loss,
     create_marker_path,
     run_connected_agent_test,
     start_agent_server,
@@ -44,6 +49,56 @@ from agent_test_utils import (
 class ConflictingAction(CustomAction):
     def run(self, context, argv):
         return True
+
+
+def ipc_path(identifier: str) -> Path:
+    directory = Path("C:/Temp") if sys.platform == "win32" else Path(tempfile.gettempdir())
+    return directory / f"maafw-agent-{identifier}.sock"
+
+
+def exit_with_live_clients(first_id: str, second_id: str) -> None:
+    pending = AgentClient(first_id)
+    reset = AgentClient(second_id)
+    assert reset.bind(Resource())
+    assert reset.set_timeout(0)
+    assert not reset.connect()
+    for client, identifier in ((pending, first_id), (reset, second_id)):
+        assert client.identifier == identifier and ipc_path(identifier).exists()
+    os._exit(0)  # 模拟宿主直接退出，跳过两个 AgentClient 的析构。
+
+
+def assert_windows_ipc_cleanup() -> None:
+    identifiers = [f"test-{uuid.uuid4().hex}" for _ in range(2)]
+    paths = [ipc_path(identifier) for identifier in identifiers]
+    command = [sys.executable, __file__, str(binding_dir), str(install_dir)]
+    try:
+        subprocess.run(
+            [*command, "--exit-with-clients", *identifiers],
+            check=True,
+            timeout=PROCESS_TIMEOUT_SECONDS,
+        )
+        for path in paths:
+            assert not path.exists(), f"leftover IPC socket after client exit: {path}"
+    finally:
+        for path in paths:
+            if path.exists() and path.lstat().st_reparse_tag == 0x80000023:  # IO_REPARSE_TAG_AF_UNIX
+                path.unlink(missing_ok=True)
+
+    # 清理应跟随已绑定的文件，原路径可能已被其他文件占用。
+    agent = AgentClient()
+    path = ipc_path(agent.identifier)
+    moved = path.with_suffix(".moved")
+    path.rename(moved)
+    with path.open("xb") as replacement:
+        replacement.write(b"keep")
+    try:
+        del agent
+        assert not moved.exists(), "renamed IPC socket was not cleaned up"
+        assert path.read_bytes() == b"keep", "cleanup removed a different file"
+    finally:
+        path.unlink(missing_ok=True)
+        if moved.exists() and moved.lstat().st_reparse_tag == 0x80000023:
+            moved.unlink(missing_ok=True)
 
 
 def api_test():
@@ -130,6 +185,9 @@ def api_test():
         str(resource_load.job_id),
         socket_id,
     ]
+    if sys.platform == "win32" and not socket_id.isdigit():
+        assert_windows_ipc_cleanup()
+    assert_server_stops_on_client_loss(AgentClient, agent_server_command)
     child_process = start_agent_server(agent_server_command)
 
     try:
@@ -143,6 +201,8 @@ def api_test():
         assert "MultiRec" not in resource.custom_recognition_list, "agent registrations should be rolled back"
         child_process.wait(timeout=10)
         assert child_process.returncode == 0, "failed connect should stop the server automatically"
+        if not socket_id.isdigit():
+            assert ipc_path(socket_id).exists(), "old server removed the rebound IPC socket"
     finally:
         assert agent.set_timeout(-1)
         stop_agent_server(child_process)
@@ -171,5 +231,8 @@ if __name__ == "__main__":
     print(f"AgentClient MaaFw Version: {Library.version()}")
 
     Toolkit.init_option(install_dir / "bin")
+
+    if len(sys.argv) > 3 and sys.argv[3] == "--exit-with-clients":
+        exit_with_live_clients(*sys.argv[4:])
 
     api_test()

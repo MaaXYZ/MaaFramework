@@ -134,7 +134,12 @@ int main(int argc, char** argv)
         return serve_inactive_response_id(socket, message);
     }
 
-    if (mode == "protocol-mismatch") {
+    if (mode == "drop-shutdown-response") {
+        if (!reply(socket, MAA_AGENT_NS::StartUpResponse {}, message)) {
+            return 4;
+        }
+    }
+    else if (mode == "protocol-mismatch") {
         MAA_AGENT_NS::StartUpResponse response;
         response.protocol = MAA_AGENT_NS::kProtocolVersion - 1;
         if (!send(socket, response)) {

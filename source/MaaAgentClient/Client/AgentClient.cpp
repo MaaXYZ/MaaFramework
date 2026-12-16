@@ -11,13 +11,14 @@
 #include "MaaUtils/Encoding.h"
 #include "MaaUtils/Logger.h"
 #include "MaaUtils/Platform.h"
+#include "MaaUtils/ScopeLeave.hpp"
 #include "MaaUtils/Uuid.h"
 
 MAA_AGENT_CLIENT_NS_BEGIN
 
 namespace
 {
-constexpr std::chrono::milliseconds kShutdownSocketLinger { 200 };
+constexpr std::chrono::seconds kShutdownTimeout { 1 };
 }
 
 AgentClient::AgentClient(const std::string& identifier)
@@ -215,6 +216,10 @@ bool AgentClient::connect()
 bool AgentClient::disconnect()
 {
     LogFunc << VAR(ipc_addr_);
+
+    // Bound the whole shutdown exchange, even when normal RPCs have no timeout.
+    shutdown_deadline_ = std::chrono::steady_clock::now() + kShutdownTimeout;
+    OnScopeLeave([this] { shutdown_deadline_ = std::chrono::steady_clock::time_point::max(); });
 
     clear_custom_registration();
     clear_controller_sink();

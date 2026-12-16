@@ -37,6 +37,7 @@ from maa.toolkit import Toolkit
 from maa.custom_action import CustomAction
 from agent_test_utils import (
     CONNECT_TIMEOUT_MS,
+    assert_server_stops_on_client_loss,
     create_marker_path,
     run_connected_agent_test,
     run_custom_recognition,
@@ -62,6 +63,21 @@ def start_fault_server(mode: str, socket_id: str) -> subprocess.Popen:
     ready_message = child_process.stdout.readline().strip()
     assert ready_message == "ready", f"{mode} server failed before readiness: {ready_message}"
     return child_process
+
+
+def run_missing_shutdown_response_test(agent: AgentClient):
+    child_process = start_fault_server("drop-shutdown-response", agent.identifier)
+    try:
+        assert agent.set_timeout(5000)
+        assert agent.connect()
+        started_at = time.monotonic()
+        assert agent.disconnect()
+        elapsed = time.monotonic() - started_at
+        assert elapsed < 3, f"disconnect waited for the RPC timeout: {elapsed:.3f}s"
+        assert child_process.wait(timeout=10) == 0, "server did not receive shutdown"
+    finally:
+        stop_agent_server(child_process)
+        assert agent.set_timeout(-1)
 
 
 def run_startup_failure_test(
@@ -192,6 +208,7 @@ def run_tcp_flow(
         finally:
             assert resource.unregister_custom_action("FaultConflict")
         run_inactive_response_id_test(agent, socket_id, tasker)
+        run_missing_shutdown_response_test(agent)
         # disconnect 会清掉 sink，后续流程还要校验事件转发
         assert agent.register_sink(resource, dbg_controller, tasker)
 
@@ -226,6 +243,8 @@ def run_tcp_flow(
         str(resource_load_id),
         socket_id,
     ]
+    if test_startup_failures:
+        assert_server_stops_on_client_loss(AgentClient.create_tcp, agent_server_command)
     child_process = start_agent_server(agent_server_command)
 
     try:

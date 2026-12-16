@@ -1,7 +1,10 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
+#include <filesystem>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <vector>
@@ -12,6 +15,10 @@
 #include "Common/MaaTypes.h"
 #include "MaaUtils/Logger.h"
 #include "Message.hpp"
+
+#ifdef _WIN32
+#include "MaaUtils/SafeWindows.hpp"
+#endif
 
 #include "Common/Conf.h"
 
@@ -57,7 +64,6 @@ protected:
     bool handle_image_encoded_header(const json::value& j);
 
     void init_socket(const std::string& identifier, bool bind);
-    void uninit_socket();
     void reset_socket(std::chrono::milliseconds linger = std::chrono::milliseconds(0));
 
     bool send(const json::value& j);
@@ -69,6 +75,8 @@ protected:
 
 private:
     void create_pair_socket();
+    void bind_socket();
+    void close_socket(std::chrono::milliseconds linger);
     bool send_impl(const json::value& j);
     void handle_image_encoded(const ImageEncodedHeader& header);
 
@@ -89,8 +97,11 @@ protected:
     static bool should_fallback_to_tcp();
 
 protected:
+    static constexpr std::chrono::milliseconds kShutdownSocketLinger { 200 };
+
     zmq::context_t zmq_ctx_;
     zmq::socket_t zmq_sock_;
+    std::atomic<std::chrono::steady_clock::time_point> shutdown_deadline_ { std::chrono::steady_clock::time_point::max() };
 
     std::string ipc_addr_;
     std::filesystem::path ipc_path_;
@@ -121,11 +132,14 @@ private:
     std::map<int64_t, std::optional<json::value>> pending_responses_;
 
     bool is_bound_ = false;
+#ifdef _WIN32
+    std::unique_ptr<void, decltype(&CloseHandle)> ipc_file_ { nullptr, &CloseHandle };
+#endif
 
     std::mutex socket_mutex_;
     zmq::pollitem_t zmq_pollitem_send_ { };
     zmq::pollitem_t zmq_pollitem_recv_ { };
-    std::chrono::milliseconds timeout_ = std::chrono::milliseconds::max();
+    std::atomic<std::chrono::milliseconds> timeout_ { std::chrono::milliseconds::max() };
 };
 
 MAA_AGENT_NS_END
