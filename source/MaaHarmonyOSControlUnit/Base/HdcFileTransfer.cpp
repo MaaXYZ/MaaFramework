@@ -53,6 +53,33 @@ bool valid_slot_tag(std::string_view tag)
     return !tag.empty() && tag.size() <= 8 && std::ranges::all_of(tag, [](unsigned char ch) { return std::isalnum(ch) != 0 || ch == '_'; });
 }
 
+// Convert to native separators and collapse redundant duplicates without
+// calling lexically_normal(), which folds `..` across symlinks and can change
+// the target directory (for example `/a/link/../tmp` when `/a/link -> /b/child`).
+std::filesystem::path normalize_native_path(std::filesystem::path path)
+{
+    path.make_preferred();
+    const auto& native = path.native();
+#ifdef _WIN32
+    constexpr auto kSep = L'\\';
+    // Keep a leading `\\` for UNC and `\\?\` extended-length paths intact.
+    const size_t min_collapse_index = native.starts_with(L"\\\\") ? 2 : 0;
+#else
+    constexpr auto kSep = '/';
+    constexpr size_t min_collapse_index = 0;
+#endif
+    std::filesystem::path::string_type collapsed;
+    collapsed.reserve(native.size());
+    for (size_t i = 0; i < native.size(); ++i) {
+        const auto ch = native[i];
+        if (ch == kSep && i >= min_collapse_index && !collapsed.empty() && collapsed.back() == kSep) {
+            continue;
+        }
+        collapsed.push_back(ch);
+    }
+    return std::filesystem::path(std::move(collapsed));
+}
+
 std::optional<std::filesystem::path> host_temp_directory()
 {
     std::error_code error;
@@ -68,9 +95,7 @@ std::optional<std::filesystem::path> host_temp_directory()
             return std::nullopt;
         }
     }
-    host_dir = host_dir.lexically_normal();
-    host_dir.make_preferred();
-    return host_dir;
+    return normalize_native_path(std::move(host_dir));
 }
 
 // Windows hdc only treats drive-letter (`X:\...`) and UNC (`\\...`) paths with
@@ -78,9 +103,7 @@ std::optional<std::filesystem::path> host_temp_directory()
 // to `/`, causing hdc to join the path onto its own working directory and fail.
 std::string host_path_for_hdc(const std::filesystem::path& host_path)
 {
-    std::filesystem::path normalized = host_path.lexically_normal();
-    normalized.make_preferred();
-    return MAA_NS::from_osstring(normalized.native());
+    return MAA_NS::from_osstring(normalize_native_path(host_path).native());
 }
 }
 

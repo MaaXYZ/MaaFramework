@@ -1607,19 +1607,20 @@ void test_file_recv_host_path(Fixture& fixture)
             const bool matches_slash =
                 !error && !actual_temp.empty() && std::filesystem::equivalent(actual_temp, slash_tmp, error) && !error;
             HARMONYOS_CHECK(matches_slash);
-
-            const size_t before = fixture.calls().size();
-            {
-                Unit unit(fixture, std::string(kSerial), MaaHarmonyOSScreencapMethod_ScreenCap);
-                if (unit && connect_unit(fixture, unit)) {
-                    cv::Mat image;
-                    HARMONYOS_CHECK(unit->screencap(image));
-                    HARMONYOS_CHECK(!image.empty());
+            if (matches_slash) {
+                const size_t before = fixture.calls().size();
+                {
+                    Unit unit(fixture, std::string(kSerial), MaaHarmonyOSScreencapMethod_ScreenCap);
+                    if (unit && connect_unit(fixture, unit)) {
+                        cv::Mat image;
+                        HARMONYOS_CHECK(unit->screencap(image));
+                        HARMONYOS_CHECK(!image.empty());
+                    }
                 }
+                check_file_recv_calls(fixture.calls(), before, false, slash_tmp);
+                HARMONYOS_CHECK(temp_file_count_in(slash_tmp) == 0);
+                HARMONYOS_CHECK(fixture.device_is_empty());
             }
-            check_file_recv_calls(fixture.calls(), before, false, matches_slash ? std::optional(slash_tmp) : std::nullopt);
-            HARMONYOS_CHECK(temp_file_count_in(slash_tmp) == 0);
-            HARMONYOS_CHECK(fixture.device_is_empty());
         }
     }
 #endif
@@ -1644,13 +1645,54 @@ void test_file_recv_host_path(Fixture& fixture)
                 const auto actual_temp = std::filesystem::temp_directory_path(error);
                 const bool matches_rel =
                     !error && !actual_temp.empty() && std::filesystem::equivalent(actual_temp, rel_tmp, error) && !error;
-#ifdef _WIN32
-                if (!matches_rel) {
-                    std::cerr << "note: temp_directory_path did not follow relative TEMP/TMP on this Windows runner\n";
-                }
-#else
                 HARMONYOS_CHECK(matches_rel);
-#endif
+                if (matches_rel) {
+                    const size_t before = fixture.calls().size();
+                    {
+                        Unit unit(fixture, std::string(kSerial), MaaHarmonyOSScreencapMethod_ScreenCap);
+                        if (unit && connect_unit(fixture, unit)) {
+                            cv::Mat image;
+                            HARMONYOS_CHECK(unit->screencap(image));
+                            HARMONYOS_CHECK(!image.empty());
+                        }
+                    }
+                    check_file_recv_calls(fixture.calls(), before, false, rel_tmp);
+                    HARMONYOS_CHECK(temp_file_count_in(rel_tmp) == 0);
+                    HARMONYOS_CHECK(fixture.device_is_empty());
+                }
+            }
+        }
+    }
+
+#ifndef _WIN32
+    // Subcase D (POSIX): a TMPDIR containing `symlink/..` must not have `..`
+    // lexically folded (which would redirect writes to a different directory).
+    {
+        std::error_code error;
+        const auto real_parent = fixture.root() / "real_parent";
+        const auto real_child = real_parent / "child";
+        const auto real_tmp = real_parent / "tmp";
+        const auto link_parent = fixture.root() / "link_parent";
+        const auto link_path = link_parent / "link";
+        std::filesystem::create_directories(real_child, error);
+        if (!error) {
+            std::filesystem::create_directories(real_tmp, error);
+        }
+        if (!error) {
+            std::filesystem::create_directories(link_parent, error);
+        }
+        if (!error) {
+            std::filesystem::create_directory_symlink(real_child, link_path, error);
+        }
+        HARMONYOS_CHECK(!error);
+        if (!error) {
+            const std::string symlink_tmp = MAA_NS::path_to_utf8_string(link_path / ".." / "tmp");
+            ScopedEnvVar tmpdir_guard("TMPDIR", symlink_tmp);
+            const auto actual_temp = std::filesystem::temp_directory_path(error);
+            const bool matches_symlink_tmp =
+                !error && !actual_temp.empty() && std::filesystem::equivalent(actual_temp, real_tmp, error) && !error;
+            HARMONYOS_CHECK(matches_symlink_tmp);
+            if (matches_symlink_tmp) {
                 const size_t before = fixture.calls().size();
                 {
                     Unit unit(fixture, std::string(kSerial), MaaHarmonyOSScreencapMethod_ScreenCap);
@@ -1660,12 +1702,13 @@ void test_file_recv_host_path(Fixture& fixture)
                         HARMONYOS_CHECK(!image.empty());
                     }
                 }
-                check_file_recv_calls(fixture.calls(), before, false, matches_rel ? std::optional(rel_tmp) : std::nullopt);
-                HARMONYOS_CHECK(temp_file_count_in(rel_tmp) == 0);
+                check_file_recv_calls(fixture.calls(), before, false, real_tmp);
+                HARMONYOS_CHECK(temp_file_count_in(real_tmp) == 0);
                 HARMONYOS_CHECK(fixture.device_is_empty());
             }
         }
     }
+#endif
 }
 } // namespace
 
