@@ -38,7 +38,6 @@ from maa.custom_action import CustomAction
 from agent_test_utils import (
     CONNECT_TIMEOUT_MS,
     PROCESS_TIMEOUT_SECONDS,
-    assert_server_stops_on_client_loss,
     create_marker_path,
     run_connected_agent_test,
     start_agent_server,
@@ -187,7 +186,6 @@ def api_test():
     ]
     if sys.platform == "win32" and not socket_id.isdigit():
         assert_windows_ipc_cleanup()
-    assert_server_stops_on_client_loss(AgentClient, agent_server_command)
     child_process = start_agent_server(agent_server_command)
 
     try:

@@ -1,8 +1,6 @@
 #pragma once
 
 #include <atomic>
-#include <chrono>
-#include <filesystem>
 #include <map>
 #include <mutex>
 #include <optional>
@@ -92,11 +90,8 @@ protected:
     static bool should_fallback_to_tcp();
 
 protected:
-    static constexpr std::chrono::milliseconds kShutdownSocketLinger { 200 };
-
     zmq::context_t zmq_ctx_;
     zmq::socket_t zmq_sock_;
-    std::atomic<std::chrono::steady_clock::time_point> shutdown_deadline_ { std::chrono::steady_clock::time_point::max() };
 
     std::string ipc_addr_;
     std::filesystem::path ipc_path_;
@@ -105,8 +100,6 @@ protected:
 
     std::map<std::string /* uuid */, cv::Mat> recved_images_;
     std::map<std::string /* uuid */, ImageEncodedBuffer> recved_images_encoded_;
-
-    std::mutex socket_mutex_;
 
 private:
     static constexpr const char* kReqIdKey = "_req_id";
@@ -133,9 +126,10 @@ private:
     void* ipc_file_ = nullptr;
 #endif
 
+    std::mutex socket_mutex_;
     zmq::pollitem_t zmq_pollitem_send_ { };
     zmq::pollitem_t zmq_pollitem_recv_ { };
-    std::atomic<std::chrono::milliseconds> timeout_ { std::chrono::milliseconds::max() };
+    std::chrono::milliseconds timeout_ = std::chrono::milliseconds::max();
 };
 
 MAA_AGENT_NS_END

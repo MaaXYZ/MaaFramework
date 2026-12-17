@@ -339,22 +339,12 @@ void Transceiver::set_timeout(const std::chrono::milliseconds& timeout)
 
 bool Transceiver::poll(zmq::pollitem_t& pollitem)
 {
-    using namespace std::chrono;
-    const auto start_clock = steady_clock::now();
+    const auto start_clock = std::chrono::steady_clock::now();
 
     while (true) {
-        const auto now = steady_clock::now();
-        const auto deadline = shutdown_deadline_.load(std::memory_order_relaxed);
-        if (now >= deadline) {
-            return false;
-        }
-        const auto timeout = timeout_.load(std::memory_order_relaxed);
-        const auto elapsed = duration_cast<milliseconds>(now - start_clock);
-        const auto remaining = timeout > elapsed ? timeout - elapsed : milliseconds(0);
-        auto interval = std::min(remaining, milliseconds(1000));
-        if (deadline != steady_clock::time_point::max()) {
-            interval = std::min(interval, ceil<milliseconds>(deadline - now));
-        }
+        auto elapsed = duration_since(start_clock);
+        auto remaining_time = timeout_ > elapsed ? timeout_ - elapsed : std::chrono::milliseconds(0);
+        auto interval = std::min(remaining_time, std::chrono::milliseconds(1000));
 
         try {
             if (zmq::poll(&pollitem, 1, interval)) {
@@ -368,11 +358,13 @@ bool Transceiver::poll(zmq::pollitem_t& pollitem)
             }
         }
 
-        if (elapsed >= timeout) {
-            LogWarn << "socket is not alive" << VAR(elapsed) << VAR(timeout) << VAR(ipc_addr_);
+        if (elapsed > timeout_) {
+            LogWarn << "socket is not alive" << VAR(elapsed) << VAR(timeout_) << VAR(ipc_addr_);
             return false;
         }
     }
+    // unreachable code
+    // return false;
 }
 
 bool Transceiver::send(const json::value& j)
@@ -624,7 +616,7 @@ std::string Transceiver::send_image_encoded(const ImageEncodedBuffer& encoded_da
 
     // send encoded image data
     zmq::message_t img_msg(encoded_data.data(), encoded_data.size());
-    sent = poll(zmq_pollitem_send_) && zmq_sock_.send(img_msg, zmq::send_flags::dontwait).has_value();
+    sent = zmq_sock_.send(img_msg, zmq::send_flags::none).has_value();
     if (!sent) {
         LogError << "failed to send encoded image data" << VAR(ipc_addr_);
         return { };
@@ -705,7 +697,8 @@ void Transceiver::handle_image_encoded(const ImageEncodedHeader& header)
     std::unique_lock lock(socket_mutex_);
 
     zmq::message_t msg;
-    if (!poll(zmq_pollitem_recv_) || !zmq_sock_.recv(msg, zmq::recv_flags::dontwait) || msg.empty()) {
+    auto size_opt = zmq_sock_.recv(msg);
+    if (!size_opt || *size_opt == 0) {
         LogError << "failed to recv encoded image data" << VAR(ipc_addr_);
         return;
     }

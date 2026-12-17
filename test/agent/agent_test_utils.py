@@ -8,7 +8,6 @@ import uuid
 
 from maa.custom_action import CustomAction
 from maa.pipeline import JCustomRecognition, JRecognitionType
-from maa.resource import Resource
 from remote_contract import REMOTE_CONTRACT_CASES
 
 
@@ -85,29 +84,6 @@ def stop_agent_server(child_process: subprocess.Popen) -> None:
     except subprocess.TimeoutExpired:
         child_process.kill()
         child_process.wait(timeout=PROCESS_TIMEOUT_SECONDS)
-
-
-def assert_server_stops_on_client_loss(create_agent, command: list[str]) -> None:
-    for handshake in (False, True):
-        agent = create_agent()
-        child_process = start_agent_server([*command[:-1], agent.identifier])
-        try:
-            if handshake:
-                assert agent.bind(Resource())
-                assert agent.set_timeout(CONNECT_TIMEOUT_MS)
-                assert agent.connect()
-            else:
-                # start_up 返回时，底层连接可能还没有建立。
-                deadline = time.monotonic() + PROCESS_TIMEOUT_SECONDS
-                while not agent.alive:
-                    assert time.monotonic() < deadline, "AgentServer did not connect"
-                    time.sleep(0.01)
-
-            assert child_process.poll() is None
-            del agent  # 不调用 disconnect，服务端收不到 ShutDownRequest。
-            assert child_process.wait(timeout=PROCESS_TIMEOUT_SECONDS) == 0
-        finally:
-            stop_agent_server(child_process)
 
 
 def connect_agent_server(

@@ -1,6 +1,5 @@
 #include "AgentServer.h"
 
-#include <cerrno>
 #include <ranges>
 
 #include "MaaAgent/Message.hpp"
@@ -11,48 +10,6 @@
 #include "RemoteInstance/RemoteContext.h"
 
 MAA_AGENT_SERVER_NS_BEGIN
-
-void AgentServer::configure_pair_socket()
-{
-    // Watch the transport before connect(), including the interval before StartUpRequest.
-    // No idle timeout: the client may legitimately spend hours between requests.
-    constexpr auto endpoint = "inproc://maa-agent-disconnect";
-    if (zmq_socket_monitor(zmq_sock_.handle(), endpoint, ZMQ_EVENT_DISCONNECTED) != 0) {
-        LogError << "Failed to monitor AgentClient" << zmq_strerror(zmq_errno());
-        return;
-    }
-    disconnect_monitor_ = zmq::socket_t(zmq_ctx_, zmq::socket_type::pair);
-    disconnect_monitor_.connect(endpoint);
-    zmq_sock_.set(zmq::sockopt::linger, static_cast<int>(kShutdownSocketLinger.count()));
-}
-
-bool AgentServer::poll(zmq::pollitem_t& item)
-{
-    zmq::pollitem_t items[] = { item, { disconnect_monitor_.handle(), 0, ZMQ_POLLIN, 0 } };
-    while (msg_loop_running_) {
-        if (zmq_poll(items, 2, 1000) < 0) {
-            if (zmq_errno() == EINTR) {
-                continue;
-            }
-            if (msg_loop_running_) {
-                LogError << "Failed to poll AgentClient" << zmq_strerror(zmq_errno());
-            }
-            return false;
-        }
-        if (item.events == ZMQ_POLLIN && (items[0].revents & ZMQ_POLLIN)) {
-            return true;
-        }
-        if (items[1].revents & ZMQ_POLLIN) {
-            LogInfo << "AgentClient disconnected" << VAR(ipc_addr_);
-            msg_loop_running_ = false;
-            return false;
-        }
-        if (items[0].revents & item.events) {
-            return true;
-        }
-    }
-    return false;
-}
 
 bool AgentServer::start_up(const std::string& identifier)
 {
@@ -71,11 +28,6 @@ bool AgentServer::start_up(const std::string& identifier)
     }
     else {
         init_socket(identifier, false);
-    }
-
-    if (!disconnect_monitor_) {
-        zmq_sock_.close();
-        return false;
     }
 
     msg_loop_running_ = true;
@@ -98,6 +50,7 @@ void AgentServer::shut_down()
         msg_thread_.join();
     }
 
+    zmq_sock_.close();
     zmq_ctx_.close();
 }
 
@@ -350,8 +303,9 @@ bool AgentServer::handle_shut_down_request(const json::value& j)
 
     LogInfo << VAR(ipc_addr_);
 
-    send(ShutDownResponse { });
     msg_loop_running_ = false;
+
+    send(ShutDownResponse { });
 
     return true;
 }
@@ -430,23 +384,14 @@ void AgentServer::request_msg_loop()
     LogFunc << VAR(ipc_addr_);
 
     while (msg_loop_running_) {
-        auto msg_opt = recv(false);
+        auto msg_opt = recv();
         if (!msg_opt) {
-            if (msg_loop_running_) {
-                LogError << "failed to recv msg" << VAR(ipc_addr_);
-            }
-            break;
+            LogError << "failed to recv msg" << VAR(ipc_addr_);
+            return;
         }
         const json::value& j = *msg_opt;
         dispatch_inserted_request(j);
     }
-
-    // Otherwise ZeroMQ can reconnect this old PAIR to the client's next session
-    // between Join and ShutDown, when no thread is left to handle its requests.
-    msg_loop_running_ = false;
-    std::unique_lock lock(socket_mutex_);
-    disconnect_monitor_.close();
-    zmq_sock_.close();
 }
 
 MAA_AGENT_SERVER_NS_END

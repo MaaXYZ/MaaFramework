@@ -1,6 +1,5 @@
 #pragma once
 
-#include <atomic>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -53,9 +52,6 @@ public:
     virtual bool handle_inserted_request(const json::value& j) override;
 
 private:
-    void configure_pair_socket() override;
-    bool poll(zmq::pollitem_t& item) override;
-
     bool handle_recognition_request(const json::value& j);
     bool handle_action_request(const json::value& j);
     bool handle_start_up_request(const json::value& j);
@@ -77,8 +73,7 @@ private:
     EventDispatcher tasker_notifier_;
     EventDispatcher ctx_notifier_;
 
-    zmq::socket_t disconnect_monitor_;
-    std::atomic_bool msg_loop_running_ = false;
+    bool msg_loop_running_ = false;
     std::thread msg_thread_;
 };
 
