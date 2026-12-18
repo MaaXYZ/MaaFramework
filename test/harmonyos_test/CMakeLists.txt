@@ -59,6 +59,8 @@ set_tests_properties(
 
 set(fake_hdc_cases
     connect
+    connect_none_method
+    connect_log_clean
     auto_single
     auto_empty
     auto_multiple
@@ -114,6 +116,11 @@ endforeach()
 # Multi-child-process cases need a wider budget than the default 8 s on slow
 # Windows Debug CI: the disconnect case connects twice and the geometry cases
 # re-query dumpLayout across several frames.
+set_tests_properties(
+    MaaHarmonyOSFakeHdc_connect_none_method
+    MaaHarmonyOSFakeHdc_connect_log_clean
+    PROPERTIES TIMEOUT 15)
+
 set_tests_properties(
     MaaHarmonyOSFakeHdc_disconnect_monitor_exit_fail_fast
     PROPERTIES TIMEOUT 30)
