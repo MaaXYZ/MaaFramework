@@ -1,0 +1,18 @@
+cmake_minimum_required(VERSION 3.20)
+project(MaaResourceHashTests LANGUAGES CXX)
+
+enable_testing()
+find_package(Threads REQUIRED)
+get_filename_component(MAAF_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
+set(MAAFRAMEWORK_LIBRARY "" CACHE FILEPATH "Path to the MaaFramework library under test")
+if(NOT EXISTS "${MAAFRAMEWORK_LIBRARY}")
+    message(FATAL_ERROR "Set MAAFRAMEWORK_LIBRARY to the built MaaFramework library")
+endif()
+add_executable(resource_hash_concurrency_test resource_hash_concurrency_test.cpp)
+target_compile_features(resource_hash_concurrency_test PRIVATE cxx_std_20)
+target_include_directories(resource_hash_concurrency_test PRIVATE "${MAAF_SOURCE_DIR}/include")
+target_link_libraries(resource_hash_concurrency_test PRIVATE "${MAAFRAMEWORK_LIBRARY}" Threads::Threads)
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/empty-images")
+add_test(NAME resource_hash_concurrency
+    COMMAND resource_hash_concurrency_test "${CMAKE_CURRENT_BINARY_DIR}/empty-images")
+set_tests_properties(resource_hash_concurrency PROPERTIES TIMEOUT 180)

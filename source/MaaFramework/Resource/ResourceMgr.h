@@ -121,8 +121,9 @@ private:
     bool set_inference_device(MaaOptionValue value, MaaOptionValueSize val_size);
     bool set_inference_execution_provider(MaaOptionValue value, MaaOptionValueSize val_size);
     bool set_wechat_ocr(MaaOptionValue value, MaaOptionValueSize val_size);
+    bool set_inference_backend(MaaOptionValue value, MaaOptionValueSize val_size);
 
-    // false if no usable backend: onnxruntime providers fall back to CPU, NCNN has no fallback
+    // false if no usable backend: onnxruntime/external providers fall back to CPU, NCNN has no fallback
     bool check_and_set_inference_device();
     bool use_auto_ep();
     bool use_cpu();
@@ -131,6 +132,7 @@ private:
     bool use_cuda();
     bool use_webgpu();
     bool use_ncnn();
+    bool use_external_backend();
 
     MaaResId post_path(PostPathType type, const std::filesystem::path& path);
 
@@ -158,7 +160,13 @@ private:
     std::vector<std::filesystem::path> paths_;
     mutable std::mutex load_details_mutex_;
     std::unordered_map<MaaResId, json::object> load_details_;
-    mutable std::string hash_cache_;
+    // guards hash_cache_ only, held short and never across a file walk or an external call.
+    // It does not order publication against a newer post_path/clear: a queued recomputation may
+    // still publish the hash of the path set it walked. Consumers (MaaResourceGetHash, agent RPC,
+    // tasker details) treat the value as informational, so the worst case is a temporarily stale
+    // string rather than a torn read.
+    mutable std::mutex hash_mutex_;
+    std::string hash_cache_;
     std::atomic_bool valid_ = true;
 
     std::unique_ptr<AsyncRunner<PostPathItem>> res_loader_ = nullptr;
@@ -168,8 +176,10 @@ private:
     std::mutex inference_mutex_;
     MaaInferenceDevice inference_device_ = MaaInferenceDevice_Auto;
     MaaInferenceExecutionProvider inference_ep_ = MaaInferenceExecutionProvider_Auto;
+    std::string external_backend_id_;
     bool inference_device_setted_ = false;
-    // set once resource loading starts (any post_*), reset by clear(). while set, switching to / from NCNN is refused
+    bool active_non_ort_engine_ = false;
+    // set once resource loading starts (any post_*), reset by clear(). while set, switching to / from NCNN or External is refused
     bool inference_locked_ = false;
 };
 

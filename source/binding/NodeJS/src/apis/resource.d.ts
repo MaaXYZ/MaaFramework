@@ -36,11 +36,15 @@ declare global {
             /**
              * `CoreML` is deprecated. MaaDeps no longer ships it; use `WebGPU`.
              * `NCNN` is Android only (CPU), setting it on other platforms throws.
-             * Switching to or from `NCNN` after resource loading starts throws until the resource is cleared.
+             * Switching to or from `NCNN` or `External` after resource loading starts throws until the resource is cleared.
              */
             set inference_execution_provider(
-                provider: 'Auto' | 'CPU' | 'DirectML' | 'WebGPU' | 'CoreML' | 'CUDA' | 'NCNN',
+                provider: 'Auto' | 'CPU' | 'DirectML' | 'WebGPU' | 'CoreML' | 'CUDA' | 'NCNN' | 'External',
             )
+            /**
+             * External backend id used when `inference_execution_provider` is `'External'` (e.g. `'openvino'`).
+             */
+            set inference_backend(id: string)
 
             /**
              * Configure a local Resource before post_*; omitted config enables discovery.
