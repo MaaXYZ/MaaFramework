@@ -10,6 +10,7 @@
 #include "MaaUtils/SafeWindows.hpp"
 #endif
 
+#include "BackendInferenceSession.h"
 #include "MLProvider.h"
 #include "MaaUtils/Logger.h"
 #include "MaaUtils/Platform.h"
@@ -31,12 +32,22 @@ InferenceResMgr::~InferenceResMgr()
     options_ = Ort::SessionOptions(nullptr);
 }
 
-bool InferenceResMgr::use_cpu()
+bool InferenceResMgr::reset_ort_engine()
 {
     if (!can_switch_to(MAA_VISION_NS::InferenceEngine::ONNXRuntime)) {
         return false;
     }
     engine_ = MAA_VISION_NS::InferenceEngine::ONNXRuntime;
+    external_backend_.reset();
+    external_device_id_.clear();
+    return true;
+}
+
+bool InferenceResMgr::use_cpu()
+{
+    if (!reset_ort_engine()) {
+        return false;
+    }
 
     LogInfo;
 
@@ -49,10 +60,9 @@ bool InferenceResMgr::use_cpu()
 
 bool InferenceResMgr::use_cuda(int device_id)
 {
-    if (!can_switch_to(MAA_VISION_NS::InferenceEngine::ONNXRuntime)) {
+    if (!reset_ort_engine()) {
         return false;
     }
-    engine_ = MAA_VISION_NS::InferenceEngine::ONNXRuntime;
 
     LogInfo << VAR(device_id);
 
@@ -82,10 +92,9 @@ bool InferenceResMgr::use_cuda(int device_id)
 
 bool InferenceResMgr::use_directml(int device_id)
 {
-    if (!can_switch_to(MAA_VISION_NS::InferenceEngine::ONNXRuntime)) {
+    if (!reset_ort_engine()) {
         return false;
     }
-    engine_ = MAA_VISION_NS::InferenceEngine::ONNXRuntime;
 
     LogInfo << VAR(device_id);
 
@@ -120,10 +129,9 @@ bool InferenceResMgr::use_directml(int device_id)
 
 bool InferenceResMgr::use_webgpu(int device_id)
 {
-    if (!can_switch_to(MAA_VISION_NS::InferenceEngine::ONNXRuntime)) {
+    if (!reset_ort_engine()) {
         return false;
     }
-    engine_ = MAA_VISION_NS::InferenceEngine::ONNXRuntime;
 
     LogInfo << VAR(device_id);
 
@@ -156,10 +164,9 @@ bool InferenceResMgr::use_webgpu(int device_id)
 
 bool InferenceResMgr::use_coreml(uint32_t coreml_flag)
 {
-    if (!can_switch_to(MAA_VISION_NS::InferenceEngine::ONNXRuntime)) {
+    if (!reset_ort_engine()) {
         return false;
     }
-    engine_ = MAA_VISION_NS::InferenceEngine::ONNXRuntime;
 
     LogWarn << "CoreML execution provider is deprecated and is no longer shipped. Use WebGPU instead" << VAR(coreml_flag);
 
@@ -200,6 +207,8 @@ bool InferenceResMgr::use_ncnn()
 
 #ifdef MAA_WITH_NCNN
     engine_ = MAA_VISION_NS::InferenceEngine::NCNN;
+    external_backend_.reset();
+    external_device_id_.clear();
     ncnn_threads_ = NcnnSession::default_num_threads();
 
     LogInfo << "Using NCNN CPU" << VAR(ncnn_threads_);
@@ -208,6 +217,24 @@ bool InferenceResMgr::use_ncnn()
     LogError << "MaaFW built without NCNN";
     return false;
 #endif
+}
+
+bool InferenceResMgr::use_external_backend(std::shared_ptr<BackendPlugin> backend, std::string device_id)
+{
+    if (!backend || !backend->ready()) {
+        LogError << "External backend is not ready";
+        return false;
+    }
+    if (!can_switch_to(MAA_VISION_NS::InferenceEngine::ExternalBackend)) {
+        return false;
+    }
+    auto lock = context_.lock();
+    context_ = { };
+    engine_ = MAA_VISION_NS::InferenceEngine::ExternalBackend;
+    external_backend_ = std::move(backend);
+    external_device_id_ = std::move(device_id);
+    LogInfo << "Using external inference backend" << VAR(external_backend_->manifest().backend_id) << VAR(external_device_id_);
+    return true;
 }
 
 bool InferenceResMgr::lazy_load_classifier(const std::filesystem::path& path)
@@ -241,6 +268,8 @@ void InferenceResMgr::clear()
     detector_roots_.clear();
     classifiers_.clear();
     detectors_.clear();
+    external_backend_.reset();
+    external_device_id_.clear();
 }
 
 MAA_VISION_NS::InferenceSessionPtr InferenceResMgr::classifier(const std::string& name)
@@ -319,6 +348,11 @@ MAA_VISION_NS::InferenceSessionPtr InferenceResMgr::load(const std::string& name
 
         if (!std::filesystem::exists(path)) {
             continue;
+        }
+
+        if (engine_ == MAA_VISION_NS::InferenceEngine::ExternalBackend) {
+            LogDebug << "Loading external backend model" << VAR(path) << VAR(external_device_id_);
+            return BackendInferenceSession::create(external_backend_, path, external_device_id_);
         }
 
         LogDebug << VAR(path);
