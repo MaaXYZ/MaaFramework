@@ -9,6 +9,22 @@
 
 MAA_CTRL_UNIT_NS_BEGIN
 
+// 沿 GW_OWNER 链找到顶层 owner。
+// GA_ROOTOWNER 依赖 GetParent，只对 WS_POPUP 窗口返回 owner，遇到不带 WS_POPUP 的 owned 窗口会停在它自己
+inline HWND get_root_owner(HWND hwnd)
+{
+    HWND current = GetAncestor(hwnd, GA_ROOT);
+    // 限制层数，防止 owner 关系成环
+    for (int depth = 0; current && depth < 32; ++depth) {
+        HWND owner = GetWindow(current, GW_OWNER);
+        if (!owner) {
+            break;
+        }
+        current = owner;
+    }
+    return current;
+}
+
 // 前台窗口是目标窗口本身，或与目标窗口属于同一个顶层 owner（如游戏自己弹出的登录框、下拉框）
 inline bool is_foreground_or_owned(HWND hwnd)
 {
@@ -20,8 +36,8 @@ inline bool is_foreground_or_owned(HWND hwnd)
         return true;
     }
 
-    HWND root_owner = GetAncestor(hwnd, GA_ROOTOWNER);
-    return root_owner && GetAncestor(foreground, GA_ROOTOWNER) == root_owner;
+    HWND root_owner = get_root_owner(hwnd);
+    return root_owner && get_root_owner(foreground) == root_owner;
 }
 
 inline void ensure_foreground_and_topmost(HWND hwnd)
