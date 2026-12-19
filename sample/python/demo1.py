@@ -1,7 +1,10 @@
 # python -m pip install maafw
 # 要安装的包不是 `maa` ，是 `maafw` 不要装错了！
 # Package to install is `maafw` not `maa`, don't install the wrong one!
-from maa.event_sink import EventSink
+import argparse
+from pathlib import Path
+
+from maa.event_sink import NotificationType
 from maa.tasker import Tasker
 from maa.toolkit import Toolkit
 from maa.context import Context, ContextEventSink
@@ -21,43 +24,44 @@ resource = Resource()
 
 
 def main():
-    user_path = "./"
-    Toolkit.init_option(user_path)
-
-    ### For ADB controller ###
-
-    # If not found, try running as administrator
-    adb_devices = Toolkit.find_adb_devices()
-    if not adb_devices:
-        print("No ADB device found.")
-        exit()
-
-    # for demo, we just use the first device
-    device = adb_devices[0]
-    controller = AdbController(
-        adb_path=device.adb_path,
-        address=device.address,
-        screencap_methods=device.screencap_methods,
-        input_methods=device.input_methods,
-        config=device.config,
+    parser = argparse.ArgumentParser(
+        description="Send clicks and text to the first ADB device or desktop window."
     )
+    parser.add_argument("controller", choices=["adb", "win32"])
+    args = parser.parse_args()
 
-    ### for Win32 controller ###
+    Toolkit.init_option("./")
 
-    all_windows = Toolkit.find_desktop_windows()
-    if not all_windows:
-        print("No window found.")
-        exit()
-    # if can not control the window, try running as administrator
-    # or use other screencap/input method
-    controller = Win32Controller(
-        hwnd=all_windows[0].hwnd,  # for demo, we just use the first Window
-        screencap_method=MaaWin32ScreencapMethodEnum.FramePool,
-        mouse_method=MaaWin32InputMethodEnum.PostMessage,
-        keyboard_method=MaaWin32InputMethodEnum.PostMessage,
-    )
+    if args.controller == "adb":
+        adb_devices = Toolkit.find_adb_devices()
+        if not adb_devices:
+            print("No ADB device found.")
+            return
 
-    controller.post_connection().wait()
+        device = adb_devices[0]
+        controller = AdbController(
+            adb_path=device.adb_path,
+            address=device.address,
+            screencap_methods=device.screencap_methods,
+            input_methods=device.input_methods,
+            config=device.config,
+        )
+    else:
+        all_windows = Toolkit.find_desktop_windows()
+        if not all_windows:
+            print("No window found.")
+            return
+
+        controller = Win32Controller(
+            hWnd=all_windows[0].hwnd,
+            screencap_method=MaaWin32ScreencapMethodEnum.FramePool,
+            mouse_method=MaaWin32InputMethodEnum.PostMessage,
+            keyboard_method=MaaWin32InputMethodEnum.PostMessage,
+        )
+
+    if not controller.post_connection().wait().succeeded:
+        print("Failed to connect.")
+        return
 
     # screenshot
     image = controller.post_screencap().wait().get()
@@ -76,7 +80,7 @@ def main():
 
     # Load resource for do recognition and action
 
-    resource_path = "sample/resource"
+    resource_path = Path(__file__).resolve().parents[1] / "resource"
     res_job = resource.post_bundle(resource_path)
     res_job.wait()
 
@@ -85,7 +89,7 @@ def main():
 
     if not tasker.inited:
         print("Failed to init MAA.")
-        exit()
+        return
 
     # just an example, use it in json
     pipeline_override = {
@@ -155,7 +159,7 @@ class MyContextEventSink(ContextEventSink):
     def on_node_next_list(
         self,
         context: "Context",
-        noti_type: EventSink.NotificationType,
+        noti_type: NotificationType,
         detail: ContextEventSink.NodeNextListDetail,
     ):
         pass
@@ -163,7 +167,7 @@ class MyContextEventSink(ContextEventSink):
     def on_node_recognition(
         self,
         context: "Context",
-        noti_type: EventSink.NotificationType,
+        noti_type: NotificationType,
         detail: ContextEventSink.NodeRecognitionDetail,
     ):
         pass
@@ -171,7 +175,7 @@ class MyContextEventSink(ContextEventSink):
     def on_node_action(
         self,
         context: "Context",
-        noti_type: EventSink.NotificationType,
+        noti_type: NotificationType,
         detail: ContextEventSink.NodeActionDetail,
     ):
         pass
