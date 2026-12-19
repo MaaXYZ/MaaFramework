@@ -1,5 +1,6 @@
 #include "InferenceContext.h"
 
+#include <algorithm>
 #include <chrono>
 #include <functional>
 #include <future>
@@ -190,8 +191,19 @@ bool test_ocr_runtime_errors()
     }
 
     recognizer->throw_on_predict = false;
-    if (!session.rec(image) || !session.batch_rec({ image, image })) {
-        std::cerr << "OCR calls after a failed prediction did not succeed\n";
+    const auto matches_expected = [](const MAA_VISION_NS::OCRRecResult& result) {
+        const auto& [text, score] = result;
+        return text == "test" && score == 1.0f;
+    };
+    const auto single = session.rec(image);
+    if (!single || !matches_expected(*single)) {
+        std::cerr << "Unexpected OCR result after a failed prediction\n";
+        return false;
+    }
+
+    const auto batch = session.batch_rec({ image, image });
+    if (!batch || batch->size() != 2 || !std::ranges::all_of(*batch, matches_expected)) {
+        std::cerr << "Unexpected batch OCR results after a failed prediction\n";
         return false;
     }
     return true;
