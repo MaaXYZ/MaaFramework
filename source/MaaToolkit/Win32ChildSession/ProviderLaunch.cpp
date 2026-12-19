@@ -3,6 +3,8 @@
 #include "ProviderLaunch.h"
 
 #include <array>
+#include <chrono>
+#include <format>
 #include <sddl.h>
 
 #include "MaaUtils/Logger.h"
@@ -27,10 +29,24 @@ std::wstring launch_id()
     return text;
 }
 
-Handle create_pipe(const std::wstring& path, const std::wstring& sid)
+std::optional<bool> process_elevated(HANDLE process)
 {
-    // The scheduled Provider runs at normal integrity even if the calling UI is elevated.
-    const auto dacl = L"D:P(A;;GA;;;" + sid + L")S:(ML;;NW;;;ME)";
+    HANDLE raw = nullptr;
+    if (!check_win32(OpenProcessToken(process, TOKEN_QUERY, &raw), "Open process token")) {
+        return std::nullopt;
+    }
+    Handle token(raw);
+    TOKEN_ELEVATION elevation { };
+    DWORD bytes = 0;
+    if (!check_win32(GetTokenInformation(token.get(), TokenElevation, &elevation, sizeof(elevation), &bytes), "Query process elevation")) {
+        return std::nullopt;
+    }
+    return elevation.TokenIsElevated != 0;
+}
+
+Handle create_pipe(const std::wstring& path, const std::wstring& sid, bool elevated)
+{
+    const auto dacl = L"D:P(A;;GA;;;" + sid + (elevated ? L")S:(ML;;NW;;;HI)" : L")S:(ML;;NW;;;ME)");
     PSECURITY_DESCRIPTOR security = nullptr;
     if (!check_win32(
             ConvertStringSecurityDescriptorToSecurityDescriptorW(dacl.c_str(), SDDL_REVISION_1, &security, nullptr),
@@ -112,7 +128,7 @@ private:
 
 } // namespace
 
-Handle ProviderLaunch::verify_client(const std::filesystem::path& executable, DWORD expected_session) const
+Handle ProviderLaunch::verify_client(const std::filesystem::path& executable, DWORD expected_session, bool elevated) const
 {
     ULONG pid = 0;
     ULONG child = 0;
@@ -124,7 +140,7 @@ Handle ProviderLaunch::verify_client(const std::filesystem::path& executable, DW
         LogError << "Provider connected from a different Windows session";
         return { };
     }
-    Handle process(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, pid));
+    Handle process(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE | PROCESS_TERMINATE, FALSE, pid));
     if (!check_win32(process != nullptr, "Open Provider process")) {
         return { };
     }
@@ -137,6 +153,15 @@ Handle ProviderLaunch::verify_client(const std::filesystem::path& executable, DW
     std::error_code ec;
     if (!std::filesystem::equivalent(executable, path, ec)) {
         LogError << "Provider pipe client is not the bundled executable";
+        return { };
+    }
+    const auto actual = process_elevated(process.get());
+    if (!actual) {
+        return { };
+    }
+    LogInfo << "Child-session Provider" << VAR(pid) << VAR(child) << VAR(*actual);
+    if (*actual != elevated) {
+        LogError << "Provider elevation differs from host" << VAR(elevated) << VAR(*actual);
         return { };
     }
     return process;
@@ -170,7 +195,11 @@ std::filesystem::path provider_path()
     return executable;
 }
 
-bool ProviderLaunch::schedule(const std::filesystem::path& provider, const ChildDesktop& desktop, const std::wstring& arguments)
+bool ProviderLaunch::schedule(
+    const std::filesystem::path& provider,
+    const ChildDesktop& desktop,
+    const std::wstring& arguments,
+    bool elevated)
 {
     LogFunc;
     ComPtr<ITaskService> service;
@@ -184,11 +213,14 @@ bool ProviderLaunch::schedule(const std::filesystem::path& provider, const Child
     }
 
     Variant user(desktop.user_sid().c_str());
+    const auto level = elevated ? TASK_RUNLEVEL_HIGHEST : TASK_RUNLEVEL_LUA;
+    LogInfo << "Scheduling child-session Provider" << VAR(GetCurrentProcessId()) << VAR(elevated)
+            << (elevated ? "TASK_RUNLEVEL_HIGHEST" : "TASK_RUNLEVEL_LUA");
     ComPtr<IPrincipal> principal;
     if (!check_hr(task->get_Principal(&principal), "Get Provider principal")
         || !check_hr(principal->put_UserId(user.bstrVal), "Set Provider account")
         || !check_hr(principal->put_LogonType(TASK_LOGON_INTERACTIVE_TOKEN), "Set interactive logon")
-        || !check_hr(principal->put_RunLevel(TASK_RUNLEVEL_LUA), "Set non-elevated run level")) {
+        || !check_hr(principal->put_RunLevel(level), "Set Provider run level")) {
         return false;
     }
     ComPtr<ITaskSettings> settings;
@@ -196,6 +228,20 @@ bool ProviderLaunch::schedule(const std::filesystem::path& provider, const Child
         || !check_hr(settings->put_DisallowStartIfOnBatteries(VARIANT_FALSE), "Allow Provider start on battery")
         || !check_hr(settings->put_StopIfGoingOnBatteries(VARIANT_FALSE), "Allow Provider on battery")
         || !check_hr(settings->put_ExecutionTimeLimit(Variant(L"PT0S").bstrVal), "Set Provider time limit")) {
+        return false;
+    }
+
+    // A disabled trigger supplies an expiry without launching anything. The scheduler
+    // can then remove the registration even if the host dies before DeleteTask.
+    const auto expiry = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now()) + std::chrono::minutes(15);
+    const auto boundary = std::format(L"{:%FT%T}Z", expiry);
+    ComPtr<ITriggerCollection> triggers;
+    ComPtr<ITrigger> trigger;
+    if (!check_hr(task->get_Triggers(&triggers), "Get Provider triggers")
+        || !check_hr(triggers->Create(TASK_TRIGGER_REGISTRATION, &trigger), "Create Provider expiry trigger")
+        || !check_hr(trigger->put_Enabled(VARIANT_FALSE), "Disable automatic Provider launch")
+        || !check_hr(trigger->put_EndBoundary(Variant(boundary.c_str()).bstrVal), "Set Provider task expiry")
+        || !check_hr(settings->put_DeleteExpiredTaskAfter(Variant(L"PT0S").bstrVal), "Delete expired Provider task")) {
         return false;
     }
 
@@ -241,8 +287,12 @@ std::string ProviderLaunch::start(const std::filesystem::path& provider, const C
     const auto task_name = L"MaaControllerProvider-" + id;
     task_name_.emplace(task_name.c_str());
     const auto name = L"\\\\.\\pipe\\" + task_name;
-    pipe_ = create_pipe(name, desktop.user_sid());
-    if (!pipe_ || !schedule(provider, desktop, L"--ready-pipe " + name + L" " + std::to_wstring(desktop.session_id()))) {
+    const auto elevated = process_elevated(GetCurrentProcess());
+    if (!elevated) {
+        return { };
+    }
+    pipe_ = create_pipe(name, desktop.user_sid(), *elevated);
+    if (!pipe_ || !schedule(provider, desktop, L"--ready-pipe " + name + L" " + std::to_wstring(desktop.session_id()), *elevated)) {
         return { };
     }
     LogInfo << "Waiting for child-session Provider";
@@ -255,7 +305,7 @@ std::string ProviderLaunch::start(const std::filesystem::path& provider, const C
     if (!completed && GetLastError() != ERROR_PIPE_CONNECTED && !connect.wait(completed, stop, desktop)) {
         return { };
     }
-    process_ = verify_client(provider, desktop.session_id());
+    process_ = verify_client(provider, desktop.session_id(), *elevated);
 
     if (!process_) {
         return { };
@@ -281,7 +331,6 @@ std::string ProviderLaunch::start(const std::filesystem::path& provider, const C
     if (!desktop.verify_session() || !remove_task()) {
         return { };
     }
-    ready_ = true;
     return { descriptor.data(), bytes };
 }
 
@@ -297,18 +346,36 @@ bool ProviderLaunch::remove_task()
     return true;
 }
 
-ProviderLaunch::~ProviderLaunch()
+void ProviderLaunch::stop_provider()
 {
     pipe_.reset();
-    // Closing the private pipe also works if the Toolkit process exits unexpectedly.
-    if (running_ && !ready_) {
-        running_->Stop();
-    }
-    // Keep the RDP apartment alive until the verified Provider has released its held inputs.
-    if (ready_) {
-        while (pump(process_.get(), 100)) {
+    if (!process_) {
+        if (running_) {
+            (void)check_hr(running_->Stop(), "Stop unverified Provider task");
         }
+        return;
     }
+
+    // Allow the Provider's pipe watcher to release inputs and finish its five-second shutdown.
+    const auto deadline = GetTickCount64() + 6000;
+    while (GetTickCount64() < deadline && pump(process_.get(), 100)) {
+    }
+    // WM_QUIT can end the STA pump before the process exits.
+    const auto now = GetTickCount64();
+    const auto remaining = now < deadline ? static_cast<DWORD>(deadline - now) : 0;
+    if (WaitForSingleObject(process_.get(), remaining) != WAIT_TIMEOUT) {
+        return;
+    }
+    LogWarn << "Stopping unresponsive child-session Provider";
+    if (check_win32(TerminateProcess(process_.get(), ERROR_TIMEOUT), "Terminate Provider")
+        && WaitForSingleObject(process_.get(), 2000) != WAIT_OBJECT_0) {
+        LogWarn << "Provider did not exit after stop";
+    }
+}
+
+ProviderLaunch::~ProviderLaunch()
+{
+    stop_provider();
     remove_task();
 }
 } // namespace maa::toolkit::child_session

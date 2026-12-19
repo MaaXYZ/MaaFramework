@@ -6,7 +6,6 @@
 #include <sddl.h>
 #include <shellapi.h>
 #include <wrl/implements.h>
-#include <wtsapi32.h>
 
 #include <optional>
 #include <vector>
@@ -59,30 +58,96 @@ public:
 };
 
 constexpr wchar_t registry_key[] = L"Software\\MaaFramework\\Win32ChildSession";
-constexpr DWORD no_session = 0xffffffff;
 constexpr long desktop_width = 1920;
 constexpr long desktop_height = 1080;
 
-thread_local HWND logon_host = nullptr;
+constexpr UINT position_flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+thread_local HWND logon_prompt = nullptr;
+thread_local FILETIME logon_started { };
 
-void CALLBACK on_logon_window_shown(HWINEVENTHOOK, DWORD, HWND window, LONG object, LONG child, DWORD, DWORD)
+HWND unowned_logon_prompt()
 {
-    if (object != OBJID_WINDOW || child != CHILDID_SELF || !logon_host || GetWindow(window, GW_OWNER) != logon_host) {
-        return;
+    // Elevated RDP clients can get a broker dialog without a GW_OWNER link.
+    constexpr auto dialog_class = L"Credential Dialog Xaml Host";
+    const auto prompt = FindWindowW(dialog_class, nullptr);
+    if (!prompt || !IsWindowVisible(prompt) || GetWindow(prompt, GW_OWNER) || FindWindowExW(nullptr, prompt, dialog_class, nullptr)) {
+        return nullptr;
+    }
+    DWORD pid = 0;
+    GetWindowThreadProcessId(prompt, &pid);
+    Handle process(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid));
+    FILETIME created, exited, kernel, user;
+    if (!process || !GetProcessTimes(process.get(), &created, &exited, &kernel, &user) || CompareFileTime(&created, &logon_started) < 0) {
+        return nullptr;
+    }
+    wchar_t path[MAX_PATH], system[MAX_PATH];
+    DWORD length = ARRAYSIZE(path);
+    const auto size = GetSystemDirectoryW(system, ARRAYSIZE(system));
+    if (!size || size >= ARRAYSIZE(system) || !QueryFullProcessImageNameW(process.get(), 0, path, &length)
+        || _wcsnicmp(system, path, size) != 0 || length <= size || _wcsicmp(path + size, L"\\CredentialUIBroker.exe") != 0) {
+        return nullptr;
+    }
+    return prompt;
+}
+
+BOOL CALLBACK raise_logon_prompt(HWND proxy, LPARAM param)
+{
+    const auto host = reinterpret_cast<HWND>(param);
+    if (GetWindow(proxy, GW_OWNER) != host || !IsWindowVisible(proxy)) {
+        return TRUE;
     }
 
-    // The credential dialog inherits the z-order of this zero-sized proxy. Keep the RDP canvas hidden.
     wchar_t name[32];
     RECT rect;
-    if (!GetClassNameW(window, name, ARRAYSIZE(name)) || wcscmp(name, L"Static") != 0 || !GetWindowRect(window, &rect)
+    if (!GetClassNameW(proxy, name, ARRAYSIZE(name)) || wcscmp(name, L"Static") != 0 || !GetWindowRect(proxy, &rect)
         || rect.left != rect.right || rect.top != rect.bottom) {
-        return;
+        return TRUE;
     }
-    LogInfo << "Check Windows Security for an RDP sign-in prompt";
-    if (!SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)) {
-        const auto error = GetLastError();
-        LogWarn << "Could not raise the RDP sign-in prompt" << VAR(error);
+
+    auto prompt = GetWindow(proxy, GW_ENABLEDPOPUP);
+    const bool owned = prompt && prompt != proxy && GetWindow(prompt, GW_OWNER) == proxy;
+    if (!owned) {
+        prompt = unowned_logon_prompt();
     }
+    if (!prompt || !IsWindowVisible(prompt)) {
+        return TRUE;
+    }
+
+    // For owned prompts, raise our windows in ownership order without activating the hidden canvas.
+    if (!(GetWindowLongPtrW(prompt, GWL_EXSTYLE) & WS_EX_TOPMOST)) {
+        const bool raised = owned ? SetWindowPos(host, HWND_TOPMOST, 0, 0, 0, 0, position_flags)
+                                        && SetWindowPos(proxy, HWND_TOPMOST, 0, 0, 0, 0, position_flags)
+                                  : SetWindowPos(prompt, HWND_TOPMOST, 0, 0, 0, 0, position_flags);
+        if (!raised && logon_prompt != prompt) {
+            const auto error = GetLastError();
+            LogWarn << "Could not raise the RDP sign-in prompt" << VAR(error);
+        }
+    }
+    // Request activation once. Respect the user's choice if they switch away.
+    if (logon_prompt != prompt) {
+        logon_prompt = prompt;
+        LogInfo << "Check Windows Security for an RDP sign-in prompt";
+        if (GetForegroundWindow() != prompt && !SetForegroundWindow(prompt)) {
+            LogInfo << "Windows declined foreground activation for the sign-in prompt";
+        }
+    }
+    return FALSE;
+}
+
+void reset_logon_prompt(HWND host)
+{
+    logon_prompt = nullptr;
+    if (GetWindowLongPtrW(host, GWL_EXSTYLE) & WS_EX_TOPMOST) {
+        SetWindowPos(host, HWND_NOTOPMOST, 0, 0, 0, 0, position_flags);
+    }
+}
+
+void CALLBACK check_logon_prompt(HWND host, UINT, UINT_PTR, DWORD)
+{
+    if (logon_prompt && !IsWindowVisible(logon_prompt)) {
+        reset_logon_prompt(host);
+    }
+    EnumThreadWindows(GetCurrentThreadId(), raise_logon_prompt, reinterpret_cast<LPARAM>(host));
 }
 
 bool invoke(IDispatch* client, const wchar_t* name, WORD flags, Variant* value = nullptr, Variant* result = nullptr)
@@ -104,54 +169,6 @@ bool invoke(IDispatch* client, const wchar_t* name, WORD flags, Variant* value =
 bool set_property(IDispatch* client, const wchar_t* name, Variant value)
 {
     return invoke(client, name, DISPATCH_PROPERTYPUT, &value);
-}
-
-// Resolve the Windows 8+ functions lazily so unsupported systems can still load MaaToolkit.
-template <typename T>
-T child_session_api(const char* name)
-{
-    auto proc = GetProcAddress(GetModuleHandleW(L"wtsapi32.dll"), name);
-    if (!check_win32(proc != nullptr, name)) {
-        return nullptr;
-    }
-    return reinterpret_cast<T>(proc);
-}
-
-std::optional<DWORD> child_id()
-{
-    DWORD child = no_session;
-    static const auto get_child = child_session_api<BOOL(WINAPI*)(PULONG)>("WTSGetChildSessionId");
-    if (!get_child) {
-        return std::nullopt;
-    }
-    if (!get_child(&child) && GetLastError() != ERROR_NOT_FOUND) {
-        const auto error = GetLastError();
-        LogError << "WTSGetChildSessionId" << VAR(error);
-        return std::nullopt;
-    }
-    return child;
-}
-
-HRESULT session_info(DWORD id, WTSINFOW& info, bool wait_for_logon = false)
-{
-    LPWSTR buffer = nullptr;
-    DWORD length = 0;
-    if (!WTSQuerySessionInformationW(nullptr, id, WTSSessionInfo, &buffer, &length)) {
-        const auto error = GetLastError();
-        // The child ID can be published before the signed-in user can query its session.
-        if (error == ERROR_FILE_NOT_FOUND || error == ERROR_CTX_WINSTATION_NOT_FOUND || (wait_for_logon && error == ERROR_ACCESS_DENIED)) {
-            return S_FALSE;
-        }
-        LogError << "WTSSessionInfo" << VAR(error);
-        return HRESULT_FROM_WIN32(error);
-    }
-    std::unique_ptr<WCHAR, decltype(&WTSFreeMemory)> data(buffer, &WTSFreeMemory);
-    if (!data || length < sizeof(WTSINFOW)) {
-        LogError << "Incomplete Windows session information";
-        return E_FAIL;
-    }
-    info = *reinterpret_cast<WTSINFOW*>(buffer);
-    return S_OK;
 }
 
 std::wstring sid_text(PSID sid)
@@ -518,29 +535,20 @@ bool ChildDesktop::wait_for_logon(HANDLE stop, DWORD parent, DWORD previous, LON
     OnScopeLeave([&] { events->Unadvise(cookie); });
 
     // ActiveX can enter a modal loop during sign-in, suspending our connection-state polling.
-    logon_host = window_;
-    const auto hook = SetWinEventHook(
-        EVENT_OBJECT_SHOW,
-        EVENT_OBJECT_SHOW,
-        nullptr,
-        on_logon_window_shown,
-        GetCurrentProcessId(),
-        GetCurrentThreadId(),
-        WINEVENT_OUTOFCONTEXT);
-    if (!hook) {
+    const auto timer = SetTimer(window_, reinterpret_cast<UINT_PTR>(this), 200, check_logon_prompt);
+    if (!timer) {
         const auto error = GetLastError();
         LogWarn << "Could not monitor RDP sign-in prompts" << VAR(error);
     }
     OnScopeLeave([&] {
-        if (hook) {
-            UnhookWinEvent(hook);
+        if (timer) {
+            KillTimer(window_, timer);
+            reset_logon_prompt(window_);
         }
-        logon_host = nullptr;
     });
 
     LogInfo << "Connecting to RDP child desktop";
-    FILETIME started;
-    GetSystemTimeAsFileTime(&started);
+    GetSystemTimeAsFileTime(&logon_started);
     if (!invoke(client_.Get(), L"Connect", DISPATCH_METHOD)) {
         return false;
     }
@@ -580,7 +588,7 @@ bool ChildDesktop::wait_for_logon(HANDLE stop, DWORD parent, DWORD previous, LON
         if (state != 1 || (!previous_logon && !logon_events->logged_on)) {
             continue;
         }
-        const auto status = verify_logon(parent, previous, previous_logon, started);
+        const auto status = verify_logon(parent, previous, previous_logon, logon_started);
         if (status != S_FALSE) {
             return status == S_OK;
         }
@@ -602,6 +610,9 @@ HRESULT ChildDesktop::verify_logon(DWORD parent, DWORD previous, LONGLONG previo
     }
     WTSINFOW info { };
     const auto query = session_info(child, info, true);
+    if (query == E_PENDING) {
+        return S_FALSE;
+    }
     if (query != S_OK) {
         return query;
     }

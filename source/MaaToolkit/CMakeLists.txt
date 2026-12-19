@@ -1,8 +1,6 @@
 file(GLOB_RECURSE maa_toolkit_src *.h *.hpp *.cpp)
 
-if(NOT TARGET MaaControllerProvider)
-    list(FILTER maa_toolkit_src EXCLUDE REGEX "/Win32ChildSession/")
-endif()
+list(FILTER maa_toolkit_src EXCLUDE REGEX "/Win32ChildSession/")
 
 if(LINUX)
     # gamescope_pipewire 协议（仅 Linux, 生成代码依赖 wayland-util.h）
@@ -73,8 +71,17 @@ install(
 
 if(TARGET MaaControllerProvider)
     target_compile_definitions(MaaToolkit PRIVATE MAA_WITH_WIN32_CHILD_SESSION)
-    target_link_libraries(MaaToolkit PRIVATE wtsapi32 taskschd ole32 oleaut32 shell32 advapi32 user32)
-    add_dependencies(MaaToolkit MaaControllerProvider)
+    target_link_libraries(MaaToolkit PRIVATE wtsapi32)
+    add_executable(MaaChildSessionHost
+        Win32ChildSession/Host.cpp
+        Win32ChildSession/ChildDesktop.cpp
+        Win32ChildSession/ProviderLaunch.cpp)
+    target_include_directories(MaaChildSessionHost PRIVATE ${MAA_PRIVATE_INC} ${MAA_PUBLIC_INC})
+    target_link_libraries(MaaChildSessionHost PRIVATE MaaUtils wtsapi32 taskschd ole32 oleaut32 shell32 advapi32 user32)
+    add_dependencies(MaaChildSessionHost MaaControllerProvider)
+    add_dependencies(MaaToolkit MaaChildSessionHost)
+    install(TARGETS MaaChildSessionHost RUNTIME DESTINATION bin)
+    install(FILES $<TARGET_PDB_FILE:MaaChildSessionHost> DESTINATION symbol OPTIONAL)
 endif()
 
 if(WIN32)

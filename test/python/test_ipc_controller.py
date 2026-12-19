@@ -147,6 +147,10 @@ class BundledProviderTest(unittest.TestCase):
         import ctypes
         from ctypes import wintypes
 
+        for name in ("MaaChildSessionHost.exe", "MaaControllerProvider.exe"):
+            executable = Library.toolkit_libpath.with_name(name)
+            self.assertTrue(executable.is_file(), f"Missing child-session executable: {executable}")
+
         kernel = ctypes.WinDLL("kernel32", use_last_error=True)
         kernel.CreateMutexW.argtypes = [wintypes.LPVOID, wintypes.BOOL, wintypes.LPCWSTR]
         kernel.CreateMutexW.restype = wintypes.HANDLE
@@ -209,14 +213,83 @@ class BundledProviderTest(unittest.TestCase):
     def test_input_on_provider_desktop(self):
         self.exercise_desktop(self.standalone_provider, child=False)
 
-    @unittest.skipUnless(os.getenv("MAA_TEST_WIN32_CHILD_SESSION") == "1", "requires an interactive Windows child desktop")
-    def test_click_on_child_desktop(self):
+    @unittest.skipUnless(os.getenv("MAA_TEST_WIN32_CHILD_RESUME") == "1", "creates and logs off a disposable desktop")
+    def test_disconnect_resume_and_logoff(self):
+        import ctypes
+        from ctypes import wintypes
+
+        class WTSINFOW(ctypes.Structure):
+            _fields_ = [
+                ("State", ctypes.c_int),
+                ("SessionId", wintypes.DWORD),
+                ("TrafficCounters", wintypes.DWORD * 6),
+                ("WinStationName", ctypes.c_wchar * 32),
+                ("Domain", ctypes.c_wchar * 17),
+                ("UserName", ctypes.c_wchar * 21),
+                ("ConnectTime", ctypes.c_longlong),
+                ("DisconnectTime", ctypes.c_longlong),
+                ("LastInputTime", ctypes.c_longlong),
+                ("LogonTime", ctypes.c_longlong),
+                ("CurrentTime", ctypes.c_longlong),
+            ]
+
+        wts = ctypes.WinDLL("wtsapi32", use_last_error=True)
+
+        def child_id():
+            child = wintypes.DWORD()
+            if not wts.WTSGetChildSessionId(ctypes.byref(child)):
+                self.assertEqual(ctypes.get_last_error(), 1168)  # ERROR_NOT_FOUND
+                return None
+            return None if child.value == 0xFFFFFFFF else child.value
+
+        def session_info(sid):
+            buffer = wintypes.LPVOID()
+            size = wintypes.DWORD()
+            if not wts.WTSQuerySessionInformationW(None, sid, 24, ctypes.byref(buffer), ctypes.byref(size)):  # WTSSessionInfo
+                self.assertIn(ctypes.get_last_error(), (2, 7022))
+                return None
+            try:
+                self.assertGreaterEqual(size.value, ctypes.sizeof(WTSINFOW))
+                return WTSINFOW.from_buffer_copy(ctypes.string_at(buffer, ctypes.sizeof(WTSINFOW)))
+            finally:
+                wts.WTSFreeMemory(buffer)
+
+        self.assertIsNone(child_id(), "refusing to take over an existing desktop")
+        identity = None
+
+        def verify_child():
+            nonlocal identity
+            sid = child_id()
+            self.assertTrue(sid)
+            info = session_info(sid)
+            self.assertIsNotNone(info)
+            self.assertEqual(info.SessionId, sid)
+            self.assertGreater(info.LogonTime, 0)
+            if identity is None:
+                identity = (sid, info.LogonTime)
+            else:
+                self.assertEqual((sid, info.LogonTime), identity)
+            return info.State
+
         @contextmanager
         def child_provider():
             with Toolkit.start_win32_child_session_provider() as session:
+                verify_child()
                 yield session.connection
+            self.assertEqual(verify_child(), 4)  # WTSDisconnected
 
-        self.exercise_desktop(child_provider, child=True)
+        try:
+            self.exercise_desktop(child_provider, child=True)
+        finally:
+            if identity is not None:
+                self.assertEqual(verify_child(), 4)  # WTSDisconnected
+                self.assertTrue(Toolkit.logoff_win32_child_session())
+
+        # WTS can retain the old child ID briefly after logoff.
+        sid, _ = identity
+        self.assertIn(child_id(), (None, sid))
+        self.assertIsNone(session_info(sid), "Resumed desktop still exists after Logoff")
+        self.assertTrue(Toolkit.logoff_win32_child_session())
 
     def exercise_desktop(self, provider, child):
         import ctypes

@@ -98,6 +98,7 @@ export using ::MaaToolkitDesktopWindowGetWindowName;
 // Win32ChildSession/MaaToolkitWin32ChildSession.h
 
 export using ::MaaToolkitWin32ChildSessionStartProvider;
+export using ::MaaToolkitWin32ChildSessionLogoff;
 export using ::MaaToolkitWin32ChildSessionDestroy;
 
 // Gamescope/MaaToolkitGamescope.h

@@ -29,6 +29,8 @@ import zipfile
 
 for path in sys.argv[1:]:
     with zipfile.ZipFile(path) as package:
+        if "bin/MaaChildSessionHost.exe" not in package.namelist():
+            sys.exit(f"{path}: missing bin/MaaChildSessionHost.exe")
         if "bin/MaaControllerProvider.exe" not in package.namelist():
             sys.exit(f"{path}: missing bin/MaaControllerProvider.exe")
 PY
