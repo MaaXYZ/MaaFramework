@@ -114,7 +114,7 @@ cv::Mat ColorMatcher::draw_result(const cv::Mat& color, const cv::Mat& bin, cons
         cv::rectangle(image_draw, res.box, color_draw, 1);
 
         std::string flag = std::format("{}: {}, [{}, {}, {}, {}]", i, res.count, res.box.x, res.box.y, res.box.width, res.box.height);
-        cv::putText(image_draw, flag, cv::Point(res.box.x, res.box.y - 5), cv::FONT_HERSHEY_PLAIN, 1.2, color_draw, 1);
+        draw_box_label(image_draw, res.box, flag, color_draw);
         if (i > 10 && res.count < 100) {
             // 太多了画不下，反正后面的也是没用的
             LogDebug << "too many results, skip drawing" << VAR(results.size());

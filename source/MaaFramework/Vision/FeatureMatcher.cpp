@@ -257,7 +257,7 @@ cv::Mat FeatureMatcher::draw_result(
         cv::rectangle(image_draw, res.box, color, 1);
 
         std::string flag = std::format("Cnt: {}, [{}, {}, {}, {}]", res.count, res.box.x, res.box.y, res.box.width, res.box.height);
-        cv::putText(image_draw, flag, cv::Point(res.box.x, res.box.y - 5), cv::FONT_HERSHEY_PLAIN, 1.2, color, 1);
+        draw_box_label(image_draw, res.box, flag, color);
     }
 
     return image_draw;

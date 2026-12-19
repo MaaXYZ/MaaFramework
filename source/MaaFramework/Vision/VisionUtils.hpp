@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <numeric>
 #include <optional>
@@ -401,6 +402,25 @@ inline std::vector<cv::Rect> correct_rois(std::vector<cv::Rect> rois, const cv::
     }
 
     return rois;
+}
+
+inline void draw_box_label(cv::Mat& image, const cv::Rect& box, const std::string& text, const cv::Scalar& color)
+{
+    constexpr auto kFont = cv::FONT_HERSHEY_PLAIN;
+    constexpr double kScale = 1.2;
+    constexpr int kThickness = 1;
+    constexpr int kGap = 5;
+
+    int baseline = 0;
+    const auto size = cv::getTextSize(text, kFont, kScale, kThickness, &baseline);
+    const int x = std::clamp(box.x, 0, std::max(0, image.cols - size.width));
+    int y = box.y - kGap;
+    if (y < size.height) {
+        // putText 以基线为原点。上下都放不下时，从图像顶部开始画。
+        const int below = box.br().y + kGap + size.height;
+        y = below + baseline <= image.rows ? below : size.height;
+    }
+    cv::putText(image, text, cv::Point(x, y), kFont, kScale, color, kThickness);
 }
 
 inline cv::Mat create_mask(const cv::Mat& image, bool green_mask)

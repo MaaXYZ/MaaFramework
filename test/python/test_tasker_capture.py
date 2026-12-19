@@ -10,7 +10,7 @@ import numpy
 from maa.context import ContextEventSink
 from maa.define import MaaGlobalOptionEnum
 from maa.library import Library
-from maa.pipeline import JColorMatch, JDirectHit, JRecognitionType
+from maa.pipeline import JColorMatch, JDirectHit, JRecognitionType, JTemplateMatch
 from maa.resource import Resource
 from maa.tasker import Tasker
 from test_pipeline_execution import MemoryController
@@ -78,6 +78,26 @@ class GlobalCaptureTest(unittest.TestCase):
         third = Tasker()
         self.assertTrue(third.bind(self.resource, self.controller))
         numpy.testing.assert_array_equal(self.recognize(third).raw_image, self.image)
+
+    def test_template_match_draw_keeps_score_visible_at_image_edges(self):
+        self.assertTrue(Tasker.set_reco_image_draws(True))
+        # Above the box, below it, or inside the image when neither side has room.
+        for y, height, label_rows in [(96, 16, slice(64, 96)), (0, 16, slice(16, 48)), (0, 160, slice(0, 24))]:
+            with self.subTest(y=y, height=height):
+                template = numpy.random.default_rng(791).integers(0, 256, (height, 16, 3), dtype=numpy.uint8)
+                self.assertTrue(self.resource.override_image("edge.png", template))
+                image = numpy.zeros((160, 640, 3), dtype=numpy.uint8)
+                image[y : y + height, 624:] = template
+                roi = (624, y, 16, height)
+                param = JTemplateMatch(template=["edge.png"], roi=roi)
+                result = self.first.post_recognition(JRecognitionType.TemplateMatch, param, image).wait().get()
+                detail = result.nodes[0].recognition
+                self.assertEqual(tuple(detail.box), roi)
+                self.assertAlmostEqual(detail.best_result.score, 1.0, places=5)
+
+                # Only the score label can draw red pixels this far left of the box and connector.
+                band = detail.draw_images[0][label_rows, 320:560]
+                self.assertGreater(numpy.count_nonzero(band[:, :, 2] > 100), 20)
 
     def test_count_byte_budgets_and_native_diagnostics(self):
         Tasker.set_reco_image_raw(True)
