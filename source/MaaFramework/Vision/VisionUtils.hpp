@@ -413,9 +413,12 @@ inline void draw_box_label(cv::Mat& image, const cv::Rect& box, const std::strin
     double scale = 1.2;
     int baseline = 0;
     auto size = cv::getTextSize(text, kFont, scale, kThickness, &baseline);
-    if (const int height = size.height + baseline; height > image.rows) {
-        // 缩小字号时笔画粗细不变，给基线上下各留一个笔画的空间。
-        scale *= static_cast<double>(std::max(1, image.rows - 2 * kThickness)) / height;
+    const int height = size.height + baseline;
+    if (size.width > image.cols || height > image.rows) {
+        // 缩小字号时笔画粗细不变，预留文字和基线的笔画空间。
+        const double fit_width = static_cast<double>(std::max(1, image.cols - kThickness)) / size.width;
+        const double fit_height = static_cast<double>(std::max(1, image.rows - 2 * kThickness)) / height;
+        scale *= std::min(fit_width, fit_height);
         size = cv::getTextSize(text, kFont, scale, kThickness, &baseline);
     }
     const int x = std::clamp(box.x, 0, std::max(0, image.cols - size.width));

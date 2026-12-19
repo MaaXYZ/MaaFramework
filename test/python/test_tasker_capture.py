@@ -102,6 +102,24 @@ class GlobalCaptureTest(unittest.TestCase):
                 # Only the score changes here. A fixed marker or just the box coordinates would be identical.
                 self.assertGreater(numpy.count_nonzero(labels[0] != labels[1]), 20)
 
+    def test_template_label_scales_down_on_narrow_images(self):
+        self.assertTrue(Tasker.set_reco_image_draws(True))
+        template = numpy.full((16, 16, 3), (100, 0, 0), dtype=numpy.uint8)
+        self.assertTrue(self.resource.override_image("narrow.png", template))
+        param = JTemplateMatch(template=["narrow.png"], roi=(144, 0, 16, 16), method=3)
+        heights = []
+        for width in (640, 160):
+            image = numpy.zeros((128, width, 3), dtype=numpy.uint8)
+            image[:16, 144:160] = template
+            result = self.first.post_recognition(JRecognitionType.TemplateMatch, param, image).wait().get()
+            detail = result.nodes[0].recognition
+            self.assertTrue(detail.hit)
+            # The same label must shrink to fit, rather than losing its right end.
+            rows = numpy.any(detail.draw_images[0][18:52, :width, 2] > 100, axis=1)
+            heights.append(numpy.count_nonzero(rows))
+        self.assertGreater(heights[1], 0)
+        self.assertLess(heights[1], heights[0])
+
     def test_feature_label_stays_on_the_source_side(self):
         self.assertTrue(Tasker.set_reco_image_draws(True))
         template = numpy.random.default_rng(791).integers(0, 256, (192, 192, 3), dtype=numpy.uint8)
