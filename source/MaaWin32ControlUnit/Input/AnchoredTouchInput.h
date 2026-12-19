@@ -14,6 +14,7 @@
 #include "MaaControlUnit/ControlUnitAPI.h"
 
 #include "Base/UnitBase.h"
+#include "Base/WindowState.h"
 #include "MaaUtils/SafeWindows.hpp"
 
 #include "Common/Conf.h"
@@ -123,7 +124,7 @@ private:
     bool is_occluded(POINT screen) const;
     bool anchor_covers(POINT screen) const;
 
-    // 以下八个需要在持有 window_mutex_ 的情况下调用
+    // 以下八个需要在持有 window_->mutex 的情况下调用
     bool prepare_window();
     void begin_borrow();
     WindowOwnership check_borrow_mark() const;
@@ -140,7 +141,7 @@ private:
 
     // 通过窗口样式抑制点击激活；目标进程显式调用激活 API 不在此控制范围内。
     bool suppress_activation();
-    void restore_activation_locked(); // 需要在持有 window_mutex_ 的情况下调用
+    void restore_activation_locked(); // 需要在持有 window_->mutex 的情况下调用
     void restore_activation();
     void restore_activation_if_idle();
 
@@ -170,7 +171,7 @@ private:
     std::wstring class_name_;
 
     // 对目标窗口样式与 Z 序的临时改动，由调用线程在 touch_down / touch_up 中操作
-    std::mutex window_mutex_;
+    std::shared_ptr<WindowState> window_;
     bool window_prepared_ = false;
     bool window_prepare_ok_ = false;
     bool layered_applied_ = false;

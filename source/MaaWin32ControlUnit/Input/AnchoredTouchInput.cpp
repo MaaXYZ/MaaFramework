@@ -130,6 +130,7 @@ bool AnchoredTouchInput::load_injection_api()
 
 AnchoredTouchInput::AnchoredTouchInput(HWND hwnd)
     : hwnd_(hwnd)
+    , window_(WindowState::acquire(hwnd))
 {
     class_name_ = std::format(L"MaaAnchoredTouch_{}_{}", GetCurrentProcessId(), reinterpret_cast<uintptr_t>(this));
 }
@@ -1038,9 +1039,9 @@ bool AnchoredTouchInput::restore_transparent()
 
 bool AnchoredTouchInput::ensure_hittable(POINT screen)
 {
-    std::lock_guard lock(window_mutex_);
+    std::lock_guard lock(window_->mutex);
 
-    if (!hwnd_) {
+    if (!window_->current()) {
         return false;
     }
 
@@ -1106,7 +1107,7 @@ bool AnchoredTouchInput::ensure_hittable(POINT screen)
 
 void AnchoredTouchInput::release_window_locked()
 {
-    if (!borrowed_ || !hwnd_) {
+    if (!borrowed_ || !window_->current()) {
         return;
     }
 
@@ -1154,8 +1155,17 @@ void AnchoredTouchInput::release_window_locked()
     if (dimmed_ || transparent_suppressed_) {
         switch (check_borrow_mark()) {
         case WindowOwnership::Taken:
-            LogWarn << "the target window has been reconfigured by another module, skip restoring its layered attributes"
-                    << VAR_VOIDP(hwnd_);
+            if (!dimmed_
+                || !window_->release_touch(
+                    kDimAlpha,
+                    original_color_key_,
+                    original_alpha_,
+                    original_layered_flags_,
+                    transparent_suppressed_,
+                    layered_applied_)) {
+                LogWarn << "the target window has been reconfigured by another module, skip restoring its layered attributes"
+                        << VAR_VOIDP(hwnd_);
+            }
             transparent_suppressed_ = false;
             dimmed_ = false;
             break;
@@ -1191,9 +1201,9 @@ bool AnchoredTouchInput::suppress_activation()
         return true;
     }
 
-    std::lock_guard lock(window_mutex_);
+    std::lock_guard lock(window_->mutex);
 
-    if (activation_styles_applied_ != 0 || !hwnd_) {
+    if (activation_styles_applied_ != 0 || !window_->current()) {
         return true;
     }
 
@@ -1222,7 +1232,7 @@ bool AnchoredTouchInput::suppress_activation()
 
 void AnchoredTouchInput::restore_activation_locked()
 {
-    if (activation_styles_applied_ == 0 || !hwnd_) {
+    if (activation_styles_applied_ == 0 || !window_->current()) {
         return;
     }
 
@@ -1244,7 +1254,7 @@ void AnchoredTouchInput::restore_activation_locked()
 
 void AnchoredTouchInput::restore_activation()
 {
-    std::lock_guard lock(window_mutex_);
+    std::lock_guard lock(window_->mutex);
 
     restore_activation_locked();
 }
@@ -1263,7 +1273,7 @@ void AnchoredTouchInput::restore_activation_if_idle()
 
 void AnchoredTouchInput::release_window()
 {
-    std::lock_guard lock(window_mutex_);
+    std::lock_guard lock(window_->mutex);
 
     release_window_locked();
 }
@@ -1282,13 +1292,13 @@ void AnchoredTouchInput::release_window_if_idle()
 
 void AnchoredTouchInput::unprepare_window()
 {
-    std::lock_guard lock(window_mutex_);
+    std::lock_guard lock(window_->mutex);
 
     // 压制激活与借用各自记账：没走过借用路径的点击也会挂它，
     // 所以要放在 window_prepared_ 判断之前，否则会残留在目标窗口上
     restore_activation_locked();
 
-    if (!window_prepared_ || !hwnd_) {
+    if (!window_prepared_ || !window_->current()) {
         return;
     }
 

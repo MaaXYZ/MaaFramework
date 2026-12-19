@@ -193,6 +193,7 @@ option(BUILD_WIN32_GEOMETRY_TESTING "build Windows window geometry regression te
 if(WIN32 AND BUILD_WIN32_GEOMETRY_TESTING)
     enable_testing()
     add_subdirectory(test/win32_test/window_geometry)
+    add_subdirectory(test/win32_test/pseudo_minimize)
 endif()
 
 maadeps_install(bin)

@@ -10,6 +10,7 @@ set(MAA_UTILS_ROOT "${MAA_SOURCE_ROOT}/source/MaaUtils" CACHE PATH "MaaUtils sou
 
 add_executable(pseudo_minimize_test
     pseudo_minimize_test.cpp
+    "${MAA_SOURCE_ROOT}/source/MaaWin32ControlUnit/Base/WindowState.cpp"
     "${MAA_SOURCE_ROOT}/source/MaaWin32ControlUnit/Screencap/PseudoMinimizeHelper.cpp")
 target_compile_features(pseudo_minimize_test PRIVATE cxx_std_20)
 target_compile_definitions(pseudo_minimize_test PRIVATE UNICODE _UNICODE NOMINMAX)
