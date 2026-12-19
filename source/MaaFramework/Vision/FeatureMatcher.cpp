@@ -250,6 +250,8 @@ cv::Mat FeatureMatcher::draw_result(
     cv::drawMatches(image_, keypoints_2, templ, keypoints_1, good_matches, matches_draw);
 
     cv::Mat image_draw = draw_roi(matches_draw);
+    // drawMatches 将模板拼在原图右侧，标签只在原图范围内绘制。
+    cv::Mat source_draw = image_draw(cv::Rect(cv::Point(), image_.size()));
     const auto color = cv::Scalar(0, 0, 255);
 
     for (size_t i = 0; i != results.size(); ++i) {
@@ -257,7 +259,7 @@ cv::Mat FeatureMatcher::draw_result(
         cv::rectangle(image_draw, res.box, color, 1);
 
         std::string flag = std::format("Cnt: {}, [{}, {}, {}, {}]", res.count, res.box.x, res.box.y, res.box.width, res.box.height);
-        draw_box_label(image_draw, res.box, flag, color);
+        draw_box_label(source_draw, res.box, flag, color);
     }
 
     return image_draw;

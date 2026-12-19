@@ -10,7 +10,7 @@ import numpy
 from maa.context import ContextEventSink
 from maa.define import MaaGlobalOptionEnum
 from maa.library import Library
-from maa.pipeline import JColorMatch, JDirectHit, JRecognitionType, JTemplateMatch
+from maa.pipeline import JColorMatch, JDirectHit, JFeatureMatch, JRecognitionType, JTemplateMatch
 from maa.resource import Resource
 from maa.tasker import Tasker
 from test_pipeline_execution import MemoryController
@@ -84,20 +84,38 @@ class GlobalCaptureTest(unittest.TestCase):
         # Above the box, below it, or inside the image when neither side has room.
         for y, height, label_rows in [(96, 16, slice(64, 96)), (0, 16, slice(16, 48)), (0, 160, slice(0, 24))]:
             with self.subTest(y=y, height=height):
-                template = numpy.random.default_rng(791).integers(0, 256, (height, 16, 3), dtype=numpy.uint8)
+                template = numpy.full((height, 16, 3), (100, 0, 0), dtype=numpy.uint8)
                 self.assertTrue(self.resource.override_image("edge.png", template))
-                image = numpy.zeros((160, 640, 3), dtype=numpy.uint8)
-                image[y : y + height, 624:] = template
                 roi = (624, y, 16, height)
-                param = JTemplateMatch(template=["edge.png"], roi=roi)
-                result = self.first.post_recognition(JRecognitionType.TemplateMatch, param, image).wait().get()
-                detail = result.nodes[0].recognition
-                self.assertEqual(tuple(detail.box), roi)
-                self.assertAlmostEqual(detail.best_result.score, 1.0, places=5)
+                # TM_CCORR_NORMED gives 1.000 and 0.800 for these two colors.
+                param = JTemplateMatch(template=["edge.png"], roi=roi, method=3)
+                labels = []
+                for color, score in [((100, 0, 0), 1.0), ((80, 60, 0), 0.8)]:
+                    image = numpy.zeros((160, 640, 3), dtype=numpy.uint8)
+                    image[y : y + height, 624:] = color
+                    result = self.first.post_recognition(JRecognitionType.TemplateMatch, param, image).wait().get()
+                    detail = result.nodes[0].recognition
+                    self.assertEqual(tuple(detail.box), roi)
+                    self.assertAlmostEqual(detail.best_result.score, score, places=5)
+                    labels.append(detail.draw_images[0][label_rows, 320:560, 2] > 100)
 
-                # Only the score label can draw red pixels this far left of the box and connector.
-                band = detail.draw_images[0][label_rows, 320:560]
-                self.assertGreater(numpy.count_nonzero(band[:, :, 2] > 100), 20)
+                # Only the score changes here. A fixed marker or just the box coordinates would be identical.
+                self.assertGreater(numpy.count_nonzero(labels[0] != labels[1]), 20)
+
+    def test_feature_label_stays_on_the_source_side(self):
+        self.assertTrue(Tasker.set_reco_image_draws(True))
+        template = numpy.random.default_rng(791).integers(0, 256, (192, 192, 3), dtype=numpy.uint8)
+        self.assertTrue(self.resource.override_image("feature.png", template))
+        image = numpy.zeros((320, 640, 3), dtype=numpy.uint8)
+        image[:192, 448:] = template
+        param = JFeatureMatch(template=["feature.png"], roi=(448, 0, 192, 192))
+        result = self.first.post_recognition(JRecognitionType.FeatureMatch, param, image).wait().get()
+        detail = result.nodes[0].recognition
+        self.assertTrue(detail.hit)
+        # The label fits below the matched region. The adjacent template panel must remain blank there.
+        band = detail.draw_images[0][196:232, :, 2]
+        self.assertGreater(numpy.count_nonzero(band[:, 320:632] > 100), 20)
+        self.assertEqual(numpy.count_nonzero(band[:, 648:] > 100), 0)
 
     def test_count_byte_budgets_and_native_diagnostics(self):
         Tasker.set_reco_image_raw(True)
