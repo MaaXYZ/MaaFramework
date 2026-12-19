@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include <onnxruntime/onnxruntime_cxx_api.h>
+
 #ifdef _WIN32
 #include "MaaUtils/SafeWindows.hpp"
 #endif
@@ -16,6 +18,24 @@ MAA_SUPPRESS_CV_WARNINGS_END
 #include "MaaUtils/Logger.h"
 
 MAA_RES_NS_BEGIN
+
+namespace
+{
+bool run_prediction(const char* operation, const auto& input_size, const auto& predict)
+{
+    try {
+        if (predict()) {
+            return true;
+        }
+        LogWarn << operation << "returned false" << VAR(input_size);
+    }
+    catch (const Ort::Exception& e) {
+        const int error_code = e.GetOrtErrorCode();
+        LogError << operation << "failed" << VAR(input_size) << VAR(error_code) << VAR(e.what());
+    }
+    return false;
+}
+}
 
 FastDeployOCRSession::FastDeployOCRSession(
     std::shared_ptr<fastdeploy::vision::ocr::DBDetector> deter,
@@ -40,8 +60,7 @@ std::optional<MAA_VISION_NS::OCRDetRecResult> FastDeployOCRSession::det_and_rec(
     }
 
     fastdeploy::vision::OCRResult ocr_result;
-    if (!ocrer_->Predict(image, &ocr_result)) {
-        LogWarn << "ocrer_ Predict return false" << VAR(image.size());
+    if (!run_prediction("PPOCRv4::Predict", image.size(), [&] { return ocrer_->Predict(image, &ocr_result); })) {
         return std::nullopt;
     }
 
@@ -117,8 +136,7 @@ std::optional<std::vector<MAA_VISION_NS::OCRDetRecResult>> FastDeployOCRSession:
     // PPOCR batches detection across images, but keeps recognition crops and their padding inside each ROI.
     // Equal detector shapes also prevent its preprocessor from padding an ROI to another ROI's dimensions.
     std::vector<fastdeploy::vision::OCRResult> ocr_results;
-    if (!ocrer_->BatchPredict(images, &ocr_results)) {
-        LogWarn << "ocrer_ BatchPredict return false" << VAR(images.size());
+    if (!run_prediction("PPOCRv4::BatchPredict", images.size(), [&] { return ocrer_->BatchPredict(images, &ocr_results); })) {
         return std::nullopt;
     }
     if (ocr_results.size() != images.size()) {
@@ -150,8 +168,7 @@ std::optional<MAA_VISION_NS::OCRRecResult> FastDeployOCRSession::rec(const cv::M
 
     std::string text;
     float score = 0;
-    if (!recer_->Predict(image, &text, &score)) {
-        LogWarn << "recer_ Predict return false" << VAR(image.size());
+    if (!run_prediction("Recognizer::Predict", image.size(), [&] { return recer_->Predict(image, &text, &score); })) {
         return std::nullopt;
     }
     return MAA_VISION_NS::OCRRecResult { std::move(text), score };
@@ -167,8 +184,7 @@ std::optional<std::vector<MAA_VISION_NS::OCRRecResult>> FastDeployOCRSession::ba
     }
 
     fastdeploy::vision::OCRResult ocr_result;
-    if (!recer_->BatchPredict(images, &ocr_result)) {
-        LogWarn << "recer_ BatchPredict return false" << VAR(images.size());
+    if (!run_prediction("Recognizer::BatchPredict", images.size(), [&] { return recer_->BatchPredict(images, &ocr_result); })) {
         return std::nullopt;
     }
     if (ocr_result.text.size() != images.size() || ocr_result.rec_scores.size() != images.size()) {
