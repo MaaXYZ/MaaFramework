@@ -4,6 +4,7 @@ import os
 import socket
 import tempfile
 import threading
+import time
 import unittest
 from http import HTTPStatus
 from pathlib import Path
@@ -32,6 +33,7 @@ class BrowserControllerTest(unittest.TestCase):
         ]
         self.detach = False
         self.hidden = False
+        self.static_page = False
         self.ratio = 2
 
     def start_server(self, process_request=None):
@@ -70,7 +72,10 @@ class BrowserControllerTest(unittest.TestCase):
                 result = {"sessionId": "selected"}
             elif method == "Runtime.evaluate":
                 result = {"result": {"type": "object", "value": {"ratio": self.ratio, "hidden": self.hidden}}}
+            elif method == "Page.startScreencast":
+                self.screencast_started = time.monotonic()
             elif method == "Page.captureScreenshot":
+                self.screenshot_requested = time.monotonic()
                 # 8 by 6 pixels, RGB #f08040.
                 result = {"data": "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAEUlEQVR4nGP40OCAFTEMpAQA3e9RAVRKgsUAAAAASUVORK5CYII="}
             if self.detach:
@@ -86,13 +91,8 @@ class BrowserControllerTest(unittest.TestCase):
             socket.send(json.dumps(reply))
             if method == "Page.startScreencast":
                 socket.send(json.dumps({"method": "Page.screencastFrame", "sessionId": "unrelated"}))
-                try:
-                    socket.recv(timeout=0.02)
-                except TimeoutError:
+                if not self.static_page:
                     socket.send(json.dumps({"method": "Page.screencastFrame", "sessionId": "selected"}))
-                else:
-                    # A full-size capture before the target tab produces a frame can hang in Chrome.
-                    return
 
     def test_invalid_config_and_port_file(self):
         for mode in Mode:
@@ -309,6 +309,16 @@ class BrowserControllerTest(unittest.TestCase):
                 self.assertTrue(ctrl.post_click(0, 0).wait().succeeded)
 
     def test_background_capture(self):
+        self.check_background_capture()
+
+    def test_static_background_capture(self):
+        self.static_page = True
+        self.check_background_capture()
+        # An unrelated frame must not trigger an immediate capture. The client falls back
+        # after 100 ms, even if the server thread was paused after acknowledging the command.
+        self.assertGreaterEqual(self.screenshot_requested - self.screencast_started, 0.02)
+
+    def check_background_capture(self):
         self.start_server()
         self.hidden = True
         ctrl = BrowserController("chosen", self.connection)
