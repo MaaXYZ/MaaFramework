@@ -1,7 +1,6 @@
 #pragma once
 
-// Only logging is replaced. The test compiles the actual HwndUtils.hpp with
-// real Win32 types and OpenCV headers, without the unrelated logging runtime.
+// Compile the real Win32 helpers without the logging runtime.
 namespace WindowGeometryTest
 {
 struct NullLog
@@ -23,3 +22,7 @@ struct NullLog
     {                             \
     }
 #define VAR(value) value
+#define LogWarn LogInfo
+#define LogError LogInfo
+#define LogFunc ((void)0)
+#define VAR_VOIDP(value) VAR(value)
