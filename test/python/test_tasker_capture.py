@@ -82,7 +82,13 @@ class GlobalCaptureTest(unittest.TestCase):
     def test_template_match_draw_keeps_score_visible_at_image_edges(self):
         self.assertTrue(Tasker.set_reco_image_draws(True))
         # Above the box, below it, or inside the image when neither side has room.
-        for y, height, label_rows in [(96, 16, slice(64, 96)), (0, 16, slice(16, 48)), (0, 160, slice(0, 24))]:
+        for y, height, label_rows in [
+            (96, 16, slice(64, 96)),
+            (0, 16, slice(16, 48)),
+            # The nominal text height fits above the box, but the brackets would be clipped.
+            (17, 16, slice(33, 65)),
+            (0, 160, slice(0, 24)),
+        ]:
             with self.subTest(y=y, height=height):
                 template = numpy.full((height, 16, 3), (100, 0, 0), dtype=numpy.uint8)
                 self.assertTrue(self.resource.override_image("edge.png", template))

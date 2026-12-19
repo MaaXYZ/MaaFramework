@@ -422,11 +422,13 @@ inline void draw_box_label(cv::Mat& image, const cv::Rect& box, const std::strin
         size = cv::getTextSize(text, kFont, scale, kThickness, &baseline);
     }
     const int x = std::clamp(box.x, 0, std::max(0, image.cols - size.width));
+    // 此字体的方括号会超出 getTextSize 的字高，向上多留一半基线空间。
+    const int min_y = std::min(image.rows - 1, size.height + baseline / 2);
     int y = std::min(box.y - kGap, image.rows - baseline);
-    if (y < size.height) {
+    if (y < min_y) {
         // putText 以基线为原点。上下都放不下时，从图像顶部开始画。
         const int below = box.br().y + kGap + size.height;
-        y = below + baseline <= image.rows ? below : size.height;
+        y = below + baseline <= image.rows ? below : min_y;
     }
     cv::putText(image, text, cv::Point(x, y), kFont, scale, color, kThickness);
 }
