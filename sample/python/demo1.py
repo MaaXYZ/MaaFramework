@@ -34,8 +34,7 @@ def main():
     if args.controller == "adb":
         adb_devices = Toolkit.find_adb_devices()
         if not adb_devices:
-            print("No ADB device found.")
-            return
+            raise SystemExit("No ADB device found.")
 
         device = adb_devices[0]
         controller = AdbController(
@@ -48,8 +47,7 @@ def main():
     else:
         all_windows = Toolkit.find_desktop_windows()
         if not all_windows:
-            print("No window found.")
-            return
+            raise SystemExit("No window found.")
 
         controller = Win32Controller(
             hWnd=all_windows[0].hwnd,
@@ -58,8 +56,7 @@ def main():
         )
 
     if not controller.post_connection().wait().succeeded:
-        print("Failed to connect.")
-        return
+        raise SystemExit("Failed to connect.")
 
     # screenshot
     image = controller.post_screencap().wait().get()
@@ -86,8 +83,7 @@ def main():
     tasker.bind(resource, controller)
 
     if not tasker.inited:
-        print("Failed to init MAA.")
-        return
+        raise SystemExit("Failed to init MAA.")
 
     # just an example, use it in json
     pipeline_override = {
