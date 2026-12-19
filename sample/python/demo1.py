@@ -12,7 +12,6 @@ from maa.resource import Resource
 from maa.controller import (
     AdbController,
     Win32Controller,
-    MaaWin32ScreencapMethodEnum,
     MaaWin32InputMethodEnum,
 )
 from maa.custom_action import CustomAction
@@ -54,7 +53,6 @@ def main():
 
         controller = Win32Controller(
             hWnd=all_windows[0].hwnd,
-            screencap_method=MaaWin32ScreencapMethodEnum.FramePool,
             mouse_method=MaaWin32InputMethodEnum.PostMessage,
             keyboard_method=MaaWin32InputMethodEnum.PostMessage,
         )
