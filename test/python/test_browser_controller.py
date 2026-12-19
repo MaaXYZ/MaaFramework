@@ -14,7 +14,16 @@ from maa.define import BrowserConnection
 from maa.define import MaaBrowserConnectionModeEnum as Mode
 from maa.define import MaaBrowserInputMethodEnum as Input
 from maa.toolkit import BrowserPage, Toolkit
-from websockets.sync.server import serve
+from websockets.frames import OP_TEXT, Frame
+from websockets.sync.server import ServerConnection, serve
+
+
+class TimedConnection(ServerConnection):
+    def process_event(self, event):
+        # Timestamp on the reader thread, before the request waits in the handler's queue.
+        if isinstance(event, Frame) and event.opcode == OP_TEXT:
+            self.request_time = time.perf_counter()
+        super().process_event(event)
 
 
 class BrowserControllerTest(unittest.TestCase):
@@ -37,7 +46,10 @@ class BrowserControllerTest(unittest.TestCase):
         self.ratio = 2
 
     def start_server(self, process_request=None):
-        server = serve(self.handle, "127.0.0.1", 0, close_timeout=2, process_request=process_request)
+        server = serve(
+            self.handle, "127.0.0.1", 0, close_timeout=2, process_request=process_request,
+            create_connection=TimedConnection if self.static_page else None,
+        )
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         self.addCleanup(thread.join, 5)
@@ -72,10 +84,9 @@ class BrowserControllerTest(unittest.TestCase):
                 result = {"sessionId": "selected"}
             elif method == "Runtime.evaluate":
                 result = {"result": {"type": "object", "value": {"ratio": self.ratio, "hidden": self.hidden}}}
-            elif method == "Page.startScreencast":
-                self.screencast_started = time.monotonic()
             elif method == "Page.captureScreenshot":
-                self.screenshot_requested = time.monotonic()
+                if self.static_page:
+                    self.screenshot_requested = socket.request_time
                 # 8 by 6 pixels, RGB #f08040.
                 result = {"data": "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAEUlEQVR4nGP40OCAFTEMpAQA3e9RAVRKgsUAAAAASUVORK5CYII="}
             if self.detach:
@@ -88,6 +99,8 @@ class BrowserControllerTest(unittest.TestCase):
             reply = {"id": req["id"], "result": result}
             if "sessionId" in req:
                 reply["sessionId"] = req["sessionId"]
+            if method == "Page.startScreencast":
+                self.screencast_started = time.perf_counter()
             socket.send(json.dumps(reply))
             if method == "Page.startScreencast":
                 socket.send(json.dumps({"method": "Page.screencastFrame", "sessionId": "unrelated"}))
@@ -314,9 +327,8 @@ class BrowserControllerTest(unittest.TestCase):
     def test_static_background_capture(self):
         self.static_page = True
         self.check_background_capture()
-        # An unrelated frame must not trigger an immediate capture. The client falls back
-        # after 100 ms, even if the server thread was paused after acknowledging the command.
-        self.assertGreaterEqual(self.screenshot_requested - self.screencast_started, 0.02)
+        # Only CdpClient's 100 ms fallback should release a capture on a static page.
+        self.assertGreaterEqual(self.screenshot_requested - self.screencast_started, 0.1)
 
     def check_background_capture(self):
         self.start_server()
