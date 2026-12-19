@@ -16,6 +16,7 @@
 #include "Resource/OrtSession.h"
 
 MAA_SUPPRESS_CV_WARNINGS_BEGIN
+#include "fastdeploy/vision/ocr/ppocr/ppocr_v4.h"
 #include "fastdeploy/vision/ocr/ppocr/recognizer.h"
 MAA_SUPPRESS_CV_WARNINGS_END
 
@@ -123,6 +124,9 @@ public:
 
     bool Predict(const cv::Mat&, std::string* text, float* score) override
     {
+        if (throw_on_predict) {
+            throw Ort::Exception("recognizer device removed", ORT_RUNTIME_EXCEPTION);
+        }
         *text = "test";
         *score = 1.0f;
         return true;
@@ -130,11 +134,68 @@ public:
 
     bool BatchPredict(const std::vector<cv::Mat>& images, fastdeploy::vision::OCRResult* result) override
     {
+        if (throw_on_predict) {
+            throw Ort::Exception("batch recognizer device removed", ORT_RUNTIME_EXCEPTION);
+        }
         result->text.assign(images.size(), "test");
         result->rec_scores.assign(images.size(), 1.0f);
         return true;
     }
+
+    bool throw_on_predict = false;
 };
+
+class ThrowingPipeline final : public fastdeploy::pipeline::PPOCRv4
+{
+public:
+    using PPOCRv4::PPOCRv4;
+
+    bool Predict(const cv::Mat&, fastdeploy::vision::OCRResult*) override
+    {
+        ++calls;
+        throw Ort::Exception("detector device removed", ORT_RUNTIME_EXCEPTION);
+    }
+
+    bool BatchPredict(const std::vector<cv::Mat>&, std::vector<fastdeploy::vision::OCRResult>*) override
+    {
+        ++calls;
+        throw Ort::Exception("batch detector device removed", ORT_RUNTIME_EXCEPTION);
+    }
+
+    int calls = 0;
+};
+
+class FixedShapeSession final : public MAA_RES_NS::FastDeployOCRSession
+{
+public:
+    using FastDeployOCRSession::FastDeployOCRSession;
+
+    // Reach BatchPredict without loading a detector model just to query its input shape.
+    std::optional<cv::Size> batch_det_shape(const cv::Size& size) const override { return size; }
+};
+
+bool test_ocr_runtime_errors()
+{
+    auto detector = std::make_shared<fastdeploy::vision::ocr::DBDetector>();
+    auto recognizer = std::make_shared<StubRecognizer>(fastdeploy::Device::DIRECTML);
+    auto pipeline = std::make_shared<ThrowingPipeline>(detector.get(), recognizer.get());
+    FixedShapeSession session(detector, recognizer, pipeline);
+    const cv::Mat image(32, 32, CV_8UC3, cv::Scalar::all(255));
+
+    recognizer->throw_on_predict = true;
+    if (session.det_and_rec(image) || session.batch_det_and_rec({ image, image }) || pipeline->calls != 2 || session.rec(image)
+        || session.batch_rec({ image, image })) {
+        std::cerr << "OCR runtime exceptions must fail the prediction\n";
+        return false;
+    }
+
+    recognizer->throw_on_predict = false;
+    if (!session.rec(image) || !session.batch_rec({ image, image })) {
+        std::cerr << "OCR calls after a failed prediction did not succeed\n";
+        return false;
+    }
+    return true;
+}
 
 bool test_ocr_context()
 {
@@ -213,7 +274,7 @@ bool test_inference_context(const std::filesystem::path& testset_dir)
         return false;
     }
 
-    if (!test_ort_context(testset_dir) || !test_ocr_context() || !test_provider_context(testset_dir)) {
+    if (!test_ort_context(testset_dir) || !test_ocr_context() || !test_ocr_runtime_errors() || !test_provider_context(testset_dir)) {
         return false;
     }
     std::cout << "GPU inference context: shared lifecycle lock, backend snapshots and CPU bypass passed\n";
