@@ -161,6 +161,11 @@ bool HarmonyOSControlUnitMgr::query_device_model(const std::string& serial, std:
     return connection_.query_device_model(serial, model, timeout);
 }
 
+bool HarmonyOSControlUnitMgr::try_connect_target(const std::string& serial, std::chrono::milliseconds timeout)
+{
+    return connection_.try_connect_target(serial, timeout);
+}
+
 bool HarmonyOSControlUnitMgr::shell(const std::string& cmd, std::string& output, std::chrono::milliseconds timeout)
 {
     return connection_.run_shell(cmd, timeout, output);

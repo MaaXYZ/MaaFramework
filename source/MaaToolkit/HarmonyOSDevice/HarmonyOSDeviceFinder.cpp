@@ -1,13 +1,22 @@
 #include "HarmonyOSDeviceFinder.h"
 
 #include <algorithm>
+#include <array>
+#include <cctype>
+#include <charconv>
 #include <chrono>
+#include <cstdint>
 #include <cstdlib>
+#include <filesystem>
 #include <format>
+#include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <system_error>
 #include <unordered_set>
 #include <utility>
+#include <vector>
 
 #include "LibraryHolder/ControlUnit.h"
 #include "MaaControlUnit/ControlUnitAPI.h"
@@ -26,6 +35,16 @@ using namespace std::chrono_literals;
 constexpr std::chrono::milliseconds kDiscoveryBudget = 15s;
 constexpr std::chrono::milliseconds kListTargetsTimeout = 5s;
 constexpr std::chrono::milliseconds kModelQueryTimeout = 3s;
+constexpr std::chrono::milliseconds kEmulatorProbeBudget = 500ms;
+constexpr std::chrono::milliseconds kEmulatorTconnTimeout = 3s;
+// DevEco Studio emulators register loopback hdc targets. The two observed
+// versions (6.1.1.350 and 26.0.0.402) both used 5555; 5554/5557 cover the
+// additional legacy local targets documented for the emulator.
+constexpr std::array<std::string_view, 3> kEmulatorCandidateSerials = {
+    "127.0.0.1:5555",
+    "127.0.0.1:5554",
+    "127.0.0.1:5557",
+};
 
 std::string hdc_executable_name()
 {
@@ -80,6 +99,63 @@ std::optional<std::filesystem::path> resolve_absolute_hdc_path(const std::filesy
     return hdc_path;
 }
 
+std::string lowercase_ascii(std::string_view text)
+{
+    std::string result(text);
+    std::transform(result.begin(), result.end(), result.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+    return result;
+}
+
+bool is_emulator_process_name(std::string_view name)
+{
+    const auto lower = lowercase_ascii(name);
+    return lower == "emulator" || lower == "emulator.exe" || lower.starts_with("qemu-system");
+}
+
+bool is_huawei_emulator_path(const std::filesystem::path& path)
+{
+    const auto lower = lowercase_ascii(MAA_NS::path_to_utf8_string(path));
+    return lower.find("deveco") != std::string::npos || lower.find("huawei") != std::string::npos
+           || lower.find("harmonyos") != std::string::npos || lower.find("openharmony") != std::string::npos
+           || lower.find("command-line-tools") != std::string::npos;
+}
+
+std::vector<std::filesystem::path> find_harmonyos_emulator_process_paths()
+{
+    std::vector<std::filesystem::path> paths;
+    for (const auto& process : MAA_NS::list_processes()) {
+        if (!is_emulator_process_name(process.name)) {
+            continue;
+        }
+        auto path = MAA_NS::get_process_path(process.pid);
+        if (!path || !is_huawei_emulator_path(*path)) {
+            continue;
+        }
+        LogInfo << "HarmonyOS emulator process found" << VAR(process.pid) << VAR(process.name) << VAR(*path);
+        paths.emplace_back(std::move(*path));
+    }
+    return paths;
+}
+
+std::optional<std::filesystem::path> find_hdc_beside_emulator(const std::filesystem::path& emulator_path)
+{
+    std::error_code error;
+    auto directory = emulator_path.parent_path();
+    while (!directory.empty()) {
+        const auto candidate = directory / "sdk" / "default" / "openharmony" / "toolchains" / hdc_executable_name();
+        if (std::filesystem::is_regular_file(candidate, error) && !error) {
+            return candidate;
+        }
+        error.clear();
+        const auto parent = directory.parent_path();
+        if (parent == directory) {
+            break;
+        }
+        directory = parent;
+    }
+    return std::nullopt;
+}
+
 class HdcPathCollector
 {
 public:
@@ -124,6 +200,15 @@ public:
         add_versioned_sdk(root / "Huawei" / "Sdk" / "openharmony");
     }
 
+    void add_emulator_installations(const std::vector<std::filesystem::path>& emulator_paths)
+    {
+        for (const auto& emulator_path : emulator_paths) {
+            if (const auto hdc = find_hdc_beside_emulator(emulator_path)) {
+                add_candidate(*hdc);
+            }
+        }
+    }
+
     std::vector<std::filesystem::path> take() { return std::move(candidates_); }
 
 private:
@@ -140,6 +225,186 @@ std::chrono::milliseconds remaining_budget(std::chrono::steady_clock::time_point
     return std::min(remaining, cap);
 }
 
+std::shared_ptr<MAA_CTRL_UNIT_NS::HarmonyOSControlUnitAPI> create_discovery_unit(const std::filesystem::path& absolute_hdc_path)
+{
+    const std::string hdc_utf8 = MAA_NS::path_to_utf8_string(absolute_hdc_path);
+    auto unit = MAA_NS::HarmonyOSControlUnitLibraryHolder::create_control_unit(
+        hdc_utf8.c_str(),
+        "",
+        MaaHarmonyOSScreencapMethod_None,
+        MaaHarmonyOSInputMethod_None,
+        "{}",
+        "");
+    if (!unit) {
+        LogError << "failed to create HarmonyOS control unit for discovery" << VAR(absolute_hdc_path);
+    }
+    return unit;
+}
+
+void append_device_from_serial(
+    MAA_CTRL_UNIT_NS::HarmonyOSControlUnitAPI& unit,
+    const std::filesystem::path& absolute_hdc_path,
+    const std::string& serial,
+    std::chrono::steady_clock::time_point deadline,
+    std::unordered_set<std::string>& seen_serials,
+    std::vector<HarmonyOSDevice>& devices)
+{
+    if (!seen_serials.emplace(serial).second) {
+        LogInfo << "duplicate HarmonyOS serial skipped" << VAR(serial) << VAR(absolute_hdc_path);
+        return;
+    }
+
+    HarmonyOSDevice device {
+        .name = serial,
+        .hdc_path = absolute_hdc_path,
+        .hdc_serial = serial,
+        .screencap_methods = MaaHarmonyOSScreencapMethod_Default,
+        .input_methods = MaaHarmonyOSInputMethod_Default,
+        .config = json::object {},
+    };
+
+    const auto model_timeout = remaining_budget(deadline, kModelQueryTimeout);
+    if (model_timeout > 0ms) {
+        std::string model;
+        if (unit.query_device_model(serial, model, model_timeout) && !model.empty()) {
+            device.name = std::format("{} ({})", model, serial);
+        }
+        else {
+            LogWarn << "HarmonyOS model query failed or timed out; keeping serial as name" << VAR(absolute_hdc_path) << VAR(serial);
+        }
+    }
+    else {
+        LogWarn << "HarmonyOS discovery budget exhausted; keeping serial as name" << VAR(absolute_hdc_path) << VAR(serial);
+    }
+    devices.emplace_back(std::move(device));
+}
+
+std::optional<boost::asio::ip::tcp::endpoint> parse_tcp_target(const std::string& serial)
+{
+    const auto colon = serial.rfind(':');
+    if (colon == std::string::npos) {
+        return std::nullopt;
+    }
+
+    const std::string host = serial.substr(0, colon);
+    const std::string port_text = serial.substr(colon + 1);
+    int port = 0;
+    const auto [ptr, error] = std::from_chars(port_text.data(), port_text.data() + port_text.size(), port);
+    if (error != std::errc {} || ptr != port_text.data() + port_text.size() || port <= 0 || port > 65535) {
+        return std::nullopt;
+    }
+
+    boost::system::error_code address_error;
+    const auto address = boost::asio::ip::make_address(host, address_error);
+    if (address_error) {
+        return std::nullopt;
+    }
+    return boost::asio::ip::tcp::endpoint(address, static_cast<std::uint16_t>(port));
+}
+
+std::vector<std::string> filter_reachable_serials(const std::vector<std::string>& serials, std::chrono::milliseconds budget)
+{
+    if (serials.empty() || budget <= 0ms) {
+        return {};
+    }
+
+    boost::asio::io_context context;
+    std::vector<std::unique_ptr<boost::asio::ip::tcp::socket>> sockets;
+    std::vector<bool> reachable(serials.size(), false);
+
+    for (size_t index = 0; index < serials.size(); ++index) {
+        const auto endpoint = parse_tcp_target(serials[index]);
+        if (!endpoint) {
+            continue;
+        }
+        sockets.emplace_back(std::make_unique<boost::asio::ip::tcp::socket>(context));
+        sockets.back()->async_connect(*endpoint, [&reachable, index](const boost::system::error_code& error) {
+            reachable[index] = !error;
+        });
+    }
+
+    if (!sockets.empty()) {
+        context.run_for(budget);
+    }
+
+    std::vector<std::string> result;
+    for (size_t index = 0; index < serials.size(); ++index) {
+        if (reachable[index]) {
+            result.emplace_back(serials[index]);
+        }
+        else {
+            LogInfo << "skip unreachable HarmonyOS emulator candidate" << VAR(serials[index]);
+        }
+    }
+    return result;
+}
+
+void discover_emulator_fallback(
+    const std::filesystem::path& absolute_hdc_path,
+    std::chrono::steady_clock::time_point deadline,
+    std::unordered_set<std::string>& seen_serials,
+    std::vector<HarmonyOSDevice>& devices)
+{
+    std::vector<std::string> candidates;
+    for (const auto candidate : kEmulatorCandidateSerials) {
+        std::string serial(candidate);
+        if (!seen_serials.contains(serial)) {
+            candidates.emplace_back(std::move(serial));
+        }
+    }
+    if (candidates.empty()) {
+        return;
+    }
+
+    const auto probe_budget = remaining_budget(deadline, kEmulatorProbeBudget);
+    if (probe_budget <= 0ms) {
+        LogWarn << "HarmonyOS discovery budget exhausted before emulator port probe" << VAR(absolute_hdc_path);
+        return;
+    }
+
+    const auto reachable = filter_reachable_serials(candidates, probe_budget);
+    if (reachable.empty()) {
+        LogInfo << "no reachable HarmonyOS emulator candidate" << VAR(absolute_hdc_path);
+        return;
+    }
+
+    auto unit = create_discovery_unit(absolute_hdc_path);
+    if (!unit) {
+        return;
+    }
+
+    bool any_tconn = false;
+    for (const auto& serial : reachable) {
+        const auto tconn_timeout = remaining_budget(deadline, kEmulatorTconnTimeout);
+        if (tconn_timeout <= 0ms) {
+            LogWarn << "HarmonyOS discovery budget exhausted before emulator tconn" << VAR(absolute_hdc_path);
+            break;
+        }
+        if (unit->try_connect_target(serial, tconn_timeout)) {
+            any_tconn = true;
+        }
+    }
+    if (!any_tconn) {
+        LogInfo << "no HarmonyOS emulator tconn attempt succeeded" << VAR(absolute_hdc_path);
+        return;
+    }
+
+    const auto list_timeout = remaining_budget(deadline, kListTargetsTimeout);
+    if (list_timeout <= 0ms) {
+        LogWarn << "HarmonyOS discovery budget exhausted before emulator relist" << VAR(absolute_hdc_path);
+        return;
+    }
+
+    std::vector<std::string> serials;
+    if (!unit->find_device(serials, list_timeout)) {
+        LogWarn << "failed to list targets after emulator tconn" << VAR(absolute_hdc_path);
+        return;
+    }
+    for (const auto& serial : serials) {
+        append_device_from_serial(*unit, absolute_hdc_path, serial, deadline, seen_serials, devices);
+    }
+}
+
 bool discover_with_hdc(
     const std::filesystem::path& absolute_hdc_path,
     std::chrono::steady_clock::time_point deadline,
@@ -152,16 +417,8 @@ bool discover_with_hdc(
         return false;
     }
 
-    const std::string hdc_utf8 = MAA_NS::path_to_utf8_string(absolute_hdc_path);
-    auto unit = MAA_NS::HarmonyOSControlUnitLibraryHolder::create_control_unit(
-        hdc_utf8.c_str(),
-        "",
-        MaaHarmonyOSScreencapMethod_None,
-        MaaHarmonyOSInputMethod_None,
-        "{}",
-        "");
+    auto unit = create_discovery_unit(absolute_hdc_path);
     if (!unit) {
-        LogError << "failed to create HarmonyOS control unit for discovery" << VAR(absolute_hdc_path);
         return false;
     }
 
@@ -171,36 +428,8 @@ bool discover_with_hdc(
         return false;
     }
 
-    devices.reserve(devices.size() + serials.size());
     for (const auto& serial : serials) {
-        if (!seen_serials.emplace(serial).second) {
-            LogInfo << "duplicate HarmonyOS serial skipped" << VAR(serial) << VAR(absolute_hdc_path);
-            continue;
-        }
-
-        HarmonyOSDevice device {
-            .name = serial,
-            .hdc_path = absolute_hdc_path,
-            .hdc_serial = serial,
-            .screencap_methods = MaaHarmonyOSScreencapMethod_Default,
-            .input_methods = MaaHarmonyOSInputMethod_Default,
-            .config = json::object { },
-        };
-
-        const auto model_timeout = remaining_budget(deadline, kModelQueryTimeout);
-        if (model_timeout > 0ms) {
-            std::string model;
-            if (unit->query_device_model(serial, model, model_timeout) && !model.empty()) {
-                device.name = std::format("{} ({})", model, serial);
-            }
-            else {
-                LogWarn << "HarmonyOS model query failed or timed out; keeping serial as name" << VAR(absolute_hdc_path) << VAR(serial);
-            }
-        }
-        else {
-            LogWarn << "HarmonyOS discovery budget exhausted; keeping serial as name" << VAR(absolute_hdc_path) << VAR(serial);
-        }
-        devices.emplace_back(std::move(device));
+        append_device_from_serial(*unit, absolute_hdc_path, serial, deadline, seen_serials, devices);
     }
 
     return true;
@@ -208,7 +437,7 @@ bool discover_with_hdc(
 
 } // namespace
 
-std::vector<std::filesystem::path> HarmonyOSDeviceFinder::search_hdc_paths()
+std::vector<std::filesystem::path> HarmonyOSDeviceFinder::search_hdc_paths(const std::vector<std::filesystem::path>& emulator_paths)
 {
     HdcPathCollector collector;
 
@@ -223,6 +452,11 @@ std::vector<std::filesystem::path> HarmonyOSDeviceFinder::search_hdc_paths()
         collector.add_candidate(on_path);
     }
 #endif
+
+    // A running emulator tells us exactly which DevEco installation owns it.
+    // Derive its bundled hdc without turning this into general versioned path
+    // discovery (which remains T32's responsibility).
+    collector.add_emulator_installations(emulator_paths);
 
 #ifdef _WIN32
     if (const auto local_app_data = environment_path("LOCALAPPDATA")) {
@@ -259,6 +493,12 @@ HarmonyOSDeviceFinder::Discovery HarmonyOSDeviceFinder::find_specified(const std
     const auto deadline = std::chrono::steady_clock::now() + kDiscoveryBudget;
     std::unordered_set<std::string> seen_serials;
     discovery.found = discover_with_hdc(*absolute_path, deadline, seen_serials, discovery.devices);
+    if (discovery.found) {
+        const auto emulator_paths = find_harmonyos_emulator_process_paths();
+        if (!emulator_paths.empty()) {
+            discover_emulator_fallback(*absolute_path, deadline, seen_serials, discovery.devices);
+        }
+    }
     return discovery;
 }
 
@@ -266,7 +506,9 @@ HarmonyOSDeviceFinder::Discovery HarmonyOSDeviceFinder::find()
 {
     Discovery discovery;
 
-    const auto candidates = search_hdc_paths();
+    const auto deadline = std::chrono::steady_clock::now() + kDiscoveryBudget;
+    const auto emulator_paths = find_harmonyos_emulator_process_paths();
+    const auto candidates = search_hdc_paths(emulator_paths);
     if (candidates.empty()) {
         LogWarn << "no hdc executable found in PATH or known SDK locations";
         return discovery;
@@ -275,9 +517,9 @@ HarmonyOSDeviceFinder::Discovery HarmonyOSDeviceFinder::find()
     // Different SDK installations can point at the same HDC server. Enumerate
     // every working candidate within a single shared budget and keep the first
     // occurrence of each serial.
-    const auto deadline = std::chrono::steady_clock::now() + kDiscoveryBudget;
     std::unordered_set<std::string> seen_serials;
     bool any_hdc_worked = false;
+    std::optional<std::filesystem::path> working_hdc_path;
     for (const auto& hdc_path : candidates) {
         if (remaining_budget(deadline, kListTargetsTimeout) <= 0ms) {
             LogWarn << "HarmonyOS discovery budget exhausted; stopping candidate scan" << VAR(candidates.size());
@@ -285,7 +527,14 @@ HarmonyOSDeviceFinder::Discovery HarmonyOSDeviceFinder::find()
         }
         if (discover_with_hdc(hdc_path, deadline, seen_serials, discovery.devices)) {
             any_hdc_worked = true;
+            if (!working_hdc_path) {
+                working_hdc_path = hdc_path;
+            }
         }
+    }
+
+    if (any_hdc_worked && working_hdc_path && !emulator_paths.empty()) {
+        discover_emulator_fallback(*working_hdc_path, deadline, seen_serials, discovery.devices);
     }
 
     discovery.found = any_hdc_worked;

@@ -283,4 +283,19 @@ bool HdcConnection::query_device_model(const std::string& serial, std::string& m
     return true;
 }
 
+bool HdcConnection::try_connect_target(const std::string& serial, std::chrono::milliseconds timeout) const
+{
+    if (serial.empty() || timeout <= 0ms) {
+        LogWarn << "hdc tconn skipped" << VAR(serial) << VAR(timeout);
+        return false;
+    }
+
+    std::string output;
+    const bool ran = process_.run({ "tconn", serial }, timeout, output);
+    // hdc tconn has historically returned exit code 0 even when the connection
+    // fails. The caller must confirm recovery with a subsequent list targets.
+    LogInfo << "hdc tconn" << VAR(serial) << VAR(timeout) << VAR(ran) << VAR(hdc_output::summarize_for_log(output));
+    return ran;
+}
+
 MAA_CTRL_UNIT_NS_END
