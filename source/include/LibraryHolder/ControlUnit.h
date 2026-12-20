@@ -143,6 +143,8 @@ public:
         MaaHarmonyOSInputMethod input_methods,
         const char* config,
         const char* agent_path);
+    static bool
+        try_connect_target(const std::shared_ptr<MAA_CTRL_UNIT_NS::HarmonyOSControlUnitAPI>& unit, const char* serial, int64_t timeout_ms);
 
 private:
     inline static const std::filesystem::path libname_ = MAA_NS::path("MaaHarmonyOSControlUnit");

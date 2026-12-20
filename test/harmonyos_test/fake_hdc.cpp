@@ -731,6 +731,46 @@ int run_shell(const std::filesystem::path& root, std::string_view scenario, std:
     return 64;
 }
 
+struct ScenarioOverride
+{
+    std::string scenario;
+    std::filesystem::path root;
+};
+
+std::optional<ScenarioOverride> read_scenario_override(const std::string& argv0)
+{
+    if (argv0.empty()) {
+        return std::nullopt;
+    }
+
+    std::error_code error;
+    auto executable = MAA_NS::path(argv0);
+    if (!executable.is_absolute()) {
+        executable = std::filesystem::absolute(executable, error);
+        if (error) {
+            return std::nullopt;
+        }
+    }
+
+    std::ifstream input(executable.parent_path() / "fake-hdc-scenario.txt", std::ios::binary);
+    if (!input) {
+        return std::nullopt;
+    }
+
+    std::string scenario;
+    std::string root;
+    if (!std::getline(input, scenario) || !std::getline(input, root)) {
+        return std::nullopt;
+    }
+    if (!scenario.empty() && scenario.back() == '\r') {
+        scenario.pop_back();
+    }
+    if (!root.empty() && root.back() == '\r') {
+        root.pop_back();
+    }
+    return ScenarioOverride { .scenario = std::move(scenario), .root = MAA_NS::path(root) };
+}
+
 int fake_main(const std::vector<std::string>& argv)
 {
     if (argv.size() == 3 && argv[1] == "--hold-stdout-ms") {
@@ -743,8 +783,9 @@ int fake_main(const std::vector<std::string>& argv)
         return 65;
     }
 #endif
-    const std::string scenario = environment("MAA_FAKE_HDC_SCENARIO");
-    const auto root = MAA_NS::path(environment("MAA_FAKE_HDC_ROOT"));
+    const auto override = read_scenario_override(argv.empty() ? std::string() : argv.front());
+    const std::string scenario = override ? override->scenario : environment("MAA_FAKE_HDC_SCENARIO");
+    const auto root = override ? override->root : MAA_NS::path(environment("MAA_FAKE_HDC_ROOT"));
     if (scenario.empty() || std::ranges::find(kScenarios, scenario) == kScenarios.end() || root.empty() || !root.is_absolute()
         || root.filename() != MAA_NS::path(scenario)) {
         std::cerr << "fake hdc requires a known scenario and its absolute sandbox\n";
