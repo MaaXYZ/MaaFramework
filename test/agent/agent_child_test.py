@@ -528,6 +528,12 @@ for custom_decorator in [AgentServer.custom_recognition, AgentServer.custom_acti
         assert str(error) == "Custom name must not be empty"
 
 
+@AgentServer.custom_action("FailingAction")
+class FailingAction(CustomAction):
+    def run(self, context, argv):
+        return CustomAction.RunResult(success=False)
+
+
 # ============================================================================
 # Event Sink 装饰器方式注册
 # ============================================================================
@@ -555,6 +561,10 @@ class MyCtrlSink(ControllerEventSink):
 class MyTaskerSink(TaskerEventSink):
     def on_raw_notification(self, tasker, msg: str, details: dict):
         record_sink_event("tasker")
+        if msg == "Tasker.Task.Failed":
+            task_id = details.get("task_id")
+            assert task_id is not None, "Tasker.Task.Failed should include task_id"
+            record_sink_event(f"tasker_failed:{task_id}")
         print(f"[TaskerSink] msg: {msg}")
 
 

@@ -1,7 +1,9 @@
 #include <array>
 #include <chrono>
+#include <fstream>
 #include <iostream>
 #include <string>
+#include <thread>
 #include <utility>
 
 #include <meojson/json.hpp>
@@ -107,7 +109,7 @@ int serve_inactive_response_id(zmq::socket_t& socket, const json::value& startup
 
 int main(int argc, char** argv)
 {
-    if (argc != 3) {
+    if (argc != 3 && argc != 4) {
         return 1;
     }
 
@@ -148,12 +150,30 @@ int main(int argc, char** argv)
             return 4;
         }
     }
+    else if (mode == "drop-shutdown-response") {
+        MAA_AGENT_NS::StartUpResponse response;
+        if (!send(socket, response)) {
+            return 4;
+        }
+    }
     else if (mode != "drop-startup-response") {
         return 5;
     }
 
     if (!receive(socket, message) || !message.is<MAA_AGENT_NS::ShutDownRequest>()) {
         return 6;
+    }
+
+    if (mode == "drop-shutdown-response") {
+        if (argc == 4) {
+            std::ofstream marker(argv[3], std::ios::binary);
+            marker << "received";
+        }
+        // 保持进程存活且不回包，让 client 必须等到握手截止时间
+        // Stay alive without replying so the client must hit its handshake deadline
+        for (;;) {
+            std::this_thread::sleep_for(std::chrono::seconds(1));
+        }
     }
 
     return 0;

@@ -13,6 +13,7 @@ import socket
 import sys
 import subprocess
 import time
+from typing import Optional
 
 if len(sys.argv) < 3:
     print("Usage: python agent_tcp_main_test.py <binding_dir> <install_dir>")
@@ -38,6 +39,7 @@ from maa.custom_action import CustomAction
 from agent_test_utils import (
     CONNECT_TIMEOUT_MS,
     create_marker_path,
+    register_host_tasker_sink,
     run_connected_agent_test,
     run_custom_recognition,
     start_agent_server,
@@ -50,11 +52,16 @@ class ConflictingAction(CustomAction):
         return True
 
 
-def start_fault_server(mode: str, socket_id: str) -> subprocess.Popen:
+def start_fault_server(
+    mode: str, socket_id: str, marker_file: Optional[Path] = None
+) -> subprocess.Popen:
     executable_name = "AgentFaultServer.exe" if sys.platform == "win32" else "AgentFaultServer"
     executable = install_dir / "bin" / executable_name
+    command = [str(executable), mode, socket_id]
+    if marker_file is not None:
+        command.append(str(marker_file))
     child_process = subprocess.Popen(
-        [str(executable), mode, socket_id],
+        command,
         stdout=subprocess.PIPE,
         text=True,
     )
@@ -108,6 +115,36 @@ def run_inactive_response_id_test(agent: AgentClient, socket_id: str, tasker: Ta
             f"inactive-response-id server exited with {child_process.returncode}"
         )
     finally:
+        if child_process.poll() is None:
+            child_process.terminate()
+            child_process.wait(timeout=10)
+        assert agent.set_timeout(-1)
+
+
+SHUTDOWN_HANDSHAKE_TIMEOUT_SECONDS = 5.0
+SHUTDOWN_HANDSHAKE_TIME_LIMIT = 7.0
+
+
+def run_shutdown_no_response_test(agent: AgentClient, socket_id: str):
+    # 对端收到 ShutDownRequest 但不回包：发送与等待响应必须共用同一个截止时间
+    # The peer receives ShutDownRequest but never replies: sending and waiting for the response must share one deadline
+    marker_file = create_marker_path("shutdown-received")
+    child_process = start_fault_server("drop-shutdown-response", socket_id, marker_file)
+
+    try:
+        assert agent.set_timeout(CONNECT_TIMEOUT_MS)
+        assert agent.connect(), "connect should succeed in drop-shutdown-response mode"
+        assert agent.set_timeout(-1)
+        started_at = time.monotonic()
+        assert agent.disconnect()
+        elapsed = time.monotonic() - started_at
+        assert marker_file.exists(), "fault server did not receive ShutDownRequest"
+        assert SHUTDOWN_HANDSHAKE_TIMEOUT_SECONDS - 1.0 <= elapsed < SHUTDOWN_HANDSHAKE_TIME_LIMIT, (
+            f"disconnect handshake should wait for its 5s deadline, took {elapsed:.2f}s"
+        )
+        assert not agent.connected
+    finally:
+        marker_file.unlink(missing_ok=True)
         if child_process.poll() is None:
             child_process.terminate()
             child_process.wait(timeout=10)
@@ -176,6 +213,7 @@ def run_tcp_flow(
     print("agent.bind(resource) succeeded")
 
     # 测试 register_sink
+    register_host_tasker_sink(tasker)
     if not agent.register_sink(resource, dbg_controller, tasker):
         print("failed to register sink")
         exit(1)
@@ -192,6 +230,7 @@ def run_tcp_flow(
         finally:
             assert resource.unregister_custom_action("FaultConflict")
         run_inactive_response_id_test(agent, socket_id, tasker)
+        run_shutdown_no_response_test(agent, socket_id)
         # disconnect 会清掉 sink，后续流程还要校验事件转发
         assert agent.register_sink(resource, dbg_controller, tasker)
 
