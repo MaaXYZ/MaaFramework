@@ -3,6 +3,7 @@
 #include <chrono>
 #include <functional>
 #include <memory>
+#include <optional>
 
 #include "MaaAgent/Transceiver.h"
 
@@ -47,7 +48,7 @@ protected:
 
 private:
     void configure_pair_socket() override;
-    bool poll(zmq::pollitem_t& pollitem) override;
+    bool poll(zmq::pollitem_t& pollitem, std::optional<Clock::time_point> deadline = std::nullopt) override;
 
     bool handle_inserted_request(const json::value&) override { return false; }
 

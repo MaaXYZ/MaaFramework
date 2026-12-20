@@ -44,8 +44,12 @@ void AgentServer::shut_down()
 {
     LogFunc << VAR(ipc_addr_);
 
+    // 先置停止标志再等锁：另一线程可能正持锁 join，消息线程需要先被唤醒才能让 join 返回
+    // Clear the stop flag before waiting for the mutex: another thread may hold it in join(),
+    // and the message thread must be woken first for that join to return
     msg_loop_running_ = false;
 
+    std::lock_guard lock(msg_thread_mutex_);
     if (msg_thread_.joinable()) {
         msg_thread_.join();
     }
@@ -58,6 +62,7 @@ void AgentServer::join()
 {
     LogFunc << VAR(ipc_addr_);
 
+    std::lock_guard lock(msg_thread_mutex_);
     if (!msg_thread_.joinable()) {
         LogError << "msg_thread is not joinable";
         return;
@@ -70,12 +75,18 @@ void AgentServer::detach()
 {
     LogFunc << VAR(ipc_addr_);
 
+    std::lock_guard lock(msg_thread_mutex_);
     if (!msg_thread_.joinable()) {
         LogError << "msg_thread is not joinable";
         return;
     }
 
     msg_thread_.detach();
+}
+
+bool AgentServer::should_stop_waiting() const
+{
+    return !msg_loop_running_.load();
 }
 
 bool AgentServer::register_custom_recognition(const std::string& name, MaaCustomRecognitionCallback recognition, void* trans_arg)
@@ -303,9 +314,11 @@ bool AgentServer::handle_shut_down_request(const json::value& j)
 
     LogInfo << VAR(ipc_addr_);
 
-    msg_loop_running_ = false;
-
+    // 先回复再置停止标志：poll() 会检查该标志，先置位会中断响应发送
+    // Reply before setting the stop flag: poll() checks it, so setting it first would abort the response
     send(ShutDownResponse { });
+
+    msg_loop_running_ = false;
 
     return true;
 }
@@ -386,6 +399,9 @@ void AgentServer::request_msg_loop()
     while (msg_loop_running_) {
         auto msg_opt = recv();
         if (!msg_opt) {
+            if (!msg_loop_running_) {
+                return;
+            }
             LogError << "failed to recv msg" << VAR(ipc_addr_);
             return;
         }

@@ -18,6 +18,9 @@ MAA_AGENT_CLIENT_NS_BEGIN
 namespace
 {
 constexpr std::chrono::milliseconds kShutdownSocketLinger { 200 };
+// 关闭握手用统一截止时间约束发送与等待响应，避免对端可写但不回包时无限等待
+// Bound both sending the shutdown request and waiting for its response with one shared deadline
+constexpr std::chrono::milliseconds kShutdownHandshakeTimeout { 5000 };
 }
 
 AgentClient::AgentClient(const std::string& identifier)
@@ -254,13 +257,14 @@ bool AgentClient::shutdown_remote_session(ShutdownMode mode)
     }
 
     bool shutdown_queued = false;
-    if (alive()) {
-        if (mode == ShutdownMode::WaitForResponse) {
-            send_and_recv<ShutDownResponse>(ShutDownRequest { });
-        }
-        else {
-            shutdown_queued = send_no_wait(ShutDownRequest { });
-        }
+    if (mode == ShutdownMode::WaitForResponse) {
+        // 不先探活，直接发送关闭请求；发送与等待响应共享同一个截止时间
+        // Skip the liveness probe and send the shutdown request directly; sending and waiting share one deadline
+        const auto deadline = Clock::now() + kShutdownHandshakeTimeout;
+        send_and_recv<ShutDownResponse>(ShutDownRequest { }, deadline);
+    }
+    else if (alive()) {
+        shutdown_queued = send_no_wait(ShutDownRequest { });
     }
 
     remote_session_may_have_started_ = false;
