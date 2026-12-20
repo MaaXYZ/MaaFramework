@@ -112,12 +112,19 @@ bool is_emulator_process_name(std::string_view name)
     return lower == "emulator" || lower == "emulator.exe" || lower.starts_with("qemu-system");
 }
 
+std::optional<std::filesystem::path> find_hdc_beside_emulator(const std::filesystem::path& emulator_path);
+
 bool is_huawei_emulator_path(const std::filesystem::path& path)
 {
     const auto lower = lowercase_ascii(MAA_NS::path_to_utf8_string(path));
-    return lower.find("deveco") != std::string::npos || lower.find("huawei") != std::string::npos
-           || lower.find("harmonyos") != std::string::npos || lower.find("openharmony") != std::string::npos
-           || lower.find("command-line-tools") != std::string::npos;
+    if (lower.find("deveco") != std::string::npos || lower.find("huawei") != std::string::npos
+        || lower.find("harmonyos") != std::string::npos || lower.find("openharmony") != std::string::npos) {
+        return true;
+    }
+    // HarmonyOS Command Line Tools often live under a generic
+    // "command-line-tools" directory that is also used by other SDKs. Require
+    // the HarmonyOS hdc layout before treating it as an emulator.
+    return lower.find("command-line-tools") != std::string::npos && find_hdc_beside_emulator(path).has_value();
 }
 
 std::vector<std::filesystem::path> find_harmonyos_emulator_process_paths()
@@ -215,6 +222,13 @@ private:
     std::vector<std::filesystem::path> candidates_;
     std::unordered_set<std::string> seen_;
 };
+
+std::vector<std::filesystem::path> find_emulator_hdc_paths(const std::vector<std::filesystem::path>& emulator_paths)
+{
+    HdcPathCollector collector;
+    collector.add_emulator_installations(emulator_paths);
+    return collector.take();
+}
 
 std::chrono::milliseconds remaining_budget(std::chrono::steady_clock::time_point deadline, std::chrono::milliseconds cap)
 {
@@ -380,7 +394,7 @@ void discover_emulator_fallback(
             LogWarn << "HarmonyOS discovery budget exhausted before emulator tconn" << VAR(absolute_hdc_path);
             break;
         }
-        if (unit->try_connect_target(serial, tconn_timeout)) {
+        if (MAA_NS::HarmonyOSControlUnitLibraryHolder::try_connect_target(unit, serial.c_str(), tconn_timeout.count())) {
             any_tconn = true;
         }
     }
@@ -519,7 +533,7 @@ HarmonyOSDeviceFinder::Discovery HarmonyOSDeviceFinder::find()
     // occurrence of each serial.
     std::unordered_set<std::string> seen_serials;
     bool any_hdc_worked = false;
-    std::optional<std::filesystem::path> working_hdc_path;
+    std::vector<std::filesystem::path> working_hdc_paths;
     for (const auto& hdc_path : candidates) {
         if (remaining_budget(deadline, kListTargetsTimeout) <= 0ms) {
             LogWarn << "HarmonyOS discovery budget exhausted; stopping candidate scan" << VAR(candidates.size());
@@ -527,14 +541,32 @@ HarmonyOSDeviceFinder::Discovery HarmonyOSDeviceFinder::find()
         }
         if (discover_with_hdc(hdc_path, deadline, seen_serials, discovery.devices)) {
             any_hdc_worked = true;
-            if (!working_hdc_path) {
-                working_hdc_path = hdc_path;
-            }
+            working_hdc_paths.emplace_back(hdc_path);
         }
     }
 
-    if (any_hdc_worked && working_hdc_path && !emulator_paths.empty()) {
-        discover_emulator_fallback(*working_hdc_path, deadline, seen_serials, discovery.devices);
+    if (any_hdc_worked && !emulator_paths.empty()) {
+        // Recovery must use the hdc that belongs to the running emulator first;
+        // an earlier PATH or SDK candidate may list unrelated devices but fail
+        // to connect the emulator. Fall back to other working candidates only
+        // after that, still within the shared deadline.
+        auto recovery_paths = find_emulator_hdc_paths(emulator_paths);
+        std::unordered_set<std::string> queued_paths;
+        for (const auto& path : recovery_paths) {
+            queued_paths.emplace(MAA_NS::path_to_utf8_string(path));
+        }
+        for (const auto& path : working_hdc_paths) {
+            if (queued_paths.emplace(MAA_NS::path_to_utf8_string(path)).second) {
+                recovery_paths.emplace_back(path);
+            }
+        }
+        for (const auto& hdc_path : recovery_paths) {
+            if (remaining_budget(deadline, kListTargetsTimeout) <= 0ms) {
+                LogWarn << "HarmonyOS discovery budget exhausted; stopping emulator recovery" << VAR(recovery_paths.size());
+                break;
+            }
+            discover_emulator_fallback(hdc_path, deadline, seen_serials, discovery.devices);
+        }
     }
 
     discovery.found = any_hdc_worked;
