@@ -30,7 +30,7 @@ public:
     static Discovery find_specified(const std::filesystem::path& hdc_path);
 
 private:
-    static std::vector<std::filesystem::path> search_hdc_paths();
+    static std::vector<std::filesystem::path> search_hdc_paths(const std::vector<std::filesystem::path>& emulator_paths);
 };
 
 MAA_TOOLKIT_NS_END
