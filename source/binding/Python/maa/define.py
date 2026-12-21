@@ -336,6 +336,7 @@ class MaaInferenceExecutionProviderEnum(IntEnum):
     # Loads `<model stem>.ncnn.param/.ncnn.bin/.ncnn.json`, no fallback to onnxruntime.
     # Runs in fp32 by default, fp16 can be enabled per model in the "options" of the .ncnn.json.
     NCNN = 6
+    OpenVINO = 7
 
 
 class MaaResOptionEnum(IntEnum):

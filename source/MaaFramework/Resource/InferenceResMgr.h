@@ -32,6 +32,7 @@ public:
     bool use_directml(int device_id);
     bool use_coreml(uint32_t coreml_flag);
     bool use_webgpu(int device_id);
+    bool use_openvino(bool npu);
     // returns false if MaaFW is built without NCNN
     bool use_ncnn();
 
@@ -50,7 +51,6 @@ private:
         const std::vector<std::filesystem::path>& roots);
     MAA_VISION_NS::InferenceSessionPtr load(const std::string& name, const std::vector<std::filesystem::path>& roots);
     MAA_VISION_NS::InferenceSessionPtr load_ort(const std::filesystem::path& path);
-    bool sessions_loaded() const;
     bool can_switch_to(MAA_VISION_NS::InferenceEngine engine) const;
 
     std::vector<std::filesystem::path> classifier_roots_;
@@ -64,6 +64,7 @@ private:
     Ort::Env env_ = Ort::Env(ORT_LOGGING_LEVEL_FATAL, "MaaFW");
     InferenceContext context_;
     Ort::SessionOptions options_;
+    bool openvino_ = false;
     Ort::MemoryInfo memory_info_;
 
     mutable std::mutex mutex_;

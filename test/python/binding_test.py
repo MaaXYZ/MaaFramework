@@ -52,6 +52,7 @@ from maa.custom_recognition import CustomRecognition
 from maa.buffer import ImageBuffer
 from maa.define import (
     LoggingLevelEnum,
+    MaaInferenceDeviceEnum,
     MaaWin32InputMethodEnum,
     MaaBool,
     MaaControllerHandle,
@@ -277,6 +278,8 @@ def test_resource_api():
     r1 = Resource()
     r1.use_directml()
     r1.use_webgpu()
+    assert r1.use_openvino()
+    assert r1.use_openvino(0)
     r1.use_coreml()
     r1.use_auto_ep()
     r1.use_cpu()
@@ -1185,14 +1188,25 @@ def test_background_managed_keys_api():
 def test_win32_relative_move():
     print("\n=== test_win32_relative_move ===")
 
+    if os.environ.get("MAA_TEST_WIN32_RELATIVE_MOVE") != "1":
+        print("  SKIP: set MAA_TEST_WIN32_RELATIVE_MOVE=1 with an approved target window")
+        return
+
     desktop_windows = Toolkit.find_desktop_windows()
     if not desktop_windows:
         print("  SKIP: no desktop windows found")
         return
 
+    # Hidden and unnamed desktop windows are frequently returned by the OS but
+    # are not stable targets for input regression tests.
+    target_candidates = [window for window in desktop_windows if window.hwnd and window.window_name]
+    if not target_candidates:
+        print("  SKIP: no named desktop window available")
+        return
+
     controller = None
     target_window = None
-    for window in desktop_windows:
+    for window in target_candidates:
         try:
             controller = Win32Controller(window.hwnd)
             target_window = window
@@ -1201,7 +1215,7 @@ def test_win32_relative_move():
             continue
 
     if controller is None or target_window is None:
-        print("  SKIP: failed to create Win32 controller")
+        print("  SKIP: failed to create Win32 controller for named desktop windows")
         return
 
     ret = controller.post_connection().wait().succeeded
@@ -1303,10 +1317,11 @@ def test_binding_init_thread_safety():
         """
     )
 
+    python_path = os.pathsep.join(filter(None, (str(binding_dir), os.environ.get("PYTHONPATH"))))
     env = dict(
         os.environ,
         MAAFW_BINARY_PATH=str(install_dir / "bin"),
-        PYTHONPATH=str(binding_dir),
+        PYTHONPATH=python_path,
     )
 
     # 竞态是概率性的（单次命中率约 95%），重复几次把漏报压到千分之一以下
@@ -1511,7 +1526,7 @@ def test_tasker_clear_cache():
     print("  PASS: clear_cache preserves live jobs, callbacks and trimmed task details")
 
 
-def test_neural_network_cache():
+def test_neural_network_cache(openvino_device: Optional[int] = None):
     """Exercise cache sharing and lifetime through real pipeline execution (#1504)."""
     import shutil
     import tempfile
@@ -1547,7 +1562,10 @@ def test_neural_network_cache():
             shutil.copyfile(models / f"{source}.onnx", model_dir / "test.onnx")
 
         resource = Resource()
-        assert resource.use_cpu()
+        if openvino_device is None:
+            assert resource.use_cpu()
+        else:
+            assert resource.use_openvino(openvino_device)
         assert resource.post_bundle(bundle).wait().succeeded
         controller = FrameController()
         controller.set_screenshot_use_raw_size(True)
@@ -1672,6 +1690,7 @@ if __name__ == "__main__":
     test_runtime_event_bindings()
     test_tasker_clear_cache()
     test_neural_network_cache()
+    test_neural_network_cache(MaaInferenceDeviceEnum.CPU)
 
     print("\n" + "=" * 50)
     print("All binding tests passed!")

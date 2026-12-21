@@ -454,6 +454,8 @@ CustomActionSession ResourceMgr::custom_action(const std::string& name) const
 
 const std::unordered_set<MaaInferenceExecutionProvider>& ResourceMgr::available_providers()
 {
+    static std::mutex mutex;
+    std::scoped_lock lock(mutex);
     static std::unordered_set<MaaInferenceExecutionProvider> s_provider_cache;
     if (!s_provider_cache.empty()) {
         return s_provider_cache;
@@ -482,6 +484,9 @@ const std::unordered_set<MaaInferenceExecutionProvider>& ResourceMgr::available_
         }
         else if (name == "CUDAExecutionProvider") {
             s_provider_cache.emplace(MaaInferenceExecutionProvider_CUDA);
+        }
+        else if (name == "OpenVINOExecutionProvider") {
+            s_provider_cache.emplace(MaaInferenceExecutionProvider_OpenVINO);
         }
         else if (name == "WebGpuExecutionProvider") {
             s_provider_cache.emplace(MaaInferenceExecutionProvider_WebGPU);
@@ -568,6 +573,9 @@ bool ResourceMgr::check_and_set_inference_device()
     if (inference_ep_ == MaaInferenceExecutionProvider_NCNN) {
         // MaaInferenceDevice_CPU / Auto -> NCNN CPU
         ret = use_ncnn();
+    }
+    else if (inference_ep_ == MaaInferenceExecutionProvider_OpenVINO) {
+        ret = use_openvino();
     }
     else if (inference_device_ == MaaInferenceDevice_CPU) {
         ret = use_cpu();
@@ -770,6 +778,21 @@ bool ResourceMgr::use_webgpu()
         return false;
     }
     return ocr_res_.use_webgpu(device_id);
+}
+
+bool ResourceMgr::use_openvino()
+{
+    if (!available_providers().contains(MaaInferenceExecutionProvider_OpenVINO)) {
+        LogWarn << "ONNX Runtime does not provide OpenVINO";
+        return false;
+    }
+    if (inference_device_ != MaaInferenceDevice_CPU && inference_device_ != MaaInferenceDevice_Auto
+        && inference_device_ != MaaInferenceDevice_0) {
+        LogWarn << "Unsupported OpenVINO device" << VAR(inference_device_);
+        return false;
+    }
+
+    return inference_res_.use_openvino(inference_device_ != MaaInferenceDevice_CPU) && ocr_res_.use_openvino();
 }
 
 bool ResourceMgr::use_ncnn()

@@ -1,6 +1,7 @@
 #include "OCRResMgr.h"
 
 #include <filesystem>
+#include <onnxruntime/onnxruntime_cxx_api.h>
 #include <ranges>
 
 #include "FastDeployOCRSession.h"
@@ -23,11 +24,19 @@ OCRResMgr::OCRResMgr()
     rec_option_.UseOrtBackend();
 }
 
+void OCRResMgr::reset_ort_options()
+{
+    use_ncnn_ = false;
+    det_option_.ort_option.configure_session_callback = nullptr;
+    rec_option_.ort_option.configure_session_callback = nullptr;
+}
+
 bool OCRResMgr::use_cpu()
 {
+    std::unique_lock lock(session_mutex_);
     LogInfo;
 
-    use_ncnn_ = false;
+    reset_ort_options();
 
     det_option_.UseCpu();
     rec_option_.UseCpu();
@@ -39,9 +48,10 @@ bool OCRResMgr::use_cpu()
 
 bool OCRResMgr::use_cuda(int device_id)
 {
+    std::unique_lock lock(session_mutex_);
     LogInfo << VAR(device_id);
 
-    use_ncnn_ = false;
+    reset_ort_options();
 
     det_option_.UseCuda(device_id);
     rec_option_.UseCuda(device_id);
@@ -50,20 +60,44 @@ bool OCRResMgr::use_cuda(int device_id)
 
 bool OCRResMgr::use_directml(int device_id)
 {
+    std::unique_lock lock(session_mutex_);
     LogInfo << VAR(device_id);
 
-    use_ncnn_ = false;
+    reset_ort_options();
 
     det_option_.UseDirectML(device_id);
     rec_option_.UseDirectML(device_id);
     return true;
 }
 
+bool OCRResMgr::use_openvino()
+{
+    std::unique_lock lock(session_mutex_);
+    reset_ort_options();
+    // OCR input sizes change per image. Keep dynamic shapes on the CPU plugin.
+    for (auto* option : { &det_option_, &rec_option_ }) {
+        option->UseCpu();
+        option->ort_option.configure_session_callback = [](OrtSessionOptions* raw, void*) {
+            try {
+                Ort::UnownedSessionOptions options(raw);
+                options.SetIntraOpNumThreads(4);
+                options.AppendExecutionProvider_OpenVINO_V2({ { "device_type", "CPU" }, { "disable_dynamic_shapes", "false" } });
+            }
+            catch (const Ort::Exception& e) {
+                LogWarn << "OpenVINO OCR unavailable, using CPU" << e.what();
+            }
+            return true;
+        };
+    }
+    return true;
+}
+
 bool OCRResMgr::use_webgpu(int device_id)
 {
+    std::unique_lock lock(session_mutex_);
     LogInfo << VAR(device_id);
 
-    use_ncnn_ = false;
+    reset_ort_options();
 
     det_option_.UseWebGPU(device_id);
     rec_option_.UseWebGPU(device_id);
@@ -72,6 +106,7 @@ bool OCRResMgr::use_webgpu(int device_id)
 
 bool OCRResMgr::use_ncnn()
 {
+    std::unique_lock lock(session_mutex_);
     LogInfo;
 
 #ifdef MAA_WITH_NCNN
@@ -289,7 +324,7 @@ std::shared_ptr<fastdeploy::vision::ocr::DBDetector> OCRResMgr::load_deter(const
         }
         LogDebug << VAR(model_path);
 
-        const InferenceContext context(det_option_.device != fastdeploy::Device::CPU);
+        const InferenceContext context(det_option_.device != fastdeploy::Device::CPU || det_option_.ort_option.configure_session_callback);
         auto det = context.make_shared<fastdeploy::vision::ocr::DBDetector>(
             path_to_utf8_string(model_path),
             std::string(),
@@ -320,7 +355,7 @@ std::shared_ptr<fastdeploy::vision::ocr::Recognizer> OCRResMgr::load_recer(const
         }
         LogDebug << VAR(model_path);
 
-        const InferenceContext context(rec_option_.device != fastdeploy::Device::CPU);
+        const InferenceContext context(rec_option_.device != fastdeploy::Device::CPU || rec_option_.ort_option.configure_session_callback);
         auto rec = context.make_shared<fastdeploy::vision::ocr::Recognizer>(
             path_to_utf8_string(model_path),
             std::string(),
@@ -351,7 +386,8 @@ std::shared_ptr<fastdeploy::pipeline::PPOCRv4> OCRResMgr::load_ocrer(const std::
     }
 
     const InferenceContext context(
-        det->runtime_option.device != fastdeploy::Device::CPU || rec->runtime_option.device != fastdeploy::Device::CPU);
+        det->runtime_option.device != fastdeploy::Device::CPU || det->runtime_option.ort_option.configure_session_callback
+        || rec->runtime_option.device != fastdeploy::Device::CPU || rec->runtime_option.ort_option.configure_session_callback);
     auto ocr = context.make_shared<fastdeploy::pipeline::PPOCRv4>(det.get(), rec.get());
 
     if (!ocr || !ocr->Initialized()) {

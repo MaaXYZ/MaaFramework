@@ -35,11 +35,12 @@ declare global {
             set inference_device(id: 'CPU' | 'Auto' | number)
             /**
              * `CoreML` is deprecated. MaaDeps no longer ships it; use `WebGPU`.
+             * `OpenVINO` requires the ONNX Runtime OpenVINO EP. Auto or 0 requests the NPU for neural networks. OCR uses CPU.
              * `NCNN` is Android only (CPU), setting it on other platforms throws.
              * Switching to or from `NCNN` after resource loading starts throws until the resource is cleared.
              */
             set inference_execution_provider(
-                provider: 'Auto' | 'CPU' | 'DirectML' | 'WebGPU' | 'CoreML' | 'CUDA' | 'NCNN',
+                provider: 'Auto' | 'CPU' | 'DirectML' | 'WebGPU' | 'CoreML' | 'CUDA' | 'NCNN' | 'OpenVINO',
             )
 
             /**
