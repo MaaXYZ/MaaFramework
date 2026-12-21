@@ -297,12 +297,16 @@ bool Transceiver::poll(zmq::pollitem_t& pollitem, std::optional<Clock::time_poin
     const auto start_clock = Clock::now();
 
     while (true) {
-        if (should_stop_waiting()) {
+        if (should_stop_waiting(deadline.has_value())) {
             LogInfo << "poll aborted" << VAR(ipc_addr_);
             return false;
         }
 
         const auto now = Clock::now();
+        if (deadline && now >= *deadline) {
+            LogWarn << "wait deadline exceeded" << VAR(ipc_addr_);
+            return false;
+        }
         auto elapsed = duration_since(start_clock);
         auto remaining_time = timeout_ > elapsed ? timeout_ - elapsed : std::chrono::milliseconds(0);
         if (deadline) {
@@ -313,6 +317,10 @@ bool Transceiver::poll(zmq::pollitem_t& pollitem, std::optional<Clock::time_poin
 
         try {
             if (zmq::poll(&pollitem, 1, interval)) {
+                if (deadline && Clock::now() >= *deadline) {
+                    LogWarn << "wait deadline exceeded" << VAR(ipc_addr_);
+                    return false;
+                }
                 return true;
             }
         }
@@ -345,7 +353,7 @@ bool Transceiver::send(const json::value& j, std::optional<Clock::time_point> de
     std::unique_lock lock(socket_mutex_);
 
     if (!poll(zmq_pollitem_send_, deadline)) {
-        if (should_stop_waiting()) {
+        if (should_stop_waiting(deadline.has_value())) {
             LogInfo << "send aborted" << VAR(ipc_addr_);
         }
         else {
@@ -395,7 +403,7 @@ std::optional<json::value> Transceiver::send_and_recv_impl(
     req[kReqIdKey] = req_id;
     bool sent = send(req, deadline);
     if (!sent) {
-        if (!should_stop_waiting()) {
+        if (!should_stop_waiting(deadline.has_value())) {
             LogError << "failed to send req" << VAR(req_id);
         }
         return std::nullopt;
@@ -410,7 +418,7 @@ std::optional<json::value> Transceiver::send_and_recv_impl(
 
         auto msg_opt = recv(/* log_poll_failure = */ true, deadline);
         if (!msg_opt) {
-            if (!should_stop_waiting()) {
+            if (!should_stop_waiting(deadline.has_value())) {
                 LogError << "failed to recv resp" << VAR(req_id) << VAR(loop_count);
             }
             return std::nullopt;
@@ -429,14 +437,18 @@ std::optional<json::value> Transceiver::send_and_recv_impl(
             return std::move(msg);
         }
         else if (msg.is<ImageHeader>()) {
-            handle_image(msg.as<ImageHeader>());
+            handle_image(msg.as<ImageHeader>(), deadline);
         }
         else if (msg.is<ImageEncodedHeader>()) {
-            handle_image_encoded(msg.as<ImageEncodedHeader>());
+            handle_image_encoded(msg.as<ImageEncodedHeader>(), deadline);
         }
         else {
             // LogTrace << "inserted request" << VAR(req_id) << VAR(loop_count);
             dispatch_inserted_request(msg);
+            if (deadline && Clock::now() >= *deadline) {
+                LogWarn << "wait deadline exceeded" << VAR(ipc_addr_);
+                return std::nullopt;
+            }
         }
     }
     // unreachable code
@@ -503,7 +515,7 @@ std::optional<json::value> Transceiver::recv(bool log_poll_failure, std::optiona
     std::unique_lock lock(socket_mutex_);
 
     if (!poll(zmq_pollitem_recv_, deadline)) {
-        if (should_stop_waiting()) {
+        if (should_stop_waiting(deadline.has_value())) {
             LogInfo << "recv aborted" << VAR(ipc_addr_);
         }
         else if (log_poll_failure) {
@@ -602,7 +614,7 @@ std::string Transceiver::send_image_encoded(const ImageEncodedBuffer& encoded_da
 
     // send encoded image data
     zmq::message_t img_msg(encoded_data.data(), encoded_data.size());
-    sent = zmq_sock_.send(img_msg, zmq::send_flags::none).has_value();
+    sent = poll(zmq_pollitem_send_) && zmq_sock_.send(img_msg, zmq::send_flags::dontwait).has_value();
     if (!sent) {
         LogError << "failed to send encoded image data" << VAR(ipc_addr_);
         return { };
@@ -648,14 +660,14 @@ Transceiver::ImageEncodedBuffer Transceiver::get_image_encoded_cache(const std::
     return encoded_data;
 }
 
-bool Transceiver::handle_image(const ImageHeader& header)
+bool Transceiver::handle_image(const ImageHeader& header, std::optional<Clock::time_point> deadline)
 {
     LogFunc << VAR(header);
 
     std::unique_lock lock(socket_mutex_);
 
     zmq::message_t msg;
-    if (!poll(zmq_pollitem_recv_) || !zmq_sock_.recv(msg, zmq::recv_flags::dontwait)) {
+    if (!poll(zmq_pollitem_recv_, deadline) || !zmq_sock_.recv(msg, zmq::recv_flags::dontwait)) {
         LogError << "failed to recv image" << VAR(ipc_addr_);
         return false;
     }
@@ -676,14 +688,19 @@ bool Transceiver::handle_image(const ImageHeader& header)
     return true;
 }
 
-void Transceiver::handle_image_encoded(const ImageEncodedHeader& header)
+void Transceiver::handle_image_encoded(const ImageEncodedHeader& header, std::optional<Clock::time_point> deadline)
 {
     LogFunc << VAR(header);
 
     std::unique_lock lock(socket_mutex_);
 
+    if (!poll(zmq_pollitem_recv_, deadline)) {
+        LogError << "failed to recv encoded image data" << VAR(ipc_addr_);
+        return;
+    }
+
     zmq::message_t msg;
-    auto size_opt = zmq_sock_.recv(msg);
+    auto size_opt = zmq_sock_.recv(msg, zmq::recv_flags::dontwait);
     if (!size_opt || *size_opt == 0) {
         LogError << "failed to recv encoded image data" << VAR(ipc_addr_);
         return;

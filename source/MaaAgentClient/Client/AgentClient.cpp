@@ -173,6 +173,7 @@ bool AgentClient::connect()
     }
 
     reset_socket_if_needed();
+    closing_ = false;
 
     clear_custom_registration();
     connected_ = false;
@@ -219,6 +220,10 @@ bool AgentClient::disconnect()
 {
     LogFunc << VAR(ipc_addr_);
 
+    // 先置关闭标志，让无截止时间的等待退出并释放 socket 互斥锁
+    // Set the closing flag first so deadline-free waits exit and release the socket mutex
+    closing_ = true;
+
     clear_custom_registration();
     clear_controller_sink();
     clear_resource_sink();
@@ -242,12 +247,19 @@ bool AgentClient::alive()
 
 bool AgentClient::abort_connect()
 {
+    closing_ = true;
+
     clear_custom_registration();
     connected_ = false;
     const bool shutdown_queued = shutdown_remote_session(ShutdownMode::SendOnly);
     // Give the queued one-way shutdown a bounded drain window before replacing the socket.
     reset_socket_if_needed(shutdown_queued ? kShutdownSocketLinger : std::chrono::milliseconds(0));
     return false;
+}
+
+bool AgentClient::should_stop_waiting(bool has_deadline) const
+{
+    return !has_deadline && closing_.load();
 }
 
 bool AgentClient::shutdown_remote_session(ShutdownMode mode)
@@ -2864,6 +2876,10 @@ void AgentClient::res_event_sink(void* handle, const char* message, const char* 
         return;
     }
 
+    if (pthis->closing_.load()) {
+        return;
+    }
+
     if (!pthis->alive()) {
         LogError << "server is not alive" << VAR(pthis->ipc_addr_);
         return;
@@ -2894,6 +2910,10 @@ void AgentClient::ctrl_event_sink(void* handle, const char* message, const char*
     AgentClient* pthis = reinterpret_cast<AgentClient*>(trans_arg);
     if (!pthis) {
         LogError << "pthis is null";
+        return;
+    }
+
+    if (pthis->closing_.load()) {
         return;
     }
 
@@ -2930,6 +2950,10 @@ void AgentClient::tasker_event_sink(void* handle, const char* message, const cha
         return;
     }
 
+    if (pthis->closing_.load()) {
+        return;
+    }
+
     if (!pthis->alive()) {
         LogError << "server is not alive" << VAR(pthis->ipc_addr_);
         return;
@@ -2960,6 +2984,10 @@ void AgentClient::ctx_event_sink(void* handle, const char* message, const char* 
     AgentClient* pthis = reinterpret_cast<AgentClient*>(trans_arg);
     if (!pthis) {
         LogError << "pthis is null";
+        return;
+    }
+
+    if (pthis->closing_.load()) {
         return;
     }
 

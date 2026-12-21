@@ -57,11 +57,14 @@ protected:
     // 本地要求停止时返回 true，统一中断发送、接收与嵌套等待
     // Return true when a local stop should interrupt sends, receives and nested waits
     virtual bool should_stop_waiting() const { return false; }
+    // 需要区分带截止时间的等待时使用该重载，默认行为与无参版本一致
+    // Used when deadline-bound waits must be treated differently; defaults to the no-argument version
+    virtual bool should_stop_waiting(bool /* has_deadline */) const { return should_stop_waiting(); }
 
     virtual bool poll(zmq::pollitem_t& pollitem, std::optional<Clock::time_point> deadline = std::nullopt);
 
     bool dispatch_inserted_request(const json::value& j);
-    bool handle_image(const ImageHeader& header);
+    bool handle_image(const ImageHeader& header, std::optional<Clock::time_point> deadline = std::nullopt);
     bool handle_image_header(const json::value& j);
     bool handle_image_encoded_header(const json::value& j);
 
@@ -79,7 +82,7 @@ protected:
 private:
     void create_pair_socket();
     bool send_impl(const json::value& j);
-    void handle_image_encoded(const ImageEncodedHeader& header);
+    void handle_image_encoded(const ImageEncodedHeader& header, std::optional<Clock::time_point> deadline = std::nullopt);
 
     // is_untagged_response 只用于认领不带 _resp_id 的回包（老版本对端）
     std::optional<json::value> send_and_recv_impl(
