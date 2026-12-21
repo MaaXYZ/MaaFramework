@@ -1,5 +1,6 @@
 #include "AgentServer.h"
 
+#include <exception>
 #include <ranges>
 
 #include "MaaAgent/Message.hpp"
@@ -7,6 +8,7 @@
 #include "MaaUtils/Buffer/StringBuffer.hpp"
 #include "MaaUtils/Encoding.h"
 #include "MaaUtils/Logger.h"
+#include "MaaUtils/ScopeLeave.hpp"
 #include "RemoteInstance/RemoteContext.h"
 
 MAA_AGENT_SERVER_NS_BEGIN
@@ -31,8 +33,27 @@ bool AgentServer::start_up(const std::string& identifier)
     }
 
     msg_loop_running_ = true;
-    msg_thread_ = std::thread(&AgentServer::request_msg_loop, this);
+    {
+        std::lock_guard lock(msg_loop_state_mutex_);
+        msg_loop_exited_ = false;
+        msg_thread_id_ = { };
+    }
+    try {
+        msg_thread_ = std::thread(&AgentServer::request_msg_loop, this);
+    }
+    catch (const std::exception& e) {
+        {
+            std::lock_guard lock(msg_loop_state_mutex_);
+            msg_loop_exited_ = true;
+        }
+        LogError << "failed to start msg_thread" << e.what();
+        return false;
+    }
     if (!msg_thread_.joinable()) {
+        {
+            std::lock_guard lock(msg_loop_state_mutex_);
+            msg_loop_exited_ = true;
+        }
         LogError << "failed to start msg_thread";
         return false;
     }
@@ -50,8 +71,21 @@ void AgentServer::shut_down()
     msg_loop_running_ = false;
 
     std::lock_guard lock(msg_thread_mutex_);
+
+    {
+        std::lock_guard state_lock(msg_loop_state_mutex_);
+        if (!msg_loop_exited_ && msg_thread_id_ == std::this_thread::get_id()) {
+            LogError << "shut_down called from message thread, skip waiting and closing";
+            return;
+        }
+    }
+
     if (msg_thread_.joinable()) {
         msg_thread_.join();
+    }
+    else {
+        std::unique_lock state_lock(msg_loop_state_mutex_);
+        msg_loop_done_cv_.wait(state_lock, [this] { return msg_loop_exited_; });
     }
 
     zmq_sock_.close();
@@ -395,6 +429,19 @@ bool AgentServer::handle_context_event(const json::value& j)
 void AgentServer::request_msg_loop()
 {
     LogFunc << VAR(ipc_addr_);
+
+    {
+        std::lock_guard lock(msg_loop_state_mutex_);
+        msg_thread_id_ = std::this_thread::get_id();
+    }
+    OnScopeLeave([this]() {
+        {
+            std::lock_guard lock(msg_loop_state_mutex_);
+            msg_loop_exited_ = true;
+            msg_thread_id_ = { };
+        }
+        msg_loop_done_cv_.notify_all();
+    });
 
     while (msg_loop_running_) {
         auto msg_opt = recv();
