@@ -259,6 +259,9 @@ It offers low-code simplicity while maintaining high extensibility. The framewor
 - [E7M](https://github.com/Kirep-06/E7M) ![Pipeline](https://img.shields.io/badge/Pipeline-%23876f69?logo=paddypower&logoColor=%23FFFFFF) ![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white) ![license](https://img.shields.io/github/license/Kirep-06/E7M) ![activity](https://img.shields.io/github/commit-activity/m/Kirep-06/E7M?color=%23ff69b4) ![stars](https://img.shields.io/github/stars/Kirep-06/E7M?style=social)  
     Assistant for _Epic Seven_, automating dailies, Arena, dungeon farming, and Secret Shop on both emulators and Android. Powered by MaaFramework!
 
+- [MaaSilverPalace](https://github.com/ArsvineZhu/MaaSilverPalace) ![Pipeline](https://img.shields.io/badge/Pipeline-%23876f69?logo=paddypower&logoColor=%23FFFFFF) ![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white) ![license](https://img.shields.io/github/license/ArsvineZhu/MaaSilverPalace) ![activity](https://img.shields.io/github/commit-activity/m/ArsvineZhu/MaaSilverPalace?color=%23ff69b4) ![stars](https://img.shields.io/github/stars/ArsvineZhu/MaaSilverPalace?style=social)  
+    A Silver Palace assistant with a layered modular architecture, automating dailies, minigames and combat with zero-stamina guardrails. Powered by MaaFramework!
+
 ## Eco-Building
 
 MAA is planned to be a category of projects rather than just a single piece of software.
