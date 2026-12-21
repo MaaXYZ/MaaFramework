@@ -453,39 +453,37 @@ CustomActionSession ResourceMgr::custom_action(const std::string& name) const
     return it->second;
 }
 
-const std::unordered_set<MaaInferenceExecutionProvider>& ResourceMgr::available_providers()
+namespace
 {
-    static std::unordered_set<MaaInferenceExecutionProvider> s_provider_cache;
-    if (!s_provider_cache.empty()) {
-        return s_provider_cache;
-    }
-
+std::unordered_set<MaaInferenceExecutionProvider> query_available_providers()
+{
+    std::unordered_set<MaaInferenceExecutionProvider> providers;
     auto all_providers_vec = Ort::GetAvailableProviders();
     LogInfo << VAR(all_providers_vec);
 
     for (const auto& name : all_providers_vec) {
         if (name == "CPUExecutionProvider") {
-            s_provider_cache.emplace(MaaInferenceExecutionProvider_CPU);
+            providers.emplace(MaaInferenceExecutionProvider_CPU);
         }
         else if (name == "DmlExecutionProvider") {
 #ifdef MAA_WITH_DML
-            s_provider_cache.emplace(MaaInferenceExecutionProvider_DirectML);
+            providers.emplace(MaaInferenceExecutionProvider_DirectML);
 #else
             LogDebug << "MaaFW built without DirectML";
 #endif
         }
         else if (name == "CoreMLExecutionProvider") {
 #ifdef MAA_WITH_COREML
-            s_provider_cache.emplace(kCoreMLProvider);
+            providers.emplace(kCoreMLProvider);
 #else
             LogDebug << "MaaFW built without CoreML";
 #endif
         }
         else if (name == "CUDAExecutionProvider") {
-            s_provider_cache.emplace(MaaInferenceExecutionProvider_CUDA);
+            providers.emplace(MaaInferenceExecutionProvider_CUDA);
         }
         else if (name == "WebGpuExecutionProvider") {
-            s_provider_cache.emplace(MaaInferenceExecutionProvider_WebGPU);
+            providers.emplace(MaaInferenceExecutionProvider_WebGPU);
         }
         else {
             LogDebug << "unsupported provider" << VAR(name);
@@ -493,10 +491,17 @@ const std::unordered_set<MaaInferenceExecutionProvider>& ResourceMgr::available_
     }
 
 #ifdef MAA_WITH_NCNN
-    s_provider_cache.emplace(MaaInferenceExecutionProvider_NCNN);
+    providers.emplace(MaaInferenceExecutionProvider_NCNN);
 #endif
 
-    LogInfo << VAR(s_provider_cache);
+    LogInfo << VAR(providers);
+    return providers;
+}
+} // namespace
+
+const std::unordered_set<MaaInferenceExecutionProvider>& ResourceMgr::available_providers()
+{
+    static const auto s_provider_cache = query_available_providers();
     return s_provider_cache;
 }
 
