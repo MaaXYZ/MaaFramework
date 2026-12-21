@@ -13,6 +13,7 @@ Coverage:
    when local ShutDown interrupts the wait
 """
 
+import gc
 import os
 from pathlib import Path
 import subprocess
@@ -79,9 +80,11 @@ def api_test():
             assert agent.set_timeout(-1)
         print("agent.connect() succeeded")
 
-        # 主进程不调用 disconnect，模拟客户端进程消失；子进程靠本地 ShutDown 打断 Join
-        # The main process does not call disconnect, simulating a vanished client; the child relies on local ShutDown to interrupt Join
-        print("client exits WITHOUT disconnect (simulating client vanishing)")
+        # 销毁客户端对象以关闭 socket（不发送 ShutDownRequest），模拟客户端消失
+        # Destroy the client object to close its socket without sending ShutDownRequest, simulating a vanished client
+        del agent
+        gc.collect()
+        print("client socket closed WITHOUT disconnect (simulating client vanishing)")
         try:
             child_process.wait(timeout=CHILD_WAIT_TIMEOUT)
         except subprocess.TimeoutExpired:

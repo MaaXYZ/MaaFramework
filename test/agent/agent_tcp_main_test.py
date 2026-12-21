@@ -151,6 +151,32 @@ def run_shutdown_no_response_test(agent: AgentClient, socket_id: str):
         assert agent.set_timeout(-1)
 
 
+def run_shutdown_deadline_test(agent: AgentClient, socket_id: str, mode: str):
+    # 对端保持 socket 就绪（持续发消息或只发图像头不发负载），验证 deadline 仍然生效
+    # The peer keeps the socket ready (flooding messages or sending an image header without payload);
+    # the deadline must still be enforced
+    child_process = start_fault_server(mode, socket_id)
+
+    try:
+        assert agent.set_timeout(CONNECT_TIMEOUT_MS)
+        assert agent.connect(), f"connect should succeed in {mode} mode"
+        # 设成大于截止时间的超时，让回归在修复前有界失败而不是无限等待
+        # Set a timeout larger than the deadline so the regression fails in bounded time before the fix
+        assert agent.set_timeout(8000)
+        started_at = time.monotonic()
+        assert agent.disconnect()
+        elapsed = time.monotonic() - started_at
+        assert SHUTDOWN_HANDSHAKE_TIMEOUT_SECONDS - 1.0 <= elapsed < SHUTDOWN_HANDSHAKE_TIME_LIMIT, (
+            f"disconnect should return after its 5s deadline in {mode} mode, took {elapsed:.2f}s"
+        )
+        assert not agent.connected
+    finally:
+        if child_process.poll() is None:
+            child_process.terminate()
+            child_process.wait(timeout=10)
+        assert agent.set_timeout(-1)
+
+
 NUMERIC_IDENTIFIER_FLAG = "--numeric-identifier-flow"
 
 
@@ -231,6 +257,9 @@ def run_tcp_flow(
             assert resource.unregister_custom_action("FaultConflict")
         run_inactive_response_id_test(agent, socket_id, tasker)
         run_shutdown_no_response_test(agent, socket_id)
+        run_shutdown_deadline_test(agent, socket_id, "flood-during-shutdown")
+        run_shutdown_deadline_test(agent, socket_id, "image-header-without-payload")
+        run_shutdown_deadline_test(agent, socket_id, "image-encoded-header-without-payload")
         # disconnect 会清掉 sink，后续流程还要校验事件转发
         assert agent.register_sink(resource, dbg_controller, tasker)
 

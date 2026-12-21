@@ -44,6 +44,13 @@ constexpr int64_t kPoisonCount = 64;
 // 与 agent_tcp_main_test.py 中的 FAULT_REC_BOX 保持一致
 constexpr std::array<int32_t, 4> kFaultRecBox { 11, 12, 13, 14 };
 
+[[noreturn]] void stall_forever()
+{
+    for (;;) {
+        std::this_thread::sleep_for(std::chrono::seconds(1));
+    }
+}
+
 bool reply(zmq::socket_t& socket, json::value response, const json::value& request)
 {
     if (auto req_id = request.find<int64_t>(kReqIdKey)) {
@@ -150,7 +157,9 @@ int main(int argc, char** argv)
             return 4;
         }
     }
-    else if (mode == "drop-shutdown-response") {
+    else if (
+        mode == "drop-shutdown-response" || mode == "flood-during-shutdown" || mode == "image-header-without-payload"
+        || mode == "image-encoded-header-without-payload") {
         MAA_AGENT_NS::StartUpResponse response;
         if (!send(socket, response)) {
             return 4;
@@ -171,9 +180,44 @@ int main(int argc, char** argv)
         }
         // 保持进程存活且不回包，让 client 必须等到握手截止时间
         // Stay alive without replying so the client must hit its handshake deadline
-        for (;;) {
-            std::this_thread::sleep_for(std::chrono::seconds(1));
+        stall_forever();
+    }
+
+    if (mode == "flood-during-shutdown") {
+        // 持续发送无关消息保持 socket 可读，验证 deadline 不会因就绪而被绕过
+        // Keep the socket readable with unrelated messages so readiness cannot bypass the deadline
+        const auto stop_time = std::chrono::steady_clock::now() + std::chrono::seconds(8);
+        json::value keep_alive = json::object { };
+        while (std::chrono::steady_clock::now() < stop_time) {
+            if (!send(socket, keep_alive)) {
+                return 4;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
         }
+        stall_forever();
+    }
+
+    if (mode == "image-header-without-payload") {
+        MAA_AGENT_NS::ImageHeader header;
+        header.uuid = "example-image";
+        header.rows = 1;
+        header.cols = 1;
+        header.type = 0;
+        header.size = 1;
+        if (!send(socket, json::value(header))) {
+            return 4;
+        }
+        stall_forever();
+    }
+
+    if (mode == "image-encoded-header-without-payload") {
+        MAA_AGENT_NS::ImageEncodedHeader header;
+        header.uuid = "example-image";
+        header.size = 1;
+        if (!send(socket, json::value(header))) {
+            return 4;
+        }
+        stall_forever();
     }
 
     return 0;
