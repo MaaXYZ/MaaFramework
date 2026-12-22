@@ -16,6 +16,9 @@
 #ifndef AF_UNIX
 #define AF_UNIX 1
 #endif
+#ifndef IO_REPARSE_TAG_AF_UNIX
+#define IO_REPARSE_TAG_AF_UNIX 0x80000023L
+#endif
 #endif
 
 #include "MaaUtils/Platform.h"
@@ -29,7 +32,7 @@ Transceiver::~Transceiver()
 {
     LogFunc;
 
-    uninit_socket();
+    close_socket(std::chrono::milliseconds(0));
 }
 
 bool Transceiver::handle_image_header(const json::value& j)
@@ -106,6 +109,51 @@ void Transceiver::create_pair_socket()
     zmq_pollitem_recv_ = zmq::pollitem_t(zmq_sock_.handle(), 0, ZMQ_POLLIN, 0);
 }
 
+#ifdef _WIN32
+static HANDLE open_ipc_file(const std::filesystem::path& path, bool quiet_if_missing = false)
+{
+    constexpr DWORD share = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
+    HANDLE file = CreateFileW(path.c_str(), FILE_READ_ATTRIBUTES, share, nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (file == INVALID_HANDLE_VALUE) {
+        const auto error = GetLastError();
+        if (!quiet_if_missing || error != ERROR_FILE_NOT_FOUND) {
+            LogWarn << "Failed to open IPC socket" << VAR(path) << VAR(error);
+        }
+        return nullptr;
+    }
+    OnScopeLeave([&] { CloseHandle(file); });
+
+    FILE_ATTRIBUTE_TAG_INFO info {};
+    if (!GetFileInformationByHandleEx(file, FileAttributeTagInfo, &info, sizeof(info)) || info.ReparseTag != IO_REPARSE_TAG_AF_UNIX) {
+        LogWarn << "Cannot verify AF_UNIX socket" << VAR(path);
+        return nullptr;
+    }
+
+    // Reopen the verified file, not its path. Delete-on-close keeps it connectable
+    // and also runs when the host exits without destroying the AgentClient.
+    HANDLE cleanup = ReOpenFile(file, DELETE, share, FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_DELETE_ON_CLOSE);
+    if (cleanup == INVALID_HANDLE_VALUE) {
+        const auto error = GetLastError();
+        LogWarn << "Failed to enable IPC socket cleanup" << VAR(path) << VAR(error);
+        return nullptr;
+    }
+    return cleanup;
+}
+#endif
+
+void Transceiver::bind_socket()
+{
+    zmq_sock_.bind(ipc_addr_);
+#ifdef _WIN32
+    if (!is_tcp_) {
+        if (ipc_file_) {
+            CloseHandle(ipc_file_);
+        }
+        ipc_file_ = open_ipc_file(ipc_path_);
+    }
+#endif
+}
+
 void Transceiver::init_socket(const std::string& identifier, bool bind)
 {
     LogFunc << VAR(bind);
@@ -124,7 +172,7 @@ void Transceiver::init_socket(const std::string& identifier, bool bind)
     is_bound_ = bind;
 
     if (is_bound_) {
-        zmq_sock_.bind(ipc_addr_);
+        bind_socket();
     }
     else {
         zmq_sock_.connect(ipc_addr_);
@@ -226,53 +274,50 @@ bool Transceiver::should_fallback_to_tcp()
 #endif
 }
 
-void Transceiver::uninit_socket()
+void Transceiver::close_socket(std::chrono::milliseconds linger)
 {
     LogFunc << VAR(ipc_addr_);
 
-    // if (connected()) {
-    //     if (is_bound_) {
-    //         zmq_sock_.unbind(ipc_addr_);
-    //     }
-    //     else {
-    //         zmq_sock_.disconnect(ipc_addr_);
-    //     }
-    // }
-
-    // AgentClient owns the bound socket and may be destroyed without a disconnect handshake.
     if (is_bound_ && zmq_sock_) {
-        zmq_sock_.set(zmq::sockopt::linger, 0);
+        zmq_sock_.set(zmq::sockopt::linger, static_cast<int>(linger.count()));
     }
 
     zmq_sock_.close();
     zmq_ctx_.close();
 
-    // TCP 模式无需删除 socket 文件
-    if (!is_tcp_) {
-        std::error_code ec;
+    // A departing server may outlive the client's rebind at the same address.
+    if (!is_bound_ || is_tcp_) {
+        return;
+    }
+#ifdef _WIN32
+    if (ipc_file_) {
+        CloseHandle(ipc_file_);
+        ipc_file_ = nullptr;
+    }
+    else if (!ipc_path_.empty()) {
+        if (HANDLE cleanup = open_ipc_file(ipc_path_, true)) {
+            CloseHandle(cleanup);
+        }
+    }
+#else
+    std::error_code ec;
+    if (std::filesystem::is_socket(std::filesystem::symlink_status(ipc_path_, ec))) {
         std::filesystem::remove(ipc_path_, ec);
     }
+#endif
 }
 
 void Transceiver::reset_socket(std::chrono::milliseconds linger)
 {
     std::unique_lock lock(socket_mutex_);
 
-    zmq_sock_.set(zmq::sockopt::linger, static_cast<int>(linger.count()));
-    zmq_sock_.close();
-
-    if (is_bound_ && !is_tcp_) {
-        std::error_code ec;
-        std::filesystem::remove(ipc_path_, ec);
-    }
-
-    zmq_ctx_.close(); // 同步等待 socket 销毁完成
+    close_socket(linger);
     zmq_ctx_ = zmq::context_t();
 
     create_pair_socket();
 
     if (is_bound_) {
-        zmq_sock_.bind(ipc_addr_);
+        bind_socket();
     }
     else {
         zmq_sock_.connect(ipc_addr_);
