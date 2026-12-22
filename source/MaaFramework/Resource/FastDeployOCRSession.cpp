@@ -22,10 +22,8 @@ FastDeployOCRSession::FastDeployOCRSession(
     std::shared_ptr<fastdeploy::vision::ocr::Recognizer> recer,
     std::shared_ptr<fastdeploy::pipeline::PPOCRv4> ocrer)
     : context_(
-          (deter
-           && (deter->runtime_option.device != fastdeploy::Device::CPU || deter->runtime_option.ort_option.configure_session_callback))
-          || (recer
-              && (recer->runtime_option.device != fastdeploy::Device::CPU || recer->runtime_option.ort_option.configure_session_callback)))
+          (deter && deter->runtime_option.device != fastdeploy::Device::CPU)
+          || (recer && recer->runtime_option.device != fastdeploy::Device::CPU))
     , deter_(std::move(deter))
     , recer_(std::move(recer))
     , ocrer_(std::move(ocrer))

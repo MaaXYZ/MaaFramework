@@ -324,14 +324,26 @@ std::shared_ptr<fastdeploy::vision::ocr::DBDetector> OCRResMgr::load_deter(const
         }
         LogDebug << VAR(model_path);
 
-        const InferenceContext context(det_option_.device != fastdeploy::Device::CPU || det_option_.ort_option.configure_session_callback);
+        const bool openvino = det_option_.ort_option.configure_session_callback != nullptr;
+        const InferenceContext context(det_option_.device != fastdeploy::Device::CPU);
         auto det = context.make_shared<fastdeploy::vision::ocr::DBDetector>(
             path_to_utf8_string(model_path),
             std::string(),
             det_option_,
             fastdeploy::ModelFormat::ONNX);
+        if ((!det || !det->Initialized()) && openvino) {
+            LogWarn << "OpenVINO OCR detector initialization failed, retrying with CPU" << VAR(model_path);
+            auto cpu_option = det_option_;
+            cpu_option.UseCpu();
+            cpu_option.ort_option.configure_session_callback = nullptr;
+            det = InferenceContext(false).make_shared<fastdeploy::vision::ocr::DBDetector>(
+                path_to_utf8_string(model_path),
+                std::string(),
+                cpu_option,
+                fastdeploy::ModelFormat::ONNX);
+        }
         if (!det || !det->Initialized()) {
-            LogError << "Failed to load DBDetector:" << VAR(name) << VAR(det) << VAR(det->Initialized());
+            LogError << "Failed to load DBDetector:" << VAR(name) << VAR(det) << VAR(det && det->Initialized());
             return nullptr;
         }
         return det;
@@ -355,15 +367,28 @@ std::shared_ptr<fastdeploy::vision::ocr::Recognizer> OCRResMgr::load_recer(const
         }
         LogDebug << VAR(model_path);
 
-        const InferenceContext context(rec_option_.device != fastdeploy::Device::CPU || rec_option_.ort_option.configure_session_callback);
+        const bool openvino = rec_option_.ort_option.configure_session_callback != nullptr;
+        const InferenceContext context(rec_option_.device != fastdeploy::Device::CPU);
         auto rec = context.make_shared<fastdeploy::vision::ocr::Recognizer>(
             path_to_utf8_string(model_path),
             std::string(),
             path_to_utf8_string(label_path),
             rec_option_,
             fastdeploy::ModelFormat::ONNX);
+        if ((!rec || !rec->Initialized()) && openvino) {
+            LogWarn << "OpenVINO OCR recognizer initialization failed, retrying with CPU" << VAR(model_path);
+            auto cpu_option = rec_option_;
+            cpu_option.UseCpu();
+            cpu_option.ort_option.configure_session_callback = nullptr;
+            rec = InferenceContext(false).make_shared<fastdeploy::vision::ocr::Recognizer>(
+                path_to_utf8_string(model_path),
+                std::string(),
+                path_to_utf8_string(label_path),
+                cpu_option,
+                fastdeploy::ModelFormat::ONNX);
+        }
         if (!rec || !rec->Initialized()) {
-            LogError << "Failed to load Recognizer:" << VAR(name) << VAR(rec) << VAR(rec->Initialized());
+            LogError << "Failed to load Recognizer:" << VAR(name) << VAR(rec) << VAR(rec && rec->Initialized());
             return nullptr;
         }
         return rec;
@@ -386,8 +411,7 @@ std::shared_ptr<fastdeploy::pipeline::PPOCRv4> OCRResMgr::load_ocrer(const std::
     }
 
     const InferenceContext context(
-        det->runtime_option.device != fastdeploy::Device::CPU || det->runtime_option.ort_option.configure_session_callback
-        || rec->runtime_option.device != fastdeploy::Device::CPU || rec->runtime_option.ort_option.configure_session_callback);
+        det->runtime_option.device != fastdeploy::Device::CPU || rec->runtime_option.device != fastdeploy::Device::CPU);
     auto ocr = context.make_shared<fastdeploy::pipeline::PPOCRv4>(det.get(), rec.get());
 
     if (!ocr || !ocr->Initialized()) {

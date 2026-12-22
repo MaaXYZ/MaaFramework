@@ -145,7 +145,7 @@ bool InferenceResMgr::use_openvino(bool npu)
 
     engine_ = MAA_VISION_NS::InferenceEngine::ONNXRuntime;
     openvino_ = true;
-    context_ = InferenceContext(true);
+    context_ = InferenceContext(npu);
     memory_info_ = Ort::MemoryInfo::CreateCpu(OrtDeviceAllocator, OrtMemTypeDefault);
     LogInfo << "Using OpenVINO" << (npu ? "NPU" : "CPU");
     return true;
@@ -364,6 +364,9 @@ MAA_VISION_NS::InferenceSessionPtr InferenceResMgr::load(const std::string& name
 MAA_VISION_NS::InferenceSessionPtr InferenceResMgr::load_ort(const std::filesystem::path& path)
 {
     auto session = OrtSession::create(env_, path, options_, memory_info_, context_);
+    if (session && openvino_) {
+        LogInfo << "OpenVINO model initialized" << VAR(path);
+    }
     if (!session && openvino_) {
         LogWarn << "OpenVINO model initialization failed, retrying on CPU" << VAR(path);
         return OrtSession::create(env_, path, Ort::SessionOptions(), memory_info_);

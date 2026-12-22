@@ -20,6 +20,7 @@ import textwrap
 import ctypes
 import numpy
 import io
+import time
 from typing import Optional
 
 # Fix encoding issues on Windows
@@ -1552,6 +1553,11 @@ def test_neural_network_cache(openvino_device: Optional[int] = None):
             if msg in ("Node.Recognition.Succeeded", "Node.Recognition.Failed"):
                 self.results.append(details["reco_details"])
 
+    openvino_log_dir = install_dir / "bin" / "openvino-cache-test"
+    if openvino_device is not None:
+        openvino_log_dir.mkdir(parents=True, exist_ok=True)
+        assert Tasker.set_log_dir(openvino_log_dir)
+
     with tempfile.TemporaryDirectory() as temporary:
         bundle = Path(temporary)
         models = install_dir / "test" / "NeuralNetworkCache"
@@ -1567,6 +1573,19 @@ def test_neural_network_cache(openvino_device: Optional[int] = None):
         else:
             assert resource.use_openvino(openvino_device)
         assert resource.post_bundle(bundle).wait().succeeded
+        if openvino_device is not None:
+            logs = ""
+            for _ in range(20):
+                logs = ""
+                for log_path in openvino_log_dir.glob("*.log"):
+                    logs += log_path.read_text(encoding="utf-8", errors="replace")
+                if "OpenVINO model initialized" in logs:
+                    break
+                time.sleep(0.05)
+            if "OpenVINO model initialized" in logs:
+                print("  OpenVINO provider initialized for cache coverage")
+            else:
+                print("  SKIP: OpenVINO provider was unavailable, cache assertions cover CPU fallback only")
         controller = FrameController()
         controller.set_screenshot_use_raw_size(True)
         assert controller.post_connection().wait().succeeded
