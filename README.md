@@ -256,8 +256,8 @@ _✨ 基于图像识别的自动化黑盒测试框架 ✨_
 - [E7M](https://github.com/Kirep-06/E7M) ![Pipeline](https://img.shields.io/badge/Pipeline-%23876f69?logo=paddypower&logoColor=%23FFFFFF) ![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white) ![license](https://img.shields.io/github/license/Kirep-06/E7M) ![activity](https://img.shields.io/github/commit-activity/m/Kirep-06/E7M?color=%23ff69b4) ![stars](https://img.shields.io/github/stars/Kirep-06/E7M?style=social)  
     《第七史诗》(Epic Seven) 小助手，支持全日常、竞技场、副本连刷与秘密商店，模拟器与 Android 同步支持。由 MaaFramework 强力驱动！
 
-- [MaaSilverPalace](https://github.com/ArsvineZhu/MaaSilverPalace) ![Pipeline](https://img.shields.io/badge/Pipeline-%23876f69?logo=paddypower&logoColor=%23FFFFFF) ![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white) ![license](https://img.shields.io/github/license/ArsvineZhu/MaaSilverPalace) ![activity](https://img.shields.io/github/commit-activity/m/ArsvineZhu/MaaSilverPalace?color=%23ff69b4) ![stars](https://img.shields.io/github/stars/ArsvineZhu/MaaSilverPalace?style=social)  
-    白银之城小助手。分层模块化架构，日常、小游戏与战斗自动化，零体力消耗护栏。由 MaaFramework 强力驱动！
+- [MaaSilverPalace](https://github.com/ArsvineZhu/MaaSilverPalace) ![Pipeline](https://img.shields.io/badge/Pipeline-%23876f69?logo=paddypower&logoColor=%23FFFFFF) ![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white) ![license](https://img.shields.io/github/license/ArsvineZhu/MaaSilverPalace) ![activity](https://img.shields.io/github/commit-activity/m/ArsvineZhu/MaaSilverPalace?color=%23ff69b4) ![stars](https://img.shields.io/github/stars/ArsvineZhu/MaaSilverPalace?style=social)  
+    白银之城小助手。分层模块化架构，日常、小游戏与战斗自动化，零体力消耗护栏。基于 MaaFramework 6.0，由 MaaFramework 强力驱动！
 
 ## 生态共建
 
