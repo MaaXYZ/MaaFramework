@@ -99,7 +99,8 @@ set(fake_hdc_cases
     shell_errors
     shell_timeout
     missing_path
-    path_with_spaces)
+    path_with_spaces
+    file_recv_host_path)
 
 foreach(case IN LISTS fake_hdc_cases)
     set(test_name MaaHarmonyOSFakeHdc_${case})
@@ -120,6 +121,7 @@ set_tests_properties(
 set_tests_properties(
     MaaHarmonyOSFakeHdc_geometry_same_aspect_stale_transition
     MaaHarmonyOSFakeHdc_geometry_runtime_smart_resolution_toggle
+    MaaHarmonyOSFakeHdc_file_recv_host_path
     PROPERTIES TIMEOUT 15)
 
 # The inline/slot cases capture several frames and (for the trip case) reconnect
