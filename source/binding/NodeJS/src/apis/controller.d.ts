@@ -288,6 +288,8 @@ declare global {
 
             static find(): Promise<DesktopDevice[] | null>
             static start_child_session_provider(): Promise<Win32ChildSession | null>
+            /** Log off the current child desktop after destroy(). All apps close and unsaved work may be lost. */
+            static logoff_child_session(): Promise<boolean>
         }
 
         class PlayCoverController extends Controller {
