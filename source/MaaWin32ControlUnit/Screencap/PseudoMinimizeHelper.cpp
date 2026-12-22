@@ -6,8 +6,37 @@
 
 MAA_CTRL_UNIT_NS_BEGIN
 
-PseudoMinimizeHelper::PseudoMinimizeHelper(HWND hwnd)
+namespace
+{
+constexpr LONG_PTR kCaptureStyles = WS_EX_LAYERED | WS_EX_TRANSPARENT;
+
+bool read_style(HWND hwnd, LONG_PTR& style)
+{
+    SetLastError(0);
+    style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+    return style != 0 || GetLastError() == 0;
+}
+
+bool write_style(HWND hwnd, LONG_PTR style)
+{
+    SetLastError(0);
+    return SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style) != 0 || GetLastError() == 0;
+}
+
+bool matches_layer(HWND hwnd, const WindowAttributes& saved)
+{
+    COLORREF key = 0;
+    BYTE alpha = 0;
+    DWORD flags = 0;
+    return GetLayeredWindowAttributes(hwnd, &key, &alpha, &flags) && flags == saved.flags && (!(flags & LWA_ALPHA) || alpha == saved.alpha)
+           && (!(flags & LWA_COLORKEY) || key == saved.key);
+}
+}
+
+PseudoMinimizeHelper::PseudoMinimizeHelper(HWND hwnd, SetAttributes set_attributes)
     : hwnd_(hwnd)
+    , window_(WindowState::acquire(hwnd))
+    , set_attributes_(set_attributes)
 {
 }
 
@@ -18,140 +47,131 @@ PseudoMinimizeHelper::~PseudoMinimizeHelper()
 
 void PseudoMinimizeHelper::start()
 {
-    if (running_) {
-        return;
+    if (!running_.exchange(true)) {
+        monitor_thread_ = std::thread(&PseudoMinimizeHelper::monitor_thread_func, this);
     }
-
-    // 保存窗口原始扩展样式
-    SetLastError(0);
-    original_ex_style_ = GetWindowLongPtr(hwnd_, GWL_EXSTYLE);
-    if (original_ex_style_ == 0 && GetLastError() != 0) {
-        LogError << "GetWindowLongPtr failed" << VAR_VOIDP(hwnd_) << VAR(GetLastError());
-    }
-    had_layered_style_ = (original_ex_style_ & WS_EX_LAYERED) != 0;
-
-    // 如果窗口原本就有 WS_EX_LAYERED，尝试读取原始透明度
-    if (had_layered_style_) {
-        DWORD flags = 0;
-        COLORREF color_key = 0;
-        if (!GetLayeredWindowAttributes(hwnd_, &color_key, &original_alpha_, &flags)) {
-            LogWarn << "GetLayeredWindowAttributes failed, defaulting alpha to 255" << VAR_VOIDP(hwnd_) << VAR(GetLastError());
-            original_alpha_ = 255;
-        }
-    }
-    else {
-        original_alpha_ = 255;
-    }
-
-    running_ = true;
-    monitor_thread_ = std::thread(&PseudoMinimizeHelper::monitor_thread_func, this);
-
-    LogInfo << "PseudoMinimizeHelper started" << VAR_VOIDP(hwnd_);
 }
 
 void PseudoMinimizeHelper::stop()
 {
-    if (!running_) {
+    if (!running_.exchange(false)) {
         return;
     }
-
-    running_ = false;
-
     if (monitor_thread_.joinable()) {
         monitor_thread_.join();
     }
-
-    // 确保退出时恢复窗口状态
-    if (pseudo_minimized_) {
-        revert_pseudo_minimize();
-        // 用户期望窗口处于最小化状态，所以恢复属性后再最小化
-        if (!ShowWindow(hwnd_, SW_MINIMIZE)) {
-            LogWarn << "ShowWindow(SW_MINIMIZE) failed on stop" << VAR_VOIDP(hwnd_);
-        }
-    }
-
-    LogInfo << "PseudoMinimizeHelper stopped" << VAR_VOIDP(hwnd_);
+    release(true);
 }
 
-void PseudoMinimizeHelper::ensure_not_minimized()
+bool PseudoMinimizeHelper::is_pseudo_minimized() const
 {
-    if (!IsWindow(hwnd_)) {
-        return;
-    }
-
-    if (IsIconic(hwnd_)) {
-        apply_pseudo_minimize();
-    }
+    std::lock_guard lock(window_->mutex);
+    return window_->users.contains(this);
 }
 
 void PseudoMinimizeHelper::monitor_thread_func()
 {
-    LogFunc;
-
     while (running_) {
-        if (!IsWindow(hwnd_)) {
-            LogWarn << "Window no longer valid, stopping monitor";
-            pseudo_minimized_ = false;
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        // 停止时窗口线程可能在等待本线程退出，不能阻塞在跨线程窗口调用持有的锁上。
+        std::unique_lock lock(window_->mutex, std::try_to_lock);
+        if (!lock) {
+            continue;
+        }
+        if (!running_ || !window_->current()) {
             break;
         }
-
-        // ensure_not_minimized() 已在 screencap 前同步处理最小化→伪最小化，
-        // 此处仅处理伪最小化→恢复（用户重新激活窗口时）
-        if (pseudo_minimized_ && GetForegroundWindow() == hwnd_) {
-            revert_pseudo_minimize();
+        if (window_->original && GetForegroundWindow() == hwnd_) {
+            window_->users.clear();
+            window_->minimize_on_release = false;
         }
-
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        // 上次恢复若失败，保留原快照，下一轮重试。
+        restore_if_idle();
     }
 }
 
-void PseudoMinimizeHelper::apply_pseudo_minimize()
+void PseudoMinimizeHelper::ensure_not_minimized()
 {
-    LogInfo << "Applying pseudo-minimize" << VAR_VOIDP(hwnd_);
-
-    // 1. 添加 WS_EX_LAYERED 和 WS_EX_TRANSPARENT 样式
-    SetLastError(0);
-    LONG_PTR ex_style = GetWindowLongPtr(hwnd_, GWL_EXSTYLE);
-    if (ex_style == 0 && GetLastError() != 0) {
-        LogError << "GetWindowLongPtr failed in apply" << VAR_VOIDP(hwnd_) << VAR(GetLastError());
-        return;
-    }
-    SetLastError(0);
-    if (SetWindowLongPtr(hwnd_, GWL_EXSTYLE, ex_style | WS_EX_LAYERED | WS_EX_TRANSPARENT) == 0 && GetLastError() != 0) {
-        LogError << "SetWindowLongPtr failed in apply" << VAR_VOIDP(hwnd_) << VAR(GetLastError());
+    std::lock_guard lock(window_->mutex);
+    restore_if_idle();
+    ++window_->captures;
+    if (!running_ || !IsIconic(hwnd_) || !window_->current()) {
         return;
     }
 
-    // 2. 设置完全透明
-    if (!SetLayeredWindowAttributes(hwnd_, 0, 0, LWA_ALPHA)) {
-        LogError << "SetLayeredWindowAttributes failed in apply" << VAR_VOIDP(hwnd_) << VAR(GetLastError());
+    // 跨控制器重复最小化时不能把已隐藏的样式当成原始状态。
+    if (window_->original && window_->users.empty()) {
+        // 前一帧尚未完成回滚，不能将状态不明的窗口直接显示。
         return;
     }
-
-    // 3. 以不激活方式还原窗口，使截图方式能工作
+    if (!window_->original) {
+        WindowAttributes saved;
+        if (!read_style(hwnd_, saved.style)) {
+            LogError << "Cannot read window style" << VAR_VOIDP(hwnd_) << VAR(GetLastError());
+            return;
+        }
+        if ((saved.style & WS_EX_LAYERED) && !GetLayeredWindowAttributes(hwnd_, &saved.key, &saved.alpha, &saved.flags)) {
+            LogWarn << "Cannot save layered window attributes" << VAR_VOIDP(hwnd_) << VAR(GetLastError());
+            return;
+        }
+        if (!write_style(hwnd_, saved.style | kCaptureStyles)) {
+            LogError << "Cannot set capture styles" << VAR_VOIDP(hwnd_) << VAR(GetLastError());
+            return;
+        }
+        window_->original = saved;
+        if (!set_attributes_(hwnd_, saved.key, 0, saved.flags | LWA_ALPHA)) {
+            // 即使调用失败，系统也可能已改变透明度。帧结束时回滚。
+            LogWarn << "Cannot hide window" << VAR_VOIDP(hwnd_) << VAR(GetLastError());
+            return;
+        }
+    }
+    window_->users.insert(this);
     ShowWindow(hwnd_, SW_SHOWNOACTIVATE);
+}
 
-    pseudo_minimized_ = true;
+void PseudoMinimizeHelper::end_capture()
+{
+    std::lock_guard lock(window_->mutex);
+    --window_->captures;
+    restore_if_idle();
 }
 
 void PseudoMinimizeHelper::revert_pseudo_minimize()
 {
-    LogInfo << "Reverting pseudo-minimize" << VAR_VOIDP(hwnd_);
+    release(false);
+}
 
-    // 1. 直接恢复到保存的原始扩展样式，避免位操作导致的样式丢失
-    SetLastError(0);
-    if (SetWindowLongPtr(hwnd_, GWL_EXSTYLE, original_ex_style_) == 0 && GetLastError() != 0) {
-        LogError << "SetWindowLongPtr failed in revert" << VAR_VOIDP(hwnd_) << VAR(GetLastError());
+void PseudoMinimizeHelper::release(bool minimize)
+{
+    std::lock_guard lock(window_->mutex);
+    if (window_->users.erase(this) && window_->users.empty()) {
+        window_->minimize_on_release = minimize;
+    }
+    restore_if_idle();
+}
+
+void PseudoMinimizeHelper::restore_if_idle()
+{
+    if (!window_->original || !window_->users.empty() || window_->captures || !window_->current()) {
+        return;
     }
 
-    // 2. 恢复透明度（需在恢复样式之后，因为原样式可能不含 WS_EX_LAYERED）
-    if (had_layered_style_) {
-        if (!SetLayeredWindowAttributes(hwnd_, 0, original_alpha_, LWA_ALPHA)) {
-            LogError << "SetLayeredWindowAttributes failed in revert" << VAR_VOIDP(hwnd_) << VAR(GetLastError());
-        }
+    // 仅归还截图借用的两位。触控可能已撤销 WS_EX_NOACTIVATE 等临时样式。
+    const auto& saved = *window_->original;
+    LONG_PTR style = 0;
+    if (!read_style(hwnd_, style) || !write_style(hwnd_, (style & ~kCaptureStyles) | (saved.style & kCaptureStyles))) {
+        LogError << "Cannot restore window styles" << VAR_VOIDP(hwnd_) << VAR(GetLastError());
+        return;
     }
-
-    pseudo_minimized_ = false;
+    if ((saved.style & WS_EX_LAYERED) && !set_attributes_(hwnd_, saved.key, saved.alpha, saved.flags) && !matches_layer(hwnd_, saved)) {
+        LogError << "Cannot restore layered window attributes" << VAR_VOIDP(hwnd_);
+        return;
+    }
+    window_->original.reset();
+    if (window_->minimize_on_release) {
+        window_->minimize_on_release = false;
+        ShowWindow(hwnd_, SW_MINIMIZE);
+    }
 }
 
 MAA_CTRL_UNIT_NS_END
