@@ -136,11 +136,16 @@ void HdcConnection::disconnect() noexcept
     }
 }
 
-std::string HdcConnection::active_serial_or_empty() const
+std::string HdcConnection::active_serial_or_empty(bool log_when_unconnected) const
 {
     std::lock_guard lock(mutex_);
     if (effective_serial_.empty() || !monitor_) {
-        LogError << "HarmonyOS device is not connected";
+        if (log_when_unconnected) {
+            LogError << "HarmonyOS device is not connected";
+        }
+        else {
+            LogDebug << "HarmonyOS device is not connected";
+        }
         return { };
     }
 
@@ -183,13 +188,15 @@ bool HdcConnection::run_shell(const std::string& command, std::chrono::milliseco
 
 bool HdcConnection::request_uuid(std::string& uuid) const
 {
-    const std::string serial = active_serial_or_empty();
+    const std::string serial = active_serial_or_empty(false);
     if (serial.empty()) {
         return false;
     }
 
     std::string output;
-    const bool ran = run_shell("param get const.product.model", kDefaultCommandTimeout, output);
+    // Run with the serial already validated quietly above so a concurrent
+    // disconnect before run() cannot emit a spurious [ERR] log from this probe.
+    const bool ran = process_.run({ "-t", serial, "shell", "param get const.product.model" }, kDefaultCommandTimeout, output);
     const auto parsed_model = ran ? hdc_output::parse_model_output(output) : std::nullopt;
     // The monitor can exit between the liveness check and the shell round trip.
     // Degrading to the bare serial in that case would report a successful
@@ -200,7 +207,7 @@ bool HdcConnection::request_uuid(std::string& uuid) const
     }
     // A concurrent reconnect can switch the auto-selected device while the query
     // is in flight; never suffix one device's model with another device's serial.
-    if (active_serial_or_empty() != serial) {
+    if (active_serial_or_empty(false) != serial) {
         LogWarn << "HarmonyOS active serial changed while reading the device model";
         return false;
     }
