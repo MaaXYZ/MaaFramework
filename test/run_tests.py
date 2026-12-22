@@ -17,6 +17,9 @@ SUITES = {
     "pipeline": ("test/python/pipeline_test.py",),
     "agent": ("test/agent/agent_main_test.py",),
     "agent-tcp": ("test/agent/agent_tcp_main_test.py",),
+    "agent-detach": ("test/agent/agent_detach_test.py",),
+    "agent-dead-server": ("test/agent/agent_dead_server_test.py",),
+    "agent-interrupt": ("test/agent/agent_interrupt_main_test.py",),
     "wechat-ocr": ("test/python/wechat_ocr_contract_test.py",),
 }
 

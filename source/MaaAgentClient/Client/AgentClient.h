@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <filesystem>
 #include <mutex>
 #include <set>
@@ -180,6 +181,7 @@ private:
     };
 
     bool abort_connect();
+    bool should_stop_waiting(bool has_deadline) const override;
     bool shutdown_remote_session(ShutdownMode mode);
     void reset_socket_if_needed(std::chrono::milliseconds linger = std::chrono::milliseconds(0));
 
@@ -205,6 +207,7 @@ private:
     bool connected_ = false;
     bool remote_session_may_have_started_ = false;
     bool socket_needs_reset_ = false;
+    std::atomic<bool> closing_ = false;
     std::string identifier_;
 
     // 多个 tasker 共用 resource 时，custom 回调会在各自的任务线程上并发登记 context

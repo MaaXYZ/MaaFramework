@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <map>
 #include <mutex>
 #include <optional>
@@ -22,13 +23,17 @@ class Transceiver
     using ImageEncodedBuffer = std::vector<uint8_t>;
 
 public:
+    using Clock = std::chrono::steady_clock;
+
+public:
     virtual ~Transceiver();
 
 public:
     template <typename ResponseT, typename RequestT>
-    std::optional<ResponseT> send_and_recv(const RequestT& req)
+    std::optional<ResponseT> send_and_recv(const RequestT& req, std::optional<Clock::time_point> deadline = std::nullopt)
     {
-        std::optional<json::value> resp_opt = send_and_recv_impl(req, [](const json::value& j) { return j.is<ResponseT>(); });
+        std::optional<json::value> resp_opt =
+            send_and_recv_impl(req, [](const json::value& j) { return j.is<ResponseT>(); }, deadline);
         if (!resp_opt) {
             return std::nullopt;
         }
@@ -49,10 +54,17 @@ protected:
 
     virtual void configure_pair_socket() { }
 
-    virtual bool poll(zmq::pollitem_t& pollitem);
+    // 本地要求停止时返回 true，统一中断发送、接收与嵌套等待
+    // Return true when a local stop should interrupt sends, receives and nested waits
+    virtual bool should_stop_waiting() const { return false; }
+    // 需要区分带截止时间的等待时使用该重载，默认行为与无参版本一致
+    // Used when deadline-bound waits must be treated differently; defaults to the no-argument version
+    virtual bool should_stop_waiting(bool /* has_deadline */) const { return should_stop_waiting(); }
+
+    virtual bool poll(zmq::pollitem_t& pollitem, std::optional<Clock::time_point> deadline = std::nullopt);
 
     bool dispatch_inserted_request(const json::value& j);
-    bool handle_image(const ImageHeader& header);
+    bool handle_image(const ImageHeader& header, std::optional<Clock::time_point> deadline = std::nullopt);
     bool handle_image_header(const json::value& j);
     bool handle_image_encoded_header(const json::value& j);
 
@@ -60,9 +72,9 @@ protected:
     void uninit_socket();
     void reset_socket(std::chrono::milliseconds linger = std::chrono::milliseconds(0));
 
-    bool send(const json::value& j);
+    bool send(const json::value& j, std::optional<Clock::time_point> deadline = std::nullopt);
     bool send_no_wait(const json::value& j);
-    std::optional<json::value> recv(bool log_poll_failure = true);
+    std::optional<json::value> recv(bool log_poll_failure = true, std::optional<Clock::time_point> deadline = std::nullopt);
 
     bool alive();
     void set_timeout(const std::chrono::milliseconds& timeout);
@@ -70,10 +82,13 @@ protected:
 private:
     void create_pair_socket();
     bool send_impl(const json::value& j);
-    void handle_image_encoded(const ImageEncodedHeader& header);
+    void handle_image_encoded(const ImageEncodedHeader& header, std::optional<Clock::time_point> deadline = std::nullopt);
 
     // is_untagged_response 只用于认领不带 _resp_id 的回包（老版本对端）
-    std::optional<json::value> send_and_recv_impl(json::value req, bool (*is_untagged_response)(const json::value&));
+    std::optional<json::value> send_and_recv_impl(
+        json::value req,
+        bool (*is_untagged_response)(const json::value&),
+        std::optional<Clock::time_point> deadline = std::nullopt);
     static bool is_response(const json::value& j);
     std::optional<json::value> take_pending_response(int64_t req_id);
     void stash_response(int64_t resp_id, json::value msg);

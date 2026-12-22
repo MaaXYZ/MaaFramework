@@ -1,5 +1,6 @@
 #include "AgentServer.h"
 
+#include <exception>
 #include <ranges>
 
 #include "MaaAgent/Message.hpp"
@@ -7,6 +8,7 @@
 #include "MaaUtils/Buffer/StringBuffer.hpp"
 #include "MaaUtils/Encoding.h"
 #include "MaaUtils/Logger.h"
+#include "MaaUtils/ScopeLeave.hpp"
 #include "RemoteInstance/RemoteContext.h"
 
 MAA_AGENT_SERVER_NS_BEGIN
@@ -31,8 +33,27 @@ bool AgentServer::start_up(const std::string& identifier)
     }
 
     msg_loop_running_ = true;
-    msg_thread_ = std::thread(&AgentServer::request_msg_loop, this);
+    {
+        std::lock_guard lock(msg_loop_state_mutex_);
+        msg_loop_exited_ = false;
+        msg_thread_id_ = { };
+    }
+    try {
+        msg_thread_ = std::thread(&AgentServer::request_msg_loop, this);
+    }
+    catch (const std::exception& e) {
+        {
+            std::lock_guard lock(msg_loop_state_mutex_);
+            msg_loop_exited_ = true;
+        }
+        LogError << "failed to start msg_thread" << e.what();
+        return false;
+    }
     if (!msg_thread_.joinable()) {
+        {
+            std::lock_guard lock(msg_loop_state_mutex_);
+            msg_loop_exited_ = true;
+        }
         LogError << "failed to start msg_thread";
         return false;
     }
@@ -44,10 +65,27 @@ void AgentServer::shut_down()
 {
     LogFunc << VAR(ipc_addr_);
 
+    // 先置停止标志再等锁：另一线程可能正持锁 join，消息线程需要先被唤醒才能让 join 返回
+    // Clear the stop flag before waiting for the mutex: another thread may hold it in join(),
+    // and the message thread must be woken first for that join to return
     msg_loop_running_ = false;
+
+    std::lock_guard lock(msg_thread_mutex_);
+
+    {
+        std::lock_guard state_lock(msg_loop_state_mutex_);
+        if (!msg_loop_exited_ && msg_thread_id_ == std::this_thread::get_id()) {
+            LogError << "shut_down called from message thread, skip waiting and closing";
+            return;
+        }
+    }
 
     if (msg_thread_.joinable()) {
         msg_thread_.join();
+    }
+    else {
+        std::unique_lock state_lock(msg_loop_state_mutex_);
+        msg_loop_done_cv_.wait(state_lock, [this] { return msg_loop_exited_; });
     }
 
     zmq_sock_.close();
@@ -58,6 +96,7 @@ void AgentServer::join()
 {
     LogFunc << VAR(ipc_addr_);
 
+    std::lock_guard lock(msg_thread_mutex_);
     if (!msg_thread_.joinable()) {
         LogError << "msg_thread is not joinable";
         return;
@@ -70,12 +109,18 @@ void AgentServer::detach()
 {
     LogFunc << VAR(ipc_addr_);
 
+    std::lock_guard lock(msg_thread_mutex_);
     if (!msg_thread_.joinable()) {
         LogError << "msg_thread is not joinable";
         return;
     }
 
     msg_thread_.detach();
+}
+
+bool AgentServer::should_stop_waiting() const
+{
+    return !msg_loop_running_.load();
 }
 
 bool AgentServer::register_custom_recognition(const std::string& name, MaaCustomRecognitionCallback recognition, void* trans_arg)
@@ -303,9 +348,11 @@ bool AgentServer::handle_shut_down_request(const json::value& j)
 
     LogInfo << VAR(ipc_addr_);
 
-    msg_loop_running_ = false;
-
+    // 先回复再置停止标志：poll() 会检查该标志，先置位会中断响应发送
+    // Reply before setting the stop flag: poll() checks it, so setting it first would abort the response
     send(ShutDownResponse { });
+
+    msg_loop_running_ = false;
 
     return true;
 }
@@ -383,9 +430,25 @@ void AgentServer::request_msg_loop()
 {
     LogFunc << VAR(ipc_addr_);
 
+    {
+        std::lock_guard lock(msg_loop_state_mutex_);
+        msg_thread_id_ = std::this_thread::get_id();
+    }
+    OnScopeLeave([this]() {
+        {
+            std::lock_guard lock(msg_loop_state_mutex_);
+            msg_loop_exited_ = true;
+            msg_thread_id_ = { };
+        }
+        msg_loop_done_cv_.notify_all();
+    });
+
     while (msg_loop_running_) {
         auto msg_opt = recv();
         if (!msg_opt) {
+            if (!msg_loop_running_) {
+                return;
+            }
             LogError << "failed to recv msg" << VAR(ipc_addr_);
             return;
         }

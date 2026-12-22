@@ -35,6 +35,7 @@ from maa.custom_action import CustomAction
 from agent_test_utils import (
     CONNECT_TIMEOUT_MS,
     create_marker_path,
+    register_host_tasker_sink,
     run_connected_agent_test,
     start_agent_server,
     stop_agent_server,
@@ -94,6 +95,7 @@ def api_test():
     print("agent.bind(resource) succeeded")
 
     # 测试 register_sink
+    register_host_tasker_sink(tasker)
     if not agent.register_sink(resource, dbg_controller, tasker):
         print("failed to register sink")
         exit(1)

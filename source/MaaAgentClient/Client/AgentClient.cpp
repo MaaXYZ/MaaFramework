@@ -18,6 +18,9 @@ MAA_AGENT_CLIENT_NS_BEGIN
 namespace
 {
 constexpr std::chrono::milliseconds kShutdownSocketLinger { 200 };
+// 关闭握手用统一截止时间约束发送与等待响应，避免对端可写但不回包时无限等待
+// Bound both sending the shutdown request and waiting for its response with one shared deadline
+constexpr std::chrono::milliseconds kShutdownHandshakeTimeout { 5000 };
 }
 
 AgentClient::AgentClient(const std::string& identifier)
@@ -170,6 +173,7 @@ bool AgentClient::connect()
     }
 
     reset_socket_if_needed();
+    closing_ = false;
 
     clear_custom_registration();
     connected_ = false;
@@ -216,6 +220,10 @@ bool AgentClient::disconnect()
 {
     LogFunc << VAR(ipc_addr_);
 
+    // 先置关闭标志，让无截止时间的等待退出并释放 socket 互斥锁
+    // Set the closing flag first so deadline-free waits exit and release the socket mutex
+    closing_ = true;
+
     clear_custom_registration();
     clear_controller_sink();
     clear_resource_sink();
@@ -239,12 +247,19 @@ bool AgentClient::alive()
 
 bool AgentClient::abort_connect()
 {
+    closing_ = true;
+
     clear_custom_registration();
     connected_ = false;
     const bool shutdown_queued = shutdown_remote_session(ShutdownMode::SendOnly);
     // Give the queued one-way shutdown a bounded drain window before replacing the socket.
     reset_socket_if_needed(shutdown_queued ? kShutdownSocketLinger : std::chrono::milliseconds(0));
     return false;
+}
+
+bool AgentClient::should_stop_waiting(bool has_deadline) const
+{
+    return !has_deadline && closing_.load();
 }
 
 bool AgentClient::shutdown_remote_session(ShutdownMode mode)
@@ -254,13 +269,14 @@ bool AgentClient::shutdown_remote_session(ShutdownMode mode)
     }
 
     bool shutdown_queued = false;
-    if (alive()) {
-        if (mode == ShutdownMode::WaitForResponse) {
-            send_and_recv<ShutDownResponse>(ShutDownRequest { });
-        }
-        else {
-            shutdown_queued = send_no_wait(ShutDownRequest { });
-        }
+    if (mode == ShutdownMode::WaitForResponse) {
+        // 不先探活，直接发送关闭请求；发送与等待响应共享同一个截止时间
+        // Skip the liveness probe and send the shutdown request directly; sending and waiting share one deadline
+        const auto deadline = Clock::now() + kShutdownHandshakeTimeout;
+        send_and_recv<ShutDownResponse>(ShutDownRequest { }, deadline);
+    }
+    else if (alive()) {
+        shutdown_queued = send_no_wait(ShutDownRequest { });
     }
 
     remote_session_may_have_started_ = false;
@@ -2860,6 +2876,10 @@ void AgentClient::res_event_sink(void* handle, const char* message, const char* 
         return;
     }
 
+    if (pthis->closing_.load()) {
+        return;
+    }
+
     if (!pthis->alive()) {
         LogError << "server is not alive" << VAR(pthis->ipc_addr_);
         return;
@@ -2890,6 +2910,10 @@ void AgentClient::ctrl_event_sink(void* handle, const char* message, const char*
     AgentClient* pthis = reinterpret_cast<AgentClient*>(trans_arg);
     if (!pthis) {
         LogError << "pthis is null";
+        return;
+    }
+
+    if (pthis->closing_.load()) {
         return;
     }
 
@@ -2926,6 +2950,10 @@ void AgentClient::tasker_event_sink(void* handle, const char* message, const cha
         return;
     }
 
+    if (pthis->closing_.load()) {
+        return;
+    }
+
     if (!pthis->alive()) {
         LogError << "server is not alive" << VAR(pthis->ipc_addr_);
         return;
@@ -2956,6 +2984,10 @@ void AgentClient::ctx_event_sink(void* handle, const char* message, const char* 
     AgentClient* pthis = reinterpret_cast<AgentClient*>(trans_arg);
     if (!pthis) {
         LogError << "pthis is null";
+        return;
+    }
+
+    if (pthis->closing_.load()) {
         return;
     }
 
