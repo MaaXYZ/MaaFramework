@@ -75,6 +75,14 @@ def shared_hit_counts_and_task_details(context):
     assert clone.clear_hit_count(target)
     assert context.get_hit_count(target) == 0
 
+    detail = clone.run_task(entry)
+    assert detail is not None and detail.status.succeeded
+    assert context.get_hit_count(entry) == 2
+    assert context.get_hit_count(target) == 1
+    assert clone.clear_hit_counts(entry, target)
+    assert context.get_hit_count(entry) == 0
+    assert context.get_hit_count(target) == 0
+
 
 def missing_objects(context):
     missing = "AgentContractMissing"

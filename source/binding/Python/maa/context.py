@@ -414,6 +414,22 @@ class Context:
         """
         return bool(Library.framework().MaaContextClearHitCount(self._handle, node_name.encode()))
 
+    def clear_hit_counts(self, *node_names: str) -> bool:
+        """依次清除指定节点的命中计数 / Clear hit counts for the specified nodes in order
+
+        Args:
+            *node_names: 节点名称，省略时不做操作 / Node names. No arguments means no changes.
+
+        Returns:
+            bool: 是否全部成功，失败后仍会尝试其余节点 / True if all calls succeed.
+                A failed call does not skip the remaining nodes.
+        """
+        success = True
+        for name in node_names:
+            if not self.clear_hit_count(name):
+                success = False
+        return success
+
     def wait_freezes(
         self,
         time: int = 0,

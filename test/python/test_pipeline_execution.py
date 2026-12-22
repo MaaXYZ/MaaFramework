@@ -183,6 +183,25 @@ class PipelineExecutionTest(unittest.TestCase):
         )
         self.assertEqual(self.action.hit_counts, [1, 1, 2, 1])
 
+    def test_on_error_can_reset_selected_hit_counts_for_retry(self):
+        def recover(context, argv):
+            if argv.node_name == "Recovery":
+                self.assertTrue(context.clone().clear_hit_counts("Scan", "Swipe"))
+                self.assertEqual(context.get_hit_count("Recovery"), 1)
+
+        self.action.hook = recover
+        self.run_pipeline(
+            {
+                "Entry": self.node(next=["Scan"]),
+                "Scan": self.node(max_hit=1, next=["Swipe"]),
+                "Swipe": self.node(max_hit=1, next=["Scan"], on_error=["Recovery", "Finished"]),
+                "Recovery": self.node(max_hit=1, next=["Scan"]),
+                "Finished": self.node(),
+            },
+            ["Entry", "Scan", "Swipe", "Recovery", "Scan", "Swipe", "Finished"],
+        )
+        self.assertEqual(self.action.hit_counts, [1, 1, 1, 1, 1, 1, 1])
+
     def test_max_hit_zero_skips_node(self):
         self.run_pipeline(
             {
