@@ -383,6 +383,21 @@ std::shared_ptr<MAA_CTRL_UNIT_NS::HarmonyOSControlUnitAPI> HarmonyOSControlUnitL
     return std::shared_ptr<MAA_CTRL_UNIT_NS::HarmonyOSControlUnitAPI>(control_unit_handle, destroy_control_unit_func);
 }
 
+bool HarmonyOSControlUnitLibraryHolder::try_connect_target(
+    const std::shared_ptr<MAA_CTRL_UNIT_NS::HarmonyOSControlUnitAPI>& unit,
+    const char* serial,
+    int64_t timeout_ms)
+{
+    if (!unit || !serial || timeout_ms <= 0) {
+        return false;
+    }
+    auto try_connect_unit_func = get_function<decltype(MaaHarmonyOSControlUnitTryConnectTarget)>("MaaHarmonyOSControlUnitTryConnectTarget");
+    if (!try_connect_unit_func) {
+        return false;
+    }
+    return try_connect_unit_func(unit.get(), serial, timeout_ms) != 0;
+}
+
 std::shared_ptr<MAA_CTRL_UNIT_NS::AndroidNativeControlUnitAPI>
     AndroidNativeControlUnitLibraryHolder::create_control_unit(const char* config_json)
 {

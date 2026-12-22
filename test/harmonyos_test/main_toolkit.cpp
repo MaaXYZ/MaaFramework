@@ -5,22 +5,32 @@
 // phase, so the hdc child processes spawned by the library see the requested
 // fake behaviour.
 
+#include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cstdlib>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <thread>
 #include <utility>
 #include <vector>
 
 #include <MaaToolkit/MaaToolkitAPI.h>
+#include <boost/asio/io_context.hpp>
+#include <boost/asio/ip/tcp.hpp>
+#include <boost/asio/socket_base.hpp>
+#include <meojson/json.hpp>
 
 #include "FakeHdcFixture.h"
 #include "MaaUtils/Encoding.h"
+#include "MaaUtils/IOStream/ChildPipeIOStream.h"
 #include "MaaUtils/Platform.h"
 #include "TestUtils.h"
 
@@ -36,8 +46,12 @@ using namespace std::chrono_literals;
 
 #ifdef _WIN32
 constexpr const char* kFakeHdcName = "hdc.exe";
+constexpr const char* kEmulatorName = "Emulator.exe";
+constexpr const char* kAndroidQemuName = "qemu-system-x86_64.exe";
 #else
 constexpr const char* kFakeHdcName = "hdc";
+constexpr const char* kEmulatorName = "Emulator";
+constexpr const char* kAndroidQemuName = "qemu-system-x86_64";
 #endif
 
 constexpr std::string_view kFreshDeviceName = "Fake Model (fake-alpha)";
@@ -63,6 +77,18 @@ constexpr char kPathSeparator =
 #else
     return false;
 #endif
+}
+
+bool host_has_running_emulator()
+{
+    for (const auto& process : MAA_NS::list_processes()) {
+        std::string lower(process.name);
+        std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+        if (lower == "emulator" || lower == "emulator.exe" || lower.starts_with("qemu-system")) {
+            return true;
+        }
+    }
+    return false;
 }
 
 std::optional<std::string> optional_environment(const char* name)
@@ -329,6 +355,166 @@ void write_control_flag(const std::filesystem::path& root, std::string_view name
     std::ofstream flag(root / MAA_NS::path(std::string(name)), std::ios::binary | std::ios::trunc);
     flag << '1';
     HARMONYOS_CHECK(flag.good());
+}
+
+void write_text_file(const std::filesystem::path& path, std::string_view text)
+{
+    std::ofstream output(path, std::ios::binary | std::ios::trunc);
+    output.write(text.data(), static_cast<std::streamsize>(text.size()));
+    HARMONYOS_CHECK(output.good());
+}
+
+void write_scenario_override(const std::filesystem::path& hdc_path, std::string_view scenario, const std::filesystem::path& root)
+{
+    std::ofstream file(hdc_path.parent_path() / "fake-hdc-scenario.txt", std::ios::binary | std::ios::trunc);
+    file << scenario << '\n' << MAA_NS::path_to_utf8_string(root) << '\n';
+    HARMONYOS_CHECK(file.good());
+}
+
+class FakeProcess
+{
+public:
+    FakeProcess(const std::filesystem::path& fake_hdc, const std::filesystem::path& base, const std::filesystem::path& relative_path)
+    {
+        path_ = base / relative_path;
+        std::error_code error;
+        std::filesystem::create_directories(path_.parent_path(), error);
+        HARMONYOS_CHECK(!error);
+        std::filesystem::copy_file(fake_hdc, path_, std::filesystem::copy_options::overwrite_existing, error);
+        HARMONYOS_CHECK(!error);
+        stream_ = std::make_unique<MAA_NS::ChildPipeIOStream>(path_, std::vector<std::string> { "--hold-stdout-ms", "30000" });
+        HARMONYOS_CHECK(stream_->running());
+        std::this_thread::sleep_for(300ms);
+    }
+
+    ~FakeProcess()
+    {
+        if (stream_) {
+            stream_->release();
+        }
+    }
+
+    FakeProcess(const FakeProcess&) = delete;
+    FakeProcess& operator=(const FakeProcess&) = delete;
+
+    const std::filesystem::path& path() const { return path_; }
+
+private:
+    std::filesystem::path path_;
+    std::unique_ptr<MAA_NS::ChildPipeIOStream> stream_;
+};
+
+class TcpListener
+{
+public:
+    TcpListener()
+    {
+        for (const int port : { 5555, 5554, 5557 }) {
+            try {
+                auto acceptor = std::make_unique<boost::asio::ip::tcp::acceptor>(io_);
+                acceptor->open(boost::asio::ip::tcp::v4());
+                acceptor->bind(
+                    boost::asio::ip::tcp::endpoint(boost::asio::ip::make_address("127.0.0.1"), static_cast<unsigned short>(port)));
+                acceptor->listen();
+                acceptor_ = std::move(acceptor);
+                port_ = port;
+                break;
+            }
+            catch (const std::exception&) {
+            }
+        }
+    }
+
+    bool valid() const { return acceptor_ != nullptr; }
+
+    std::string serial() const { return "127.0.0.1:" + std::to_string(port_); }
+
+private:
+    boost::asio::io_context io_;
+    std::unique_ptr<boost::asio::ip::tcp::acceptor> acceptor_;
+    int port_ = 0;
+};
+
+bool all_candidate_ports_available()
+{
+    boost::asio::io_context io;
+    std::vector<boost::asio::ip::tcp::acceptor> acceptors;
+    for (const int port : { 5555, 5554, 5557 }) {
+        try {
+            boost::asio::ip::tcp::acceptor acceptor(io);
+            acceptor.open(boost::asio::ip::tcp::v4());
+            acceptor.bind(boost::asio::ip::tcp::endpoint(boost::asio::ip::make_address("127.0.0.1"), static_cast<unsigned short>(port)));
+            acceptor.listen();
+            acceptors.emplace_back(std::move(acceptor));
+        }
+        catch (const std::exception&) {
+            return false;
+        }
+    }
+    return true;
+}
+
+std::vector<std::vector<std::string>> fake_hdc_calls(const std::filesystem::path& root)
+{
+    std::ifstream input(root / "argv.jsonl", std::ios::binary);
+    std::vector<std::vector<std::string>> calls;
+    std::string line;
+    while (std::getline(input, line)) {
+        const auto parsed = json::parse(line);
+        if (!parsed || !parsed->is_object()) {
+            continue;
+        }
+        const auto* argv = parsed->find_value("argv");
+        if (!argv || !argv->is_array()) {
+            continue;
+        }
+        std::vector<std::string> call;
+        for (const auto& argument : argv->as_array()) {
+            if (argument.is_string()) {
+                call.emplace_back(argument.as_string());
+            }
+        }
+        calls.emplace_back(std::move(call));
+    }
+    return calls;
+}
+
+size_t count_tconn_calls(const std::filesystem::path& root, std::string_view serial)
+{
+    size_t count = 0;
+    for (const auto& call : fake_hdc_calls(root)) {
+        if (call.size() == 2 && call[0] == "tconn" && call[1] == serial) {
+            ++count;
+        }
+    }
+    return count;
+}
+
+size_t count_tconn_calls(const std::filesystem::path& root)
+{
+    size_t count = 0;
+    for (const auto& call : fake_hdc_calls(root)) {
+        if (!call.empty() && call[0] == "tconn") {
+            ++count;
+        }
+    }
+    return count;
+}
+
+void prepare_env_sdk(
+    const std::filesystem::path& base,
+    const std::filesystem::path& fake_hdc,
+    const char* env_name,
+    std::string_view directory)
+{
+    const auto root = base / MAA_NS::path(std::string(directory));
+    const auto toolchains = root / "openharmony" / "toolchains";
+    std::error_code error;
+    std::filesystem::create_directories(toolchains, error);
+    HARMONYOS_CHECK(!error);
+    std::filesystem::copy_file(fake_hdc, toolchains / kFakeHdcName, std::filesystem::copy_options::overwrite_existing, error);
+    HARMONYOS_CHECK(!error);
+    set_environment(env_name, MAA_NS::path_to_utf8_string(root));
 }
 
 std::string accessor(const char* (*getter)(const MaaToolkitHarmonyOSDevice*), const MaaToolkitHarmonyOSDevice* device)
@@ -812,6 +998,242 @@ void test_auto_find_via_environment(Sandbox& sandbox, const std::filesystem::pat
     MaaToolkitHarmonyOSDeviceListDestroy(list);
 }
 
+void test_emulator_tconn_recovery(Sandbox& sandbox, const std::filesystem::path& fake_hdc)
+{
+    if (!all_candidate_ports_available()) {
+        std::cout << "[test_emulator_tconn_recovery] skipped: emulator candidate ports are not all free\n";
+        return;
+    }
+
+    const auto root = sandbox.prepare_scenario("find_device_tconn");
+    sandbox.isolate_search_paths();
+
+    FakeProcess emulator(fake_hdc, sandbox.base(), MAA_NS::path("DevEco Studio 26") / "tools" / "emulator" / kEmulatorName);
+    TcpListener listener;
+    if (!listener.valid()) {
+        std::cout << "[test_emulator_tconn_recovery] skipped: no free emulator candidate port\n";
+        return;
+    }
+    write_text_file(root / "expected-tconn", listener.serial());
+
+    auto* list = MaaToolkitHarmonyOSDeviceListCreate();
+    HARMONYOS_CHECK(list != nullptr);
+    if (!list) {
+        return;
+    }
+
+    const auto fake = MAA_NS::path_to_utf8_string(fake_hdc);
+    const auto serial = listener.serial();
+    HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceFindSpecified(fake.c_str(), list));
+    HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceListSize(list) == 1);
+    check_device(
+        MaaToolkitHarmonyOSDeviceListAt(list, 0),
+        std::string("Fake Model (") + serial + ")",
+        serial,
+        fake_hdc.filename().string());
+    HARMONYOS_CHECK(count_tconn_calls(root, serial) == 1);
+
+    // A second discovery must see the recovered target directly and must not
+    // call tconn again.
+    HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceFindSpecified(fake.c_str(), list));
+    HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceListSize(list) == 1);
+    check_device(
+        MaaToolkitHarmonyOSDeviceListAt(list, 0),
+        std::string("Fake Model (") + serial + ")",
+        serial,
+        fake_hdc.filename().string());
+    HARMONYOS_CHECK(count_tconn_calls(root, serial) == 1);
+    MaaToolkitHarmonyOSDeviceListDestroy(list);
+}
+
+void test_android_avd_negative(Sandbox& sandbox, const std::filesystem::path& fake_hdc)
+{
+    const auto root = sandbox.prepare_scenario("find_device_tconn");
+    sandbox.isolate_search_paths();
+
+    // A generic command-line-tools path without the HarmonyOS hdc layout must
+    // not be mistaken for a DevEco emulator.
+    FakeProcess android(
+        fake_hdc,
+        sandbox.base(),
+        MAA_NS::path("Android SDK") / "command-line-tools" / "emulator" / "qemu" / kAndroidQemuName);
+    const std::string serial = "127.0.0.1:5555";
+    write_text_file(root / "expected-tconn", serial);
+
+    auto* list = MaaToolkitHarmonyOSDeviceListCreate();
+    HARMONYOS_CHECK(list != nullptr);
+    if (!list) {
+        return;
+    }
+
+    const auto fake = MAA_NS::path_to_utf8_string(fake_hdc);
+    HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceFindSpecified(fake.c_str(), list));
+    HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceListSize(list) == 0);
+    HARMONYOS_CHECK(count_tconn_calls(root) == 0);
+    MaaToolkitHarmonyOSDeviceListDestroy(list);
+}
+
+void test_emulator_unreachable_port(Sandbox& sandbox, const std::filesystem::path& fake_hdc)
+{
+    if (!all_candidate_ports_available()) {
+        std::cout << "[test_emulator_unreachable_port] skipped: emulator candidate ports are not all free\n";
+        return;
+    }
+
+    const auto root = sandbox.prepare_scenario("find_device_tconn");
+    sandbox.isolate_search_paths();
+
+    FakeProcess emulator(fake_hdc, sandbox.base(), MAA_NS::path("DevEco Studio 26 - unreachable") / "tools" / "emulator" / kEmulatorName);
+
+    auto* list = MaaToolkitHarmonyOSDeviceListCreate();
+    HARMONYOS_CHECK(list != nullptr);
+    if (!list) {
+        return;
+    }
+
+    const auto fake = MAA_NS::path_to_utf8_string(fake_hdc);
+    const auto start = std::chrono::steady_clock::now();
+    HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceFindSpecified(fake.c_str(), list));
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceListSize(list) == 0);
+    HARMONYOS_CHECK(elapsed < 4s);
+    HARMONYOS_CHECK(!fake_hdc_calls(root).empty());
+    HARMONYOS_CHECK(count_tconn_calls(root) == 0);
+    MaaToolkitHarmonyOSDeviceListDestroy(list);
+}
+
+void test_emulator_recovery_prefers_derived_hdc(Sandbox& sandbox, const std::filesystem::path& fake_hdc)
+{
+#ifdef __APPLE__
+    if (host_has_fixed_macos_hdc()) {
+        std::cout << "[test_emulator_recovery_prefers_derived_hdc] skipped: DevEco Studio hdc is installed\n";
+        return;
+    }
+#endif
+    if (!all_candidate_ports_available()) {
+        std::cout << "[test_emulator_recovery_prefers_derived_hdc] skipped: emulator candidate ports are not all free\n";
+        return;
+    }
+
+    const auto list_root = sandbox.prepare_scenario("find_device");
+    const auto tconn_root = sandbox.base() / "fake-hdc" / "find_device_tconn";
+    std::error_code error;
+    std::filesystem::create_directories(tconn_root / "device", error);
+    HARMONYOS_CHECK(!error);
+    sandbox.isolate_search_paths();
+
+    // The earlier SDK candidate lists unrelated devices but cannot tconn. The
+    // derived hdc lists nothing at first, then recovers the missing target.
+    prepare_env_sdk(sandbox.base(), fake_hdc, "OHOS_SDK_HOME", "recovery-env-sdk");
+    const auto env_hdc = sandbox.base() / "recovery-env-sdk" / "openharmony" / "toolchains" / kFakeHdcName;
+    write_scenario_override(env_hdc, "find_device", list_root);
+
+    TcpListener listener;
+    if (!listener.valid()) {
+        std::cout << "[test_emulator_recovery_prefers_derived_hdc] skipped: no free emulator candidate port\n";
+        return;
+    }
+    write_text_file(tconn_root / "expected-tconn", listener.serial());
+
+    const auto install_root = sandbox.base() / "DevEco Studio 26 - recovery";
+    const auto derived_hdc = install_root / "sdk" / "default" / "openharmony" / "toolchains" / kFakeHdcName;
+    std::filesystem::create_directories(derived_hdc.parent_path(), error);
+    HARMONYOS_CHECK(!error);
+    std::filesystem::copy_file(fake_hdc, derived_hdc, std::filesystem::copy_options::overwrite_existing, error);
+    HARMONYOS_CHECK(!error);
+    write_scenario_override(derived_hdc, "find_device_tconn", tconn_root);
+    FakeProcess emulator(fake_hdc, sandbox.base(), MAA_NS::path("DevEco Studio 26 - recovery") / "tools" / "emulator" / kEmulatorName);
+
+    auto* list = MaaToolkitHarmonyOSDeviceListCreate();
+    HARMONYOS_CHECK(list != nullptr);
+    if (!list) {
+        return;
+    }
+
+    HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceFind(list));
+    HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceListSize(list) == 3);
+    check_device(MaaToolkitHarmonyOSDeviceListAt(list, 0), kFreshDeviceName, "fake-alpha", kFakeHdcName);
+    check_device(MaaToolkitHarmonyOSDeviceListAt(list, 1), kSecondDeviceName, "fake-beta", kFakeHdcName);
+    const auto serial = listener.serial();
+    const auto* recovered = MaaToolkitHarmonyOSDeviceListAt(list, 2);
+    check_device(recovered, std::string("Fake Model (") + serial + ")", serial, kFakeHdcName);
+    const auto recovered_path = accessor(MaaToolkitHarmonyOSDeviceGetHdcPath, recovered);
+    HARMONYOS_CHECK(recovered_path.find("DevEco Studio 26 - recovery") != std::string::npos);
+    MaaToolkitHarmonyOSDeviceListDestroy(list);
+
+    HARMONYOS_CHECK(count_tconn_calls(list_root, serial) == 0);
+    HARMONYOS_CHECK(count_tconn_calls(tconn_root, serial) == 1);
+}
+
+void test_emulator_hdc_path_from_process(Sandbox& sandbox, const std::filesystem::path& fake_hdc)
+{
+#ifdef __APPLE__
+    if (host_has_fixed_macos_hdc()) {
+        std::cout << "[test_emulator_hdc_path_from_process] skipped: DevEco Studio hdc is installed\n";
+        return;
+    }
+#endif
+
+    sandbox.prepare_scenario("find_device");
+    sandbox.isolate_search_paths();
+
+    const auto install_root = sandbox.base() / "DevEco Studio 26 - hdc-derive";
+    const auto hdc_path = install_root / "sdk" / "default" / "openharmony" / "toolchains" / kFakeHdcName;
+    std::error_code error;
+    std::filesystem::create_directories(hdc_path.parent_path(), error);
+    HARMONYOS_CHECK(!error);
+    std::filesystem::copy_file(fake_hdc, hdc_path, std::filesystem::copy_options::overwrite_existing, error);
+    HARMONYOS_CHECK(!error);
+
+    FakeProcess emulator(fake_hdc, sandbox.base(), MAA_NS::path("DevEco Studio 26 - hdc-derive") / "tools" / "emulator" / kEmulatorName);
+
+    auto* list = MaaToolkitHarmonyOSDeviceListCreate();
+    HARMONYOS_CHECK(list != nullptr);
+    if (!list) {
+        return;
+    }
+
+    HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceFind(list));
+    HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceListSize(list) == 2);
+    check_device(MaaToolkitHarmonyOSDeviceListAt(list, 0), kFreshDeviceName, "fake-alpha", kFakeHdcName);
+    check_device(MaaToolkitHarmonyOSDeviceListAt(list, 1), kSecondDeviceName, "fake-beta", kFakeHdcName);
+    const auto discovered_hdc_path = accessor(MaaToolkitHarmonyOSDeviceGetHdcPath, MaaToolkitHarmonyOSDeviceListAt(list, 0));
+    HARMONYOS_CHECK(discovered_hdc_path.find("hdc-derive") != std::string::npos);
+    MaaToolkitHarmonyOSDeviceListDestroy(list);
+}
+
+void test_discovery_budget_15s(Sandbox& sandbox, const std::filesystem::path& fake_hdc)
+{
+#ifdef __APPLE__
+    if (host_has_fixed_macos_hdc()) {
+        std::cout << "[test_discovery_budget_15s] skipped: DevEco Studio hdc is installed\n";
+        return;
+    }
+#endif
+
+    sandbox.prepare_scenario("find_device_descendant_holds_stdout");
+    sandbox.isolate_search_paths();
+    prepare_env_sdk(sandbox.base(), fake_hdc, "OHOS_SDK_HOME", "budget-sdk-1");
+    prepare_env_sdk(sandbox.base(), fake_hdc, "DEVECO_SDK_HOME", "budget-sdk-2");
+    prepare_env_sdk(sandbox.base(), fake_hdc, "HARMONYOS_SDK_HOME", "budget-sdk-3");
+    prepare_env_sdk(sandbox.base(), fake_hdc, "HDC_HOME", "budget-sdk-4");
+    sandbox.prepare_path_sdk(fake_hdc);
+
+    auto* list = MaaToolkitHarmonyOSDeviceListCreate();
+    HARMONYOS_CHECK(list != nullptr);
+    if (!list) {
+        return;
+    }
+
+    const auto start = std::chrono::steady_clock::now();
+    HARMONYOS_CHECK(!MaaToolkitHarmonyOSDeviceFind(list));
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    HARMONYOS_CHECK(MaaToolkitHarmonyOSDeviceListSize(list) == 0);
+    HARMONYOS_CHECK(elapsed > 10s);
+    HARMONYOS_CHECK(elapsed < 20s);
+    MaaToolkitHarmonyOSDeviceListDestroy(list);
+}
+
 int run(const std::filesystem::path& fake_hdc_arg)
 {
     std::error_code error;
@@ -823,6 +1245,10 @@ int run(const std::filesystem::path& fake_hdc_arg)
     Sandbox sandbox;
     if (!sandbox.valid()) {
         return 1;
+    }
+    if (host_has_running_emulator()) {
+        std::cout << "[MaaHarmonyOSToolkitTesting] skipped: an emulator/qemu process is already running\n";
+        return 0;
     }
 
     test_argument_validation(sandbox);
@@ -844,6 +1270,12 @@ int run(const std::filesystem::path& fake_hdc_arg)
     test_auto_find_dedupes(sandbox, fake_hdc);
     test_auto_find_aggregates_distinct_serials(sandbox, fake_hdc);
     test_auto_find_via_environment(sandbox, fake_hdc);
+    test_emulator_tconn_recovery(sandbox, fake_hdc);
+    test_android_avd_negative(sandbox, fake_hdc);
+    test_emulator_unreachable_port(sandbox, fake_hdc);
+    test_emulator_recovery_prefers_derived_hdc(sandbox, fake_hdc);
+    test_emulator_hdc_path_from_process(sandbox, fake_hdc);
+    test_discovery_budget_15s(sandbox, fake_hdc);
 
     if (harmonyos_test_failures == 0) {
         std::cout << "toolkit harmonyos discovery passed\n";

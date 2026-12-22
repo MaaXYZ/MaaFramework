@@ -1,5 +1,6 @@
 #include "MaaControlUnit/HarmonyOSControlUnitAPI.h"
 
+#include <chrono>
 #include <memory>
 
 #include <meojson/json.hpp>
@@ -56,6 +57,18 @@ extern "C"
             LogError << "Failed to create HarmonyOS control unit";
             return nullptr;
         }
+    }
+
+    MaaBool MaaHarmonyOSControlUnitTryConnectTarget(MaaHarmonyOSControlUnitHandle handle, const char* serial, int64_t timeout_ms)
+    {
+        if (!handle || !serial || timeout_ms <= 0) {
+            return 0;
+        }
+        auto* manager = dynamic_cast<MAA_CTRL_UNIT_NS::HarmonyOSControlUnitMgr*>(handle);
+        if (!manager) {
+            return 0;
+        }
+        return manager->try_connect_target(serial, std::chrono::milliseconds(timeout_ms)) ? 1 : 0;
     }
 
     void MaaHarmonyOSControlUnitDestroy(MaaHarmonyOSControlUnitHandle handle)

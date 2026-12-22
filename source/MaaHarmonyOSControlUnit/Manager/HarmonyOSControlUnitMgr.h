@@ -55,6 +55,7 @@ public:
     bool find_device(std::vector<std::string>& devices) override;
     bool find_device(std::vector<std::string>& devices, std::chrono::milliseconds timeout) override;
     bool query_device_model(const std::string& serial, std::string& model, std::chrono::milliseconds timeout) override;
+    bool try_connect_target(const std::string& serial, std::chrono::milliseconds timeout);
     bool shell(const std::string& cmd, std::string& output, std::chrono::milliseconds timeout) override;
 
 private:

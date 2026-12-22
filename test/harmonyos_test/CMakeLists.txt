@@ -27,13 +27,13 @@ add_dependencies(MaaHarmonyOSFakeTesting MaaHarmonyOSFakeHdc)
 
 add_executable(MaaHarmonyOSToolkitTesting main_toolkit.cpp)
 target_compile_features(MaaHarmonyOSToolkitTesting PRIVATE cxx_std_20)
-target_link_libraries(MaaHarmonyOSToolkitTesting PRIVATE MaaToolkit MaaFramework MaaUtils)
+target_link_libraries(MaaHarmonyOSToolkitTesting PRIVATE MaaToolkit MaaFramework MaaUtils Boost::system)
 target_include_directories(MaaHarmonyOSToolkitTesting PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 add_dependencies(MaaHarmonyOSToolkitTesting MaaHarmonyOSFakeHdc MaaHarmonyOSControlUnit)
 add_test(NAME MaaHarmonyOSToolkitTesting COMMAND MaaHarmonyOSToolkitTesting $<TARGET_FILE:MaaHarmonyOSFakeHdc>)
 set_tests_properties(
     MaaHarmonyOSToolkitTesting
-    PROPERTIES TIMEOUT 45
+    PROPERTIES TIMEOUT 90
                RUN_SERIAL TRUE
                # PATH keeps the fake-hdc build dir so the copied fake hdc can load
                # its DLLs on Windows; the test itself keeps that dir on the PATH it
