@@ -414,22 +414,6 @@ class Context:
         """
         return bool(Library.framework().MaaContextClearHitCount(self._handle, node_name.encode()))
 
-    def clear_hit_counts(self, *node_names: str) -> bool:
-        """依次清除指定节点的命中计数 / Clear hit counts for the specified nodes in order
-
-        Args:
-            *node_names: 节点名称，省略时不做操作 / Node names. No arguments means no changes.
-
-        Returns:
-            bool: 是否全部成功，失败后仍会尝试其余节点 / True if all calls succeed.
-                A failed call does not skip the remaining nodes.
-        """
-        success = True
-        for name in node_names:
-            if not self.clear_hit_count(name):
-                success = False
-        return success
-
     def wait_freezes(
         self,
         time: int = 0,
@@ -901,3 +885,27 @@ class ContextEventSink(EventSink):
             self.on_node_transition(context, details)
         else:
             self.on_unknown_notification(context, msg, details)
+
+
+class ResetNextHitCountsOnError(ContextEventSink):
+    """在 on_error 目标动作成功后清除来源节点 next 中已命中节点的计数。
+    Reset hit counts of the source node's direct next candidates after a successful on_error action.
+    """
+
+    def on_node_transition(self, context: Context, details: dict[str, Any]) -> None:
+        if details["reason"] != "on_error":
+            return
+
+        # Node.Transition is also emitted when the selected action fails.
+        recovery = context.tasker.get_node_detail(details["to_node_id"])
+        if recovery is None or not recovery.completed:
+            return
+
+        parent = context.get_node_object(details["from"])
+        if parent is None:
+            return
+
+        for candidate in parent.next:
+            name = context.get_anchor(candidate.name) if candidate.anchor else candidate.name
+            if name and context.get_hit_count(name) > 0:
+                context.clear_hit_count(name)

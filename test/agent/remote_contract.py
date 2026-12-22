@@ -75,13 +75,23 @@ def shared_hit_counts_and_task_details(context):
     assert clone.clear_hit_count(target)
     assert context.get_hit_count(target) == 0
 
-    detail = clone.run_task(entry)
+
+def reset_next_hit_counts_on_error(context):
+    entry, target, recover = "AgentResetEntry", "AgentResetTarget", "AgentRecover"
+    clone = context.clone()
+    defaults = {"timeout": 0, "rate_limit": 0, "pre_delay": 0, "post_delay": 0}
+    detail = clone.run_task(
+        entry,
+        {
+            entry: {**defaults, "next": [target]},
+            target: {**defaults, "max_hit": 1, "next": [target], "on_error": [recover]},
+            recover: defaults,
+        },
+    )
     assert detail is not None and detail.status.succeeded
-    assert context.get_hit_count(entry) == 2
-    assert context.get_hit_count(target) == 1
-    assert clone.clear_hit_counts(entry, target)
-    assert context.get_hit_count(entry) == 0
+    assert context.get_hit_count(entry) == 1
     assert context.get_hit_count(target) == 0
+    assert context.get_hit_count(recover) == 1
 
 
 def missing_objects(context):
@@ -213,6 +223,7 @@ REMOTE_CONTRACT_CASES = (
     context_clone_isolation,
     shared_anchor_state,
     shared_hit_counts_and_task_details,
+    reset_next_hit_counts_on_error,
     missing_objects,
     recognition_results,
     action_results,

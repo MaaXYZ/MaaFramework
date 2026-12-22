@@ -6,6 +6,7 @@ import unittest
 
 import numpy as np
 
+from maa.context import ResetNextHitCountsOnError
 from maa.controller import CustomController
 from maa.custom_action import CustomAction
 from maa.tasker import Tasker
@@ -183,24 +184,83 @@ class PipelineExecutionTest(unittest.TestCase):
         )
         self.assertEqual(self.action.hit_counts, [1, 1, 2, 1])
 
-    def test_on_error_can_reset_selected_hit_counts_for_retry(self):
-        def recover(context, argv):
-            if argv.node_name == "Recovery":
-                self.assertTrue(context.clone().clear_hit_counts("Scan", "Swipe"))
-                self.assertEqual(context.get_hit_count("Recovery"), 1)
+    def enable_hit_count_reset(self):
+        sink_id = self.tasker.add_context_sink(ResetNextHitCountsOnError())
+        self.assertIsNotNone(sink_id)
+        self.addCleanup(self.tasker.remove_context_sink, sink_id)
 
-        self.action.hook = recover
+    def test_on_error_resets_only_direct_next_candidates(self):
+        self.enable_hit_count_reset()
+        self.action.results["Recover"] = [True, False]
+
+        def check_counts(context, argv):
+            if argv.node_name == "Swipe" and self.action.calls.count("Swipe") == 2:
+                self.assertEqual(context.get_hit_count("Scan"), 0)
+                for name in ("Entry", "Parent", "Recover"):
+                    self.assertEqual(context.get_hit_count(name), 1)
+
+        self.action.hook = check_counts
         self.run_pipeline(
             {
-                "Entry": self.node(next=["Scan"]),
-                "Scan": self.node(max_hit=1, next=["Swipe"]),
-                "Swipe": self.node(max_hit=1, next=["Scan"], on_error=["Recovery", "Finished"]),
-                "Recovery": self.node(max_hit=1, next=["Scan"]),
-                "Finished": self.node(),
+                "Entry": self.node(anchor={"Route": "Scan"}, next=["Parent"]),
+                "Parent": self.node(
+                    next=["[JumpBack]Swipe", "[JumpBack][Anchor]Route", "Miss"],
+                    on_error=["[JumpBack]Recover", "Stop"],
+                ),
+                "Swipe": self.node(max_hit=1),
+                "Scan": self.node(max_hit=1),
+                "Miss": self.node(inverse=True),
+                "Recover": self.node(max_hit=1),
+                "Stop": self.node(),
             },
-            ["Entry", "Scan", "Swipe", "Recovery", "Scan", "Swipe", "Finished"],
+            ["Entry", "Parent", "Swipe", "Scan", "Recover", "Swipe", "Scan", "Stop"],
         )
-        self.assertEqual(self.action.hit_counts, [1, 1, 1, 1, 1, 1, 1])
+
+    def test_action_failure_resets_partial_hits_but_not_descendants(self):
+        self.enable_hit_count_reset()
+        self.action.results["Parent"] = [False]
+
+        def check_counts(context, argv):
+            if argv.node_name == "Check":
+                self.assertEqual(context.get_hit_count("Child"), 0)
+                self.assertEqual(context.get_hit_count("Descendant"), 1)
+                self.assertEqual(context.get_hit_count("Parent"), 1)
+                self.assertEqual(context.get_hit_count("Recover"), 1)
+
+        self.action.hook = check_counts
+        self.run_pipeline(
+            {
+                "Entry": self.node(next=["Child"]),
+                "Child": self.node(max_hit=3, next=["Descendant"]),
+                "Descendant": self.node(next=["Parent"]),
+                "Parent": self.node(next=["Child"], on_error=["Recover"]),
+                "Recover": self.node(next=["Check"]),
+                "Check": self.node(),
+            },
+            ["Entry", "Child", "Descendant", "Parent", "Recover", "Check"],
+        )
+
+    def test_failed_on_error_action_keeps_hit_counts(self):
+        self.enable_hit_count_reset()
+        self.action.results["Recover"] = [False]
+        self.run_pipeline(
+            {
+                "Entry": self.node(next=["Limited"]),
+                "Limited": self.node(max_hit=1, next=["Limited"], on_error=["Recover"]),
+                "Recover": self.node(on_error=["Limited", "Stop"]),
+                "Stop": self.node(),
+            },
+            ["Entry", "Limited", "Recover", "Stop"],
+        )
+
+    def test_on_error_hit_count_reset_is_opt_in(self):
+        nodes = {
+            "Entry": self.node(next=["Limited"]),
+            "Limited": self.node(max_hit=1, next=["Limited"], on_error=["Recover"]),
+            "Recover": self.node(max_hit=1, next=["Limited", "Stop"]),
+            "Stop": self.node(),
+        }
+        self.run_pipeline(nodes, ["Entry", "Limited", "Recover", "Stop"])
 
     def test_max_hit_zero_skips_node(self):
         self.run_pipeline(

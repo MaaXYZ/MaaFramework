@@ -1053,16 +1053,6 @@ class TaskerContractTest(unittest.TestCase):
 
         self.run_context_probe(probe)
 
-    def test_clear_hit_counts_attempts_all_nodes_after_failure(self):
-        def probe(context, argv):
-            with patch.object(context, "clear_hit_count", side_effect=[True, False, True]) as clear:
-                self.assertTrue(context.clear_hit_counts())
-                clear.assert_not_called()
-                self.assertFalse(context.clear_hit_counts("First", "Second", "Third"))
-                self.assertEqual([call.args[0] for call in clear.call_args_list], ["First", "Second", "Third"])
-
-        self.run_context_probe(probe)
-
     def test_context_wait_freezes_rejects_missing_or_conflicting_time(self):
         def probe(context, argv):
             self.assertFalse(context.wait_freezes(time=0, wait_freezes_param=JWaitFreezes(time=0)))
