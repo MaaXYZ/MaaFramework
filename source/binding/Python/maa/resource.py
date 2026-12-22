@@ -356,6 +356,44 @@ class Resource:
             MaaInferenceExecutionProviderEnum.NCNN, MaaInferenceDeviceEnum.CPU
         )
 
+    def use_external_backend(
+        self, backend_id: str, device_id: int = MaaInferenceDeviceEnum.Auto
+    ) -> bool:
+        """使用外部推理后端扩展 / Use an external inference backend extension
+
+        Args:
+            backend_id: 后端扩展标识（如 "openvino"）/ Backend extension id (e.g. "openvino")
+            device_id: 设备选择（CPU=-2, Auto=-1, 或设备索引）/ Device selector
+
+        Returns:
+            bool: 是否成功 / Whether successful
+        """
+        if not backend_id:
+            return False
+        raw = backend_id.encode("utf-8")
+        buf = ctypes.create_string_buffer(raw, len(raw))
+        if not bool(
+            Library.framework().MaaResourceSetOption(
+                self._handle,
+                MaaResOptionEnum.InferenceBackend,
+                buf,
+                len(raw),
+            )
+        ):
+            return False
+        return self.set_inference(MaaInferenceExecutionProviderEnum.External, device_id)
+
+    def use_openvino(self, device_id: int = MaaInferenceDeviceEnum.Auto) -> bool:
+        """使用 OpenVINO 扩展进行推理 / Use OpenVINO extension for inference
+
+        Args:
+            device_id: 设备选择（CPU=-2, Auto=-1, 或设备索引）/ Device selector
+
+        Returns:
+            bool: 是否成功 / Whether successful
+        """
+        return self.use_external_backend("openvino", device_id)
+
     def use_auto_ep(self) -> bool:
         """自动选择推理执行提供者 / Auto select inference execution provider
 

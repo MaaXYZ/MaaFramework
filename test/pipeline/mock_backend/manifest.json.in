@@ -1,0 +1,10 @@
+{
+    "schema_version": 1,
+    "backend_id": "mock_backend",
+    "backend_abi_version": 1,
+    "arch": "@MAA_MOCK_BACKEND_ARCH@",
+    "runtime_version": "1.0.0-mock",
+    "capabilities": ["onnx", "ocr_det", "ocr_rec", "device_info", "exclusive_lock", "model_introspection"],
+    "library": "$<TARGET_FILE_NAME:MaaMockBackend>",
+    "preload": []
+}

@@ -51,10 +51,12 @@ export constexpr auto _MaaGlobalOption_CaptureConfig = MaaGlobalOption_CaptureCo
 export using ::MaaResOption;
 export using ::MaaResOptionEnum;
 export constexpr auto _MaaResOption_WeChatOCR = MaaResOption_WeChatOCR;
+export constexpr auto _MaaResOption_InferenceBackend = MaaResOption_InferenceBackend;
 export using ::MaaInferenceDevice;
 export using ::MaaInferenceDeviceEnum;
 export using ::MaaInferenceExecutionProvider;
 export using ::MaaInferenceExecutionProviderEnum;
+export constexpr auto _MaaInferenceExecutionProvider_External = MaaInferenceExecutionProvider_External;
 
 export using ::MaaCtrlOption;
 export using ::MaaCtrlOptionEnum;
