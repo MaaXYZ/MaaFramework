@@ -260,7 +260,7 @@ It offers low-code simplicity while maintaining high extensibility. The framewor
     Assistant for _Epic Seven_, automating dailies, Arena, dungeon farming, and Secret Shop on both emulators and Android. Powered by MaaFramework!
 
 - [MaaSilverPalace](https://github.com/ArsvineZhu/MaaSilverPalace) ![Pipeline](https://img.shields.io/badge/Pipeline-%23876f69?logo=paddypower&logoColor=%23FFFFFF) ![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white) ![license](https://img.shields.io/github/license/ArsvineZhu/MaaSilverPalace) ![activity](https://img.shields.io/github/commit-activity/m/ArsvineZhu/MaaSilverPalace?color=%23ff69b4) ![stars](https://img.shields.io/github/stars/ArsvineZhu/MaaSilverPalace?style=social)  
-    A Silver Palace assistant with a layered modular architecture, automating dailies, minigames and combat with zero-stamina guardrails. Powered by MaaFramework!
+    A Silver Palace assistant with a layered modular architecture, automating dailies, minigames and combat with zero-stamina guardrails. Based on MaaFramework 6.0, powered by MaaFramework!
 
 ## Eco-Building
 
