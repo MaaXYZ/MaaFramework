@@ -47,7 +47,7 @@ public:
 protected:
     virtual bool handle_inserted_request(const json::value& j) = 0;
 
-    virtual void configure_pair_socket() { }
+    virtual void configure_pair_socket() {}
 
     virtual bool poll(zmq::pollitem_t& pollitem);
 
@@ -57,7 +57,11 @@ protected:
     bool handle_image_encoded_header(const json::value& j);
 
     void init_socket(const std::string& identifier, bool bind);
-    void uninit_socket();
+    void uninit_socket(std::optional<std::chrono::milliseconds> linger = std::nullopt);
+    // 放弃（有意泄漏）当前 socket 与 context，不调用 zmq_close / zmq_ctx_term，且跳过 ~Transceiver 清理。
+    // 仅用于 Windows DLL_PROCESS_DETACH：此时受 Loader Lock 约束，且进程退出时其他线程已被系统终止、
+    // Winsock 状态不可靠，正常销毁会触发 libzmq 断言或永久阻塞。
+    void abandon_socket() noexcept;
     void reset_socket(std::chrono::milliseconds linger = std::chrono::milliseconds(0));
 
     bool send(const json::value& j);
@@ -89,7 +93,8 @@ protected:
     static bool should_fallback_to_tcp();
 
 protected:
-    zmq::context_t zmq_ctx_;
+    // 延迟到首次创建 socket 时才构造，避免仅注册自定义识别/动作时就创建 ZeroMQ 资源（MaaFramework#1708）
+    std::optional<zmq::context_t> zmq_ctx_;
     zmq::socket_t zmq_sock_;
 
     std::string ipc_addr_;
@@ -121,10 +126,11 @@ private:
     std::map<int64_t, std::optional<json::value>> pending_responses_;
 
     bool is_bound_ = false;
+    bool abandoned_ = false;
 
     std::mutex socket_mutex_;
-    zmq::pollitem_t zmq_pollitem_send_ { };
-    zmq::pollitem_t zmq_pollitem_recv_ { };
+    zmq::pollitem_t zmq_pollitem_send_ {};
+    zmq::pollitem_t zmq_pollitem_recv_ {};
     std::chrono::milliseconds timeout_ = std::chrono::milliseconds::max();
 };
 

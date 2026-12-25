@@ -938,8 +938,13 @@ class TaskerContractTest(unittest.TestCase):
         sink.on_tasker_task = Mock()
         job = self.tasker.post_task("Entry").wait()
         details = {"task_id": job.job_id, "entry": "Entry", "uuid": "", "hash": "", "reason": "cancelled"}
+        framework_lib = Library.framework()
         for via_agent in (False, True):
-            with patch.object(Library, "is_agent_server", return_value=via_agent):
+            # Keep Library.framework() pinned so cyclic GC running Resource/Controller __del__
+            # while is_agent_server is mocked does not try to load MaaAgentServer with None path.
+            with patch.object(Library, "framework", return_value=framework_lib), patch.object(
+                Library, "is_agent_server", return_value=via_agent
+            ):
                 for suffix, status, expected in (
                     ("Cancelled", None, NotificationType.Cancelled),
                     ("Failed", None, NotificationType.Cancelled),

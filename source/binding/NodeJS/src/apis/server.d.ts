@@ -14,6 +14,13 @@ declare global {
             ): void
 
             start_up(identifier: string): Promise<boolean>
+            /**
+             * Stop the server and release transport resources.
+             *
+             * If `start_up` has been called, invoke this explicitly before process exit or
+             * unloading the native library; it is not required when only registering custom
+             * recognitions/actions or event sinks without starting the server.
+             */
             shut_down(): Promise<void>
             join(): Promise<void>
             detach(): void

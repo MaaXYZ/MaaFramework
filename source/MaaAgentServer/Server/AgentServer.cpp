@@ -1,15 +1,71 @@
 #include "AgentServer.h"
 
+#include <algorithm>
+#include <cerrno>
+#include <chrono>
+#include <exception>
+#include <new>
 #include <ranges>
+#include <utility>
 
+#include "Global/ProcessState.h"
 #include "MaaAgent/Message.hpp"
 #include "MaaUtils/Buffer/ImageBuffer.hpp"
 #include "MaaUtils/Buffer/StringBuffer.hpp"
 #include "MaaUtils/Encoding.h"
 #include "MaaUtils/Logger.h"
+#include "MaaUtils/ScopeLeave.hpp"
 #include "RemoteInstance/RemoteContext.h"
 
 MAA_AGENT_SERVER_NS_BEGIN
+
+namespace
+{
+constexpr std::chrono::milliseconds kPollInterval { 100 };
+constexpr std::chrono::milliseconds kShutdownSocketLinger { 200 };
+
+thread_local std::chrono::steady_clock::time_point s_poll_deadline = std::chrono::steady_clock::time_point::max();
+
+void abandon_thread(std::thread& thread) noexcept
+{
+    if (!thread.joinable()) {
+        return;
+    }
+
+    union RawThread
+    {
+        std::thread th;
+
+        RawThread() noexcept {}
+
+        ~RawThread() noexcept {}
+    };
+
+    RawThread sink;
+    ::new (&sink.th) std::thread(std::move(thread));
+}
+} // namespace
+
+AgentServer::~AgentServer()
+{
+    if (is_dll_detaching()) {
+        // Windows DLL_PROCESS_DETACH 运行在 Loader Lock 之下：
+        // 进程退出时其他线程已被系统终止且 Winsock 状态不可靠，FreeLibrary 卸载时也不可在锁内 join 线程或 zmq_ctx_term。
+        // 直接放弃线程与通信句柄由系统回收，避免断言、死锁或 std::terminate（MaaFramework#1708）。
+        abandon_thread(msg_thread_);
+        abandon_socket();
+        return;
+    }
+
+    bool need_shutdown = false;
+    {
+        std::unique_lock lock(msg_loop_mutex_);
+        need_shutdown = msg_loop_active_ || msg_thread_.joinable();
+    }
+    if (need_shutdown || zmq_sock_ || zmq_ctx_) {
+        shut_down();
+    }
+}
 
 bool AgentServer::start_up(const std::string& identifier)
 {
@@ -20,20 +76,73 @@ bool AgentServer::start_up(const std::string& identifier)
         return false;
     }
 
-    auto port_opt = parse_tcp_port(identifier);
-
-    if (port_opt) {
-        LogInfo << "Using TCP mode" << VAR(*port_opt);
-        init_tcp_socket(*port_opt, false);
-    }
-    else {
-        init_socket(identifier, false);
+    {
+        std::unique_lock lock(msg_loop_mutex_);
+        if (std::this_thread::get_id() == msg_loop_thread_id_) {
+            LogError << "start_up called from msg_thread";
+            return false;
+        }
     }
 
-    msg_loop_running_ = true;
-    msg_thread_ = std::thread(&AgentServer::request_msg_loop, this);
-    if (!msg_thread_.joinable()) {
-        LogError << "failed to start msg_thread";
+    std::unique_lock lifecycle_lock(lifecycle_mutex_);
+
+    std::thread previous_thread;
+    {
+        std::unique_lock lock(msg_loop_mutex_);
+        if (msg_loop_active_) {
+            LogError << "AgentServer is already running";
+            return false;
+        }
+        if (msg_thread_.joinable()) {
+            previous_thread = std::move(msg_thread_);
+        }
+        msg_thread_detached_ = false;
+        deferred_shut_down_ = false;
+    }
+
+    if (previous_thread.joinable()) {
+        try {
+            previous_thread.join();
+        }
+        catch (const std::exception& e) {
+            LogError << "failed to join finished msg_thread" << VAR(e.what());
+        }
+    }
+    uninit_socket(kShutdownSocketLinger);
+    if (void* old_pin = std::exchange(pinned_module_, nullptr)) {
+        unpin_current_module(old_pin);
+    }
+
+    void* module_pin = pin_current_module();
+    try {
+        auto port_opt = parse_tcp_port(identifier);
+
+        if (port_opt) {
+            LogInfo << "Using TCP mode" << VAR(*port_opt);
+            init_tcp_socket(*port_opt, false);
+        }
+        else {
+            init_socket(identifier, false);
+        }
+
+        std::unique_lock lock(msg_loop_mutex_);
+        msg_loop_running_ = true;
+        msg_loop_active_ = true;
+        try {
+            msg_thread_ = std::thread(&AgentServer::request_msg_loop, this);
+        }
+        catch (...) {
+            msg_loop_running_ = false;
+            msg_loop_active_ = false;
+            throw;
+        }
+        msg_loop_thread_id_ = msg_thread_.get_id();
+        pinned_module_ = module_pin;
+    }
+    catch (const std::exception& e) {
+        LogError << "failed to start AgentServer" << VAR(identifier) << VAR(e.what());
+        uninit_socket(std::chrono::milliseconds(0));
+        unpin_current_module(module_pin);
         return false;
     }
 
@@ -44,38 +153,92 @@ void AgentServer::shut_down()
 {
     LogFunc << VAR(ipc_addr_);
 
-    msg_loop_running_ = false;
-
-    if (msg_thread_.joinable()) {
-        msg_thread_.join();
+    {
+        std::unique_lock lock(msg_loop_mutex_);
+        if (std::this_thread::get_id() == msg_loop_thread_id_) {
+            // 在消息线程回调中调用时，延后到当前请求回包完成后由消息循环收尾，避免丢回包或自等死锁。
+            deferred_shut_down_ = true;
+            s_poll_deadline = std::chrono::steady_clock::now() + kShutdownSocketLinger;
+            LogWarn << "shut_down called from msg_thread; deferring teardown";
+            return;
+        }
     }
 
-    zmq_sock_.close();
-    zmq_ctx_.close();
+    std::unique_lock lifecycle_lock(lifecycle_mutex_);
+
+    msg_loop_running_ = false;
+
+    std::thread thread_to_join;
+    bool wait_for_loop = false;
+    {
+        std::unique_lock lock(msg_loop_mutex_);
+        if (msg_thread_.joinable()) {
+            thread_to_join = std::move(msg_thread_);
+        }
+        wait_for_loop = msg_loop_active_;
+        msg_thread_detached_ = false;
+        deferred_shut_down_ = false;
+    }
+
+    if (thread_to_join.joinable()) {
+        try {
+            thread_to_join.join();
+        }
+        catch (const std::exception& e) {
+            LogError << "failed to join msg_thread" << VAR(e.what());
+        }
+    }
+
+    if (wait_for_loop) {
+        std::unique_lock lock(msg_loop_mutex_);
+        msg_loop_cv_.wait(lock, [this]() { return !msg_loop_active_; });
+    }
+
+    uninit_socket(kShutdownSocketLinger);
+
+    if (void* module_pin = std::exchange(pinned_module_, nullptr)) {
+        unpin_current_module(module_pin);
+    }
 }
 
 void AgentServer::join()
 {
     LogFunc << VAR(ipc_addr_);
 
-    if (!msg_thread_.joinable()) {
-        LogError << "msg_thread is not joinable";
-        return;
+    std::thread thread_to_join;
+    {
+        std::unique_lock lock(msg_loop_mutex_);
+        if (std::this_thread::get_id() == msg_loop_thread_id_) {
+            LogError << "join called from msg_thread";
+            return;
+        }
+        if (msg_thread_detached_ || !msg_thread_.joinable()) {
+            LogError << "msg_thread is not joinable";
+            return;
+        }
+        thread_to_join = std::move(msg_thread_);
     }
 
-    msg_thread_.join();
+    try {
+        thread_to_join.join();
+    }
+    catch (const std::exception& e) {
+        LogError << "failed to join msg_thread" << VAR(e.what());
+    }
 }
 
 void AgentServer::detach()
 {
     LogFunc << VAR(ipc_addr_);
 
-    if (!msg_thread_.joinable()) {
+    std::unique_lock lock(msg_loop_mutex_);
+    if (msg_thread_detached_ || !msg_thread_.joinable()) {
         LogError << "msg_thread is not joinable";
         return;
     }
 
-    msg_thread_.detach();
+    // 逻辑分离：保留底层线程句柄，使后续 shut_down() 仍可真正等待线程退出后再允许卸载 DLL。
+    msg_thread_detached_ = true;
 }
 
 bool AgentServer::register_custom_recognition(const std::string& name, MaaCustomRecognitionCallback recognition, void* trans_arg)
@@ -198,7 +361,7 @@ bool AgentServer::handle_recognition_request(const json::value& j)
     ImageBuffer mat_buffer(mat);
     MaaRect rect { req.roi[0], req.roi[1], req.roi[2], req.roi[3] };
 
-    MaaRect out_box { };
+    MaaRect out_box {};
     StringBuffer out_detail;
 
     MaaBool ret = session.recognition(
@@ -303,9 +466,14 @@ bool AgentServer::handle_shut_down_request(const json::value& j)
 
     LogInfo << VAR(ipc_addr_);
 
-    msg_loop_running_ = false;
+    OnScopeLeave([this]() {
+        s_poll_deadline = std::chrono::steady_clock::time_point::max();
+        msg_loop_running_ = false;
+    });
 
-    send(ShutDownResponse { });
+    // 为关闭回包设置有限等待，避免对端停止接收且发送队列已满时无限阻塞。
+    s_poll_deadline = std::chrono::steady_clock::now() + kShutdownSocketLinger;
+    send(ShutDownResponse {});
 
     return true;
 }
@@ -374,23 +542,74 @@ bool AgentServer::handle_context_event(const json::value& j)
     RemoteContext context(*this, req.context_id);
     ctx_notifier_.notify(&context, req.message, req.details);
 
-    send(ContextEventResponse { });
+    send(ContextEventResponse {});
 
     return true;
+}
+
+bool AgentServer::poll(zmq::pollitem_t& pollitem)
+{
+    using Clock = std::chrono::steady_clock;
+
+    while (msg_loop_running_) {
+        auto interval = kPollInterval;
+        if (s_poll_deadline != Clock::time_point::max()) {
+            const auto now = Clock::now();
+            if (now >= s_poll_deadline) {
+                return false;
+            }
+            interval = std::min(interval, std::chrono::ceil<std::chrono::milliseconds>(s_poll_deadline - now));
+        }
+
+        const int count = zmq_poll(&pollitem, 1, static_cast<long>(interval.count()));
+        if (count < 0) {
+            const int error = zmq_errno();
+            if (error == EINTR) {
+                continue;
+            }
+            LogError << "failed to poll socket" << zmq_strerror(error) << VAR(ipc_addr_);
+            return false;
+        }
+        if (count > 0 && (pollitem.revents & pollitem.events)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void AgentServer::request_msg_loop()
 {
     LogFunc << VAR(ipc_addr_);
 
+    OnScopeLeave([this]() {
+        s_poll_deadline = std::chrono::steady_clock::time_point::max();
+        std::unique_lock lock(msg_loop_mutex_);
+        msg_loop_active_ = false;
+        msg_loop_thread_id_ = {};
+        msg_loop_cv_.notify_all();
+    });
+
+    bool teardown_on_exit = false;
     while (msg_loop_running_) {
-        auto msg_opt = recv();
+        auto msg_opt = recv(/* log_poll_failure = */ false);
         if (!msg_opt) {
-            LogError << "failed to recv msg" << VAR(ipc_addr_);
-            return;
+            if (msg_loop_running_) {
+                LogError << "failed to recv msg" << VAR(ipc_addr_);
+            }
+            break;
         }
         const json::value& j = *msg_opt;
         dispatch_inserted_request(j);
+        if (deferred_shut_down_.exchange(false)) {
+            s_poll_deadline = std::chrono::steady_clock::time_point::max();
+            msg_loop_running_ = false;
+            teardown_on_exit = true;
+            break;
+        }
+    }
+
+    if (teardown_on_exit) {
+        uninit_socket(kShutdownSocketLinger);
     }
 }
 

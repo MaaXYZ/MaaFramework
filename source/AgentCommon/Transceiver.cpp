@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <format>
 #include <fstream>
+#include <new>
 #include <optional>
 #include <string_view>
 #include <utility>
@@ -27,6 +28,10 @@ MAA_AGENT_NS_BEGIN
 
 Transceiver::~Transceiver()
 {
+    if (abandoned_) {
+        return;
+    }
+
     LogFunc;
 
     uninit_socket();
@@ -100,7 +105,10 @@ static std::optional<uint16_t> parse_port_string(std::string_view port_str)
 
 void Transceiver::create_pair_socket()
 {
-    zmq_sock_ = zmq::socket_t(zmq_ctx_, zmq::socket_type::pair);
+    if (!zmq_ctx_ || !zmq_ctx_->handle()) {
+        zmq_ctx_.emplace();
+    }
+    zmq_sock_ = zmq::socket_t(*zmq_ctx_, zmq::socket_type::pair);
     configure_pair_socket();
     zmq_pollitem_send_ = zmq::pollitem_t(zmq_sock_.handle(), 0, ZMQ_POLLOUT, 0);
     zmq_pollitem_recv_ = zmq::pollitem_t(zmq_sock_.handle(), 0, ZMQ_POLLIN, 0);
@@ -152,6 +160,7 @@ uint16_t Transceiver::init_tcp_socket(uint16_t port, bool bind)
     LogFunc << VAR(port) << VAR(bind);
 
     is_tcp_ = true;
+    ipc_path_.clear();
 
     create_pair_socket();
 
@@ -163,7 +172,7 @@ uint16_t Transceiver::init_tcp_socket(uint16_t port, bool bind)
         zmq_sock_.bind(bind_addr);
 
         // 获取实际绑定的端点
-        char endpoint[256] = { };
+        char endpoint[256] = {};
         size_t endpoint_len = sizeof(endpoint);
         zmq_getsockopt(zmq_sock_.handle(), ZMQ_LAST_ENDPOINT, endpoint, &endpoint_len);
         ipc_addr_ = endpoint;
@@ -226,31 +235,78 @@ bool Transceiver::should_fallback_to_tcp()
 #endif
 }
 
-void Transceiver::uninit_socket()
+void Transceiver::uninit_socket(std::optional<std::chrono::milliseconds> linger)
 {
-    LogFunc << VAR(ipc_addr_);
+    std::unique_lock lock(socket_mutex_);
 
-    // if (connected()) {
-    //     if (is_bound_) {
-    //         zmq_sock_.unbind(ipc_addr_);
-    //     }
-    //     else {
-    //         zmq_sock_.disconnect(ipc_addr_);
-    //     }
-    // }
-
-    // AgentClient owns the bound socket and may be destroyed without a disconnect handshake.
-    if (is_bound_ && zmq_sock_) {
-        zmq_sock_.set(zmq::sockopt::linger, 0);
+    if (!zmq_sock_ && !zmq_ctx_ && (!is_bound_ || is_tcp_ || ipc_path_.empty())) {
+        return;
     }
 
-    zmq_sock_.close();
-    zmq_ctx_.close();
+    LogFunc << VAR(ipc_addr_);
 
-    // TCP 模式无需删除 socket 文件
-    if (!is_tcp_) {
+    if (zmq_sock_) {
+        std::optional<int> linger_ms;
+        if (linger) {
+            linger_ms = static_cast<int>(linger->count());
+        }
+        else if (is_bound_) {
+            // AgentClient owns the bound socket and may be destroyed without a disconnect handshake.
+            linger_ms = 0;
+        }
+        if (linger_ms && zmq_setsockopt(zmq_sock_.handle(), ZMQ_LINGER, &*linger_ms, sizeof(*linger_ms)) != 0) {
+            LogWarn << "failed to set socket linger" << zmq_strerror(zmq_errno()) << VAR(ipc_addr_);
+        }
+        zmq_sock_.close();
+    }
+    zmq_pollitem_send_ = {};
+    zmq_pollitem_recv_ = {};
+    zmq_ctx_.reset();
+
+    // 仅由绑定端（socket 文件所有者）在非 TCP 模式下清理 IPC 文件
+    if (is_bound_ && !is_tcp_ && !ipc_path_.empty()) {
         std::error_code ec;
         std::filesystem::remove(ipc_path_, ec);
+        ipc_path_.clear();
+    }
+}
+
+void Transceiver::abandon_socket() noexcept
+{
+    abandoned_ = true;
+    zmq_pollitem_send_ = {};
+    zmq_pollitem_recv_ = {};
+
+    // 不加 socket_mutex_，也不做堆分配：进程退出时持锁线程可能已被系统终止。
+    // 通过带空析构的 union 接管所有权后放弃销毁，被移走的原对象句柄为空，后续析构均为空操作。
+    union RawSocket
+    {
+        zmq::socket_t sock;
+
+        RawSocket() noexcept {}
+
+        ~RawSocket() noexcept {}
+    };
+
+    union RawContext
+    {
+        zmq::context_t ctx;
+
+        RawContext() noexcept {}
+
+        ~RawContext() noexcept {}
+    };
+
+    if (zmq_sock_) {
+        RawSocket sink;
+        ::new (&sink.sock) zmq::socket_t(std::move(zmq_sock_));
+    }
+    if (zmq_ctx_) {
+        if (zmq_ctx_->handle() != nullptr) {
+            RawContext sink;
+            ::new (&sink.ctx) zmq::context_t(std::move(*zmq_ctx_));
+        }
+        zmq_ctx_.reset();
     }
 }
 
@@ -258,16 +314,19 @@ void Transceiver::reset_socket(std::chrono::milliseconds linger)
 {
     std::unique_lock lock(socket_mutex_);
 
-    zmq_sock_.set(zmq::sockopt::linger, static_cast<int>(linger.count()));
-    zmq_sock_.close();
+    if (zmq_sock_) {
+        zmq_sock_.set(zmq::sockopt::linger, static_cast<int>(linger.count()));
+        zmq_sock_.close();
+    }
+    zmq_pollitem_send_ = {};
+    zmq_pollitem_recv_ = {};
 
-    if (is_bound_ && !is_tcp_) {
+    if (is_bound_ && !is_tcp_ && !ipc_path_.empty()) {
         std::error_code ec;
         std::filesystem::remove(ipc_path_, ec);
     }
 
-    zmq_ctx_.close(); // 同步等待 socket 销毁完成
-    zmq_ctx_ = zmq::context_t();
+    zmq_ctx_.reset(); // 同步等待 socket 销毁完成，create_pair_socket 会重新创建
 
     create_pair_socket();
 
@@ -505,7 +564,7 @@ std::string Transceiver::send_image(const cv::Mat& mat)
 {
     if (mat.empty()) {
         LogWarn << "empty image" << VAR(ipc_addr_);
-        return { };
+        return {};
     }
 
     std::unique_lock lock(socket_mutex_);
@@ -521,14 +580,14 @@ std::string Transceiver::send_image(const cv::Mat& mat)
     // send header
     if (!poll(zmq_pollitem_send_)) {
         LogError << "send header canceled";
-        return { };
+        return {};
     }
     std::string jstr = json::value(header).dumps();
     zmq::message_t header_msg(jstr.data(), jstr.size());
     bool sent = zmq_sock_.send(std::move(header_msg), zmq::send_flags::dontwait).has_value();
     if (!sent) {
         LogError << "failed to send header" << VAR(header) << VAR(ipc_addr_);
-        return { };
+        return {};
     }
 
     // A cropped Mat may have padding between rows. The wire frame always contains packed pixels.
@@ -537,7 +596,7 @@ std::string Transceiver::send_image(const cv::Mat& mat)
     sent = poll(zmq_pollitem_send_) && zmq_sock_.send(img_msg, zmq::send_flags::dontwait).has_value();
     if (!sent) {
         LogError << "failed to send msg" << VAR(ipc_addr_);
-        return { };
+        return {};
     }
     return header.uuid;
 }
@@ -546,7 +605,7 @@ std::string Transceiver::send_image_encoded(const ImageEncodedBuffer& encoded_da
 {
     if (encoded_data.empty()) {
         LogWarn << "empty encoded data" << VAR(ipc_addr_);
-        return { };
+        return {};
     }
 
     std::unique_lock lock(socket_mutex_);
@@ -559,14 +618,14 @@ std::string Transceiver::send_image_encoded(const ImageEncodedBuffer& encoded_da
     // send header
     if (!poll(zmq_pollitem_send_)) {
         LogError << "send encoded header canceled";
-        return { };
+        return {};
     }
     std::string jstr = json::value(header).dumps();
     zmq::message_t header_msg(jstr.data(), jstr.size());
     bool sent = zmq_sock_.send(std::move(header_msg), zmq::send_flags::dontwait).has_value();
     if (!sent) {
         LogError << "failed to send encoded header" << VAR(header) << VAR(ipc_addr_);
-        return { };
+        return {};
     }
 
     // send encoded image data
@@ -574,7 +633,7 @@ std::string Transceiver::send_image_encoded(const ImageEncodedBuffer& encoded_da
     sent = zmq_sock_.send(img_msg, zmq::send_flags::none).has_value();
     if (!sent) {
         LogError << "failed to send encoded image data" << VAR(ipc_addr_);
-        return { };
+        return {};
     }
     return header.uuid;
 }
@@ -583,13 +642,13 @@ cv::Mat Transceiver::get_image_cache(const std::string& uuid)
 {
     if (uuid.empty()) {
         LogWarn << "empty uuid" << VAR(ipc_addr_);
-        return { };
+        return {};
     }
 
     auto it = recved_images_.find(uuid);
     if (it == recved_images_.end()) {
         LogError << "image not found" << VAR(uuid) << VAR(ipc_addr_);
-        return { };
+        return {};
     }
 
     cv::Mat image = std::move(it->second);
@@ -602,13 +661,13 @@ Transceiver::ImageEncodedBuffer Transceiver::get_image_encoded_cache(const std::
 {
     if (uuid.empty()) {
         // LogWarn << "empty uuid" << VAR(ipc_addr_);
-        return { };
+        return {};
     }
 
     auto it = recved_images_encoded_.find(uuid);
     if (it == recved_images_encoded_.end()) {
         LogError << "encoded image not found" << VAR(uuid) << VAR(ipc_addr_);
-        return { };
+        return {};
     }
 
     ImageEncodedBuffer encoded_data = std::move(it->second);
