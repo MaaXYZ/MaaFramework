@@ -1,6 +1,7 @@
 #pragma once
 
 #include <condition_variable>
+#include <functional>
 #include <mutex>
 #include <optional>
 #include <thread>
@@ -22,8 +23,12 @@ public:
     bool open(const CdpEndpoint& endpoint, int timeout = 5);
     bool connected() const;
     bool list_pages(MaaBrowserPageCallback callback, void* arg);
+    bool has_web_page(const std::string& target_id);
+    std::optional<bool> has_any_page();
+    std::string startup_blank_page();
     std::string attach_to_page(const std::string& target_id);
     bool start_screencast(const std::string& session);
+    void set_on_detached(std::function<void()> callback);
     std::optional<json::value> call(const std::string& method, json::object params = { }, const std::string& session = { });
 
 private:
@@ -35,10 +40,13 @@ private:
     mutable std::mutex mutex_;
     std::condition_variable ready_;
     bool closed_ = false;
+    bool detached_ = false;
+    bool stopping_ = false;
     bool frame_ready_ = false;
     int64_t id_ = 0;
     std::string session_;
     std::optional<json::value> response_;
+    std::function<void()> on_detached_;
 };
 
 MAA_CTRL_UNIT_NS_END

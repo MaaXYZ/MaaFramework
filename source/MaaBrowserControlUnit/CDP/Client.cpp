@@ -1,5 +1,8 @@
 #include "Client.h"
 
+#include <algorithm>
+#include <chrono>
+
 #include <ixwebsocket/IXSocket.h>
 
 #include "MaaUtils/Logger.h"
@@ -8,15 +11,25 @@ MAA_CTRL_UNIT_NS_BEGIN
 
 namespace
 {
+bool is_normal_page(const json::value& info)
+{
+    return info.get("type", "") == "page" && info.get("subtype", "").empty();
+}
+
 bool is_web_page(const json::value& info)
 {
     const auto url = info.get("url", "");
-    return info.get("type", "") == "page" && info.get("subtype", "").empty() && (url.starts_with("https://") || url.starts_with("http://"));
+    return is_normal_page(info) && (url.starts_with("https://") || url.starts_with("http://"));
 }
 } // namespace
 
 CdpClient::~CdpClient()
 {
+    {
+        std::scoped_lock lock(mutex_);
+        stopping_ = true;
+    }
+    ready_.notify_all();
     if (reader_.joinable()) {
         socket_.close();
         reader_.join();
@@ -67,11 +80,45 @@ bool CdpClient::list_pages(MaaBrowserPageCallback callback, void* arg)
     return true;
 }
 
+bool CdpClient::has_web_page(const std::string& target_id)
+{
+    auto result = call("Target.getTargetInfo", { { "targetId", target_id } });
+    return result && result->get("targetInfo", "targetId", "") == target_id && is_web_page((*result)["targetInfo"]);
+}
+
+std::optional<bool> CdpClient::has_any_page()
+{
+    auto result = call("Target.getTargets");
+    if (!result || !result->exists("targetInfos") || !(*result)["targetInfos"].is_array()) {
+        return std::nullopt;
+    }
+    return std::ranges::any_of((*result)["targetInfos"].as_array(), is_normal_page);
+}
+
+std::string CdpClient::startup_blank_page()
+{
+    auto result = call("Target.getTargets");
+    if (!result || !result->exists("targetInfos") || !(*result)["targetInfos"].is_array()) {
+        return { };
+    }
+    std::string startup_id;
+    for (const auto& info : (*result)["targetInfos"].as_array()) {
+        if (!is_normal_page(info) || info.get("url", "") != "about:blank") {
+            continue;
+        }
+        // Restored blank tabs cannot be distinguished from the startup tab.
+        if (!startup_id.empty()) {
+            return { };
+        }
+        startup_id = info.get("targetId", "");
+    }
+    return startup_id;
+}
+
 std::string CdpClient::attach_to_page(const std::string& target_id)
 {
     // The selected tab may have closed or navigated since discovery.
-    auto result = call("Target.getTargetInfo", { { "targetId", target_id } });
-    if (!result || result->get("targetInfo", "targetId", "") != target_id || !is_web_page((*result)["targetInfo"])) {
+    if (!has_web_page(target_id)) {
         return { };
     }
     auto attached = call("Target.attachToTarget", { { "targetId", target_id }, { "flatten", true } });
@@ -92,6 +139,12 @@ bool CdpClient::start_screencast(const std::string& session)
     std::unique_lock lock(mutex_);
     ready_.wait_for(lock, std::chrono::milliseconds(100), [this] { return closed_ || frame_ready_; });
     return !closed_;
+}
+
+void CdpClient::set_on_detached(std::function<void()> callback)
+{
+    std::scoped_lock lock(mutex_);
+    on_detached_ = std::move(callback);
 }
 
 bool CdpClient::connected() const
@@ -117,9 +170,22 @@ void CdpClient::receive()
         LogError << "Failed to read Chrome response";
     }
     socket_.closeSocket();
-    std::scoped_lock lock(mutex_);
-    closed_ = true;
-    ready_.notify_one();
+    std::function<void()> on_detached;
+    {
+        std::unique_lock lock(mutex_);
+        closed_ = true;
+        ready_.notify_all();
+        if (detached_ && !stopping_ && on_detached_) {
+            // Give Chrome a brief window to exit on its own before probing for a windowless linger.
+            ready_.wait_for(lock, std::chrono::milliseconds(100), [this] { return stopping_; });
+            if (!stopping_) {
+                on_detached = on_detached_;
+            }
+        }
+    }
+    if (on_detached) {
+        on_detached();
+    }
 }
 
 void CdpClient::on_message(const std::string& message)
@@ -132,6 +198,7 @@ void CdpClient::on_message(const std::string& message)
     // Each browser socket owns exactly one page session.
     const auto method = msg->get("method", "");
     if (method == "Target.detachedFromTarget" || method == "Inspector.detached") {
+        detached_ = true;
         closed_ = true;
     }
     else if (method == "Page.screencastFrame" && msg->get("sessionId", "") == session_) {

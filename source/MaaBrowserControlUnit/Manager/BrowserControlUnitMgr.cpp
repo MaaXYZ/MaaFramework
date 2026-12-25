@@ -34,6 +34,7 @@ bool BrowserControlUnitMgr::connect()
         if (!process_->connect(config_, *client, target_id_)) {
             return false;
         }
+        client->set_on_detached([process = process_.get()] { process->close_if_idle(); });
     }
     else if (!config_.open_existing(*client)) {
         return false;
