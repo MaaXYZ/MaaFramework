@@ -80,12 +80,15 @@ private:
     EventDispatcher ctx_notifier_;
 
     std::atomic_bool msg_loop_running_ = false;
+    std::atomic_bool deferred_shut_down_ = false;
     std::mutex lifecycle_mutex_;
     std::mutex msg_loop_mutex_;
     std::condition_variable msg_loop_cv_;
     bool msg_loop_active_ = false;
+    bool msg_thread_detached_ = false;
     std::thread::id msg_loop_thread_id_;
     std::thread msg_thread_;
+    void* pinned_module_ = nullptr;
 };
 
 MAA_AGENT_SERVER_NS_END

@@ -246,12 +246,16 @@ void Transceiver::uninit_socket(std::optional<std::chrono::milliseconds> linger)
     LogFunc << VAR(ipc_addr_);
 
     if (zmq_sock_) {
+        std::optional<int> linger_ms;
         if (linger) {
-            zmq_sock_.set(zmq::sockopt::linger, static_cast<int>(linger->count()));
+            linger_ms = static_cast<int>(linger->count());
         }
         else if (is_bound_) {
             // AgentClient owns the bound socket and may be destroyed without a disconnect handshake.
-            zmq_sock_.set(zmq::sockopt::linger, 0);
+            linger_ms = 0;
+        }
+        if (linger_ms && zmq_setsockopt(zmq_sock_.handle(), ZMQ_LINGER, &*linger_ms, sizeof(*linger_ms)) != 0) {
+            LogWarn << "failed to set socket linger" << zmq_strerror(zmq_errno()) << VAR(ipc_addr_);
         }
         zmq_sock_.close();
     }

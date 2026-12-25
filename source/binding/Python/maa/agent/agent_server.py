@@ -169,7 +169,14 @@ class AgentServer:
 
     @staticmethod
     def shut_down() -> None:
-        """关闭 Agent 服务 / Shut down Agent service"""
+        """关闭 Agent 服务并释放通信资源 / Shut down Agent service and release transport resources
+
+        若已调用 start_up，应在进程退出或卸载动态库前显式调用；
+        仅注册自定义识别器/动作或事件监听器而未启动服务时，无需调用。
+        If start_up has been called, invoke this explicitly before process exit
+        or unloading the shared library; it is not required when only registering
+        custom recognitions/actions or event sinks without starting the server.
+        """
 
         AgentServer._set_api_properties()
 
