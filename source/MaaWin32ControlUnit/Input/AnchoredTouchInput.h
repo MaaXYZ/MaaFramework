@@ -128,7 +128,7 @@ private:
     // 以下九个需要在持有 window_mutex_ 的情况下调用
     bool prepare_window();
     bool prepare_borrowed_popup(HWND popup);
-    void begin_borrow(HWND target);
+    bool begin_borrow(HWND target);
     WindowOwnership check_borrow_mark() const;
     bool dim_window();
     bool undim_window();
@@ -143,7 +143,9 @@ private:
 
     // 通过窗口样式抑制点击激活；目标进程显式调用激活 API 不在此控制范围内。
     bool suppress_activation();
-    void restore_activation_locked(); // 需要在持有 window_mutex_ 的情况下调用
+    bool suppress_popup_activation_locked(HWND popup); // 需要在持有 window_mutex_ 的情况下调用
+    void restore_popup_activation_locked();            // 需要在持有 window_mutex_ 的情况下调用
+    void restore_activation_locked();                  // 需要在持有 window_mutex_ 的情况下调用
     void restore_activation();
     void restore_activation_if_idle();
 
@@ -207,6 +209,10 @@ private:
     // kActivationStyles 中由本方式挂上去的那几位，归还时按此摘除。
     // 目标窗口自带的位不计入，也就不会被摘掉
     LONG_PTR activation_styles_applied_ = 0;
+
+    // 命中或借用目标自有弹窗时临时挂上的 WS_EX_NOACTIVATE，归还时一并摘除
+    HWND activation_popup_hwnd_ = nullptr;
+    bool popup_noactivate_applied_ = false;
 };
 
 MAA_CTRL_UNIT_NS_END
