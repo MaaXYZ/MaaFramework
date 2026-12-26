@@ -38,6 +38,12 @@ CdpClient::~CdpClient()
 
 bool CdpClient::open(const CdpEndpoint& endpoint, int timeout)
 {
+    {
+        std::scoped_lock lock(mutex_);
+        if (reader_.joinable() || closed_ || stopping_) {
+            return false;
+        }
+    }
     // Upgrade an already connected socket so redirects cannot change the endpoint.
     auto tcp = std::make_unique<ix::Socket>();
     std::string error;

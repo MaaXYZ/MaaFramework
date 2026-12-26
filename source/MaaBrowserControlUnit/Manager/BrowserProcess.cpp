@@ -171,31 +171,41 @@ bool BrowserProcess::create_page(const BrowserConfig& config, CdpClient& client,
     return true;
 }
 
-bool BrowserProcess::connect(const BrowserConfig& config, CdpClient& client, std::string& target_id)
+bool BrowserProcess::connect(const BrowserConfig& config, std::unique_ptr<CdpClient>& client, std::string& target_id)
 {
     if (running()) {
-        if (open(client)) {
-            if (!target_id.empty() && client.has_web_page(target_id)) {
+        client = std::make_unique<CdpClient>();
+        if (open(*client)) {
+            if (!target_id.empty() && client->has_web_page(target_id)) {
                 return true;
             }
-            return create_page(config, client, target_id, false);
+            if (create_page(config, *client, target_id, false)) {
+                return true;
+            }
+            client.reset();
+            return false;
         }
+        client.reset();
         stop();
     }
     endpoint_ = { };
     target_id.clear();
+    client = std::make_unique<CdpClient>();
     try {
-        if (!start(config) || !open(client)) {
+        if (!start(config) || !open(*client)) {
+            client.reset();
             stop();
             return false;
         }
     }
     catch (const std::system_error&) {
         LogError << "Cannot initialize the browser process";
+        client.reset();
         stop();
         return false;
     }
-    if (!create_page(config, client, target_id, !config.headless)) {
+    if (!create_page(config, *client, target_id, !config.headless)) {
+        client.reset();
         stop();
         return false;
     }

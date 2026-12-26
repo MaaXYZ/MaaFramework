@@ -1,5 +1,7 @@
 #pragma once
 
+#include <memory>
+
 #include "MaaUtils/IOStream/BoostIO.hpp"
 
 #include "BrowserConfig.h"
@@ -12,7 +14,7 @@ class BrowserProcess
 public:
     ~BrowserProcess();
 
-    bool connect(const BrowserConfig& config, CdpClient& client, std::string& target_id);
+    bool connect(const BrowserConfig& config, std::unique_ptr<CdpClient>& client, std::string& target_id);
     void close_if_idle();
 
 private:

@@ -26,18 +26,21 @@ bool BrowserControlUnitMgr::connect()
         session_.clear();
     }
     client_.reset();
-    auto client = std::make_unique<CdpClient>();
+    std::unique_ptr<CdpClient> client;
     if (config_.mode == MaaBrowserConnectionMode_Launch) {
         if (!process_) {
             process_ = std::make_unique<BrowserProcess>();
         }
-        if (!process_->connect(config_, *client, target_id_)) {
+        if (!process_->connect(config_, client, target_id_)) {
             return false;
         }
         client->set_on_detached([process = process_.get()] { process->close_if_idle(); });
     }
-    else if (!config_.open_existing(*client)) {
-        return false;
+    else {
+        client = std::make_unique<CdpClient>();
+        if (!config_.open_existing(*client)) {
+            return false;
+        }
     }
 
     auto session = client->attach_to_page(target_id_);
