@@ -120,12 +120,15 @@ private:
     bool to_screen(int x, int y, POINT& out) const;
     std::optional<POINT> compute_anchor_origin() const;
 
+    bool belongs_to_target(HWND candidate) const;
+    HWND resolve_borrow_target(POINT screen) const;
     bool is_occluded(POINT screen) const;
     bool anchor_covers(POINT screen) const;
 
-    // 以下八个需要在持有 window_mutex_ 的情况下调用
+    // 以下九个需要在持有 window_mutex_ 的情况下调用
     bool prepare_window();
-    void begin_borrow();
+    bool prepare_borrowed_popup(HWND popup);
+    void begin_borrow(HWND target);
     WindowOwnership check_borrow_mark() const;
     bool dim_window();
     bool undim_window();
@@ -180,9 +183,11 @@ private:
     BYTE original_alpha_ = 255;
     DWORD original_layered_flags_ = LWA_ALPHA;
 
-    // borrowed_ 表示目标窗口正处于被临时改动的状态，下面三项记录具体改动了什么，
+    // borrowed_ 表示目标窗口（或其自有弹窗）正处于被临时改动的状态，下面几项记录具体改动了什么，
     // 一次触控序列结束后由 release_window_locked() 逐项还原
+    HWND borrowed_hwnd_ = nullptr;
     bool borrowed_ = false;
+    bool borrowed_popup_layered_applied_ = false;
     bool dimmed_ = false;
     bool raised_ = false;
     bool transparent_suppressed_ = false;
