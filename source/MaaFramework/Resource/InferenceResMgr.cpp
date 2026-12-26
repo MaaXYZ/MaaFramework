@@ -33,10 +33,12 @@ InferenceResMgr::~InferenceResMgr()
 
 bool InferenceResMgr::use_cpu()
 {
+    std::unique_lock config_lock(mutex_);
     if (!can_switch_to(MAA_VISION_NS::InferenceEngine::ONNXRuntime)) {
         return false;
     }
     engine_ = MAA_VISION_NS::InferenceEngine::ONNXRuntime;
+    openvino_ = false;
 
     LogInfo;
 
@@ -49,10 +51,12 @@ bool InferenceResMgr::use_cpu()
 
 bool InferenceResMgr::use_cuda(int device_id)
 {
+    std::unique_lock config_lock(mutex_);
     if (!can_switch_to(MAA_VISION_NS::InferenceEngine::ONNXRuntime)) {
         return false;
     }
     engine_ = MAA_VISION_NS::InferenceEngine::ONNXRuntime;
+    openvino_ = false;
 
     LogInfo << VAR(device_id);
 
@@ -82,10 +86,12 @@ bool InferenceResMgr::use_cuda(int device_id)
 
 bool InferenceResMgr::use_directml(int device_id)
 {
+    std::unique_lock config_lock(mutex_);
     if (!can_switch_to(MAA_VISION_NS::InferenceEngine::ONNXRuntime)) {
         return false;
     }
     engine_ = MAA_VISION_NS::InferenceEngine::ONNXRuntime;
+    openvino_ = false;
 
     LogInfo << VAR(device_id);
 
@@ -118,12 +124,41 @@ bool InferenceResMgr::use_directml(int device_id)
 #endif
 }
 
+bool InferenceResMgr::use_openvino(bool npu)
+{
+    std::unique_lock config_lock(mutex_);
+    if (!can_switch_to(MAA_VISION_NS::InferenceEngine::ONNXRuntime)) {
+        return false;
+    }
+
+    auto lock = InferenceContext(true).lock();
+    try {
+        Ort::SessionOptions options;
+        options.AppendExecutionProvider_OpenVINO_V2(
+            { { "device_type", npu ? "NPU" : "CPU" }, { "disable_dynamic_shapes", npu ? "true" : "false" } });
+        options_ = std::move(options);
+    }
+    catch (const Ort::Exception& e) {
+        LogWarn << "Cannot enable OpenVINO" << e.what();
+        return false;
+    }
+
+    engine_ = MAA_VISION_NS::InferenceEngine::ONNXRuntime;
+    openvino_ = true;
+    context_ = InferenceContext(npu);
+    memory_info_ = Ort::MemoryInfo::CreateCpu(OrtDeviceAllocator, OrtMemTypeDefault);
+    LogInfo << "Using OpenVINO" << (npu ? "NPU" : "CPU");
+    return true;
+}
+
 bool InferenceResMgr::use_webgpu(int device_id)
 {
+    std::unique_lock config_lock(mutex_);
     if (!can_switch_to(MAA_VISION_NS::InferenceEngine::ONNXRuntime)) {
         return false;
     }
     engine_ = MAA_VISION_NS::InferenceEngine::ONNXRuntime;
+    openvino_ = false;
 
     LogInfo << VAR(device_id);
 
@@ -156,10 +191,12 @@ bool InferenceResMgr::use_webgpu(int device_id)
 
 bool InferenceResMgr::use_coreml(uint32_t coreml_flag)
 {
+    std::unique_lock config_lock(mutex_);
     if (!can_switch_to(MAA_VISION_NS::InferenceEngine::ONNXRuntime)) {
         return false;
     }
     engine_ = MAA_VISION_NS::InferenceEngine::ONNXRuntime;
+    openvino_ = false;
 
     LogWarn << "CoreML execution provider is deprecated and is no longer shipped. Use WebGPU instead" << VAR(coreml_flag);
 
@@ -194,6 +231,7 @@ bool InferenceResMgr::use_coreml(uint32_t coreml_flag)
 
 bool InferenceResMgr::use_ncnn()
 {
+    std::unique_lock config_lock(mutex_);
     if (!can_switch_to(MAA_VISION_NS::InferenceEngine::NCNN)) {
         return false;
     }
@@ -273,17 +311,11 @@ MAA_VISION_NS::InferenceSessionPtr InferenceResMgr::get_or_load(
     return session;
 }
 
-bool InferenceResMgr::sessions_loaded() const
-{
-    std::unique_lock lock(mutex_);
-    return !classifiers_.empty() || !detectors_.empty();
-}
-
 bool InferenceResMgr::can_switch_to(MAA_VISION_NS::InferenceEngine engine) const
 {
     // providers of the same engine may change, only models loaded later use the new one (as before).
     // sessions of different engines are never mixed, ResourceMgr refuses such a switch before clear()
-    if (engine_ == engine || !sessions_loaded()) {
+    if (engine_ == engine || (classifiers_.empty() && detectors_.empty())) {
         return true;
     }
 
@@ -331,7 +363,15 @@ MAA_VISION_NS::InferenceSessionPtr InferenceResMgr::load(const std::string& name
 
 MAA_VISION_NS::InferenceSessionPtr InferenceResMgr::load_ort(const std::filesystem::path& path)
 {
-    return OrtSession::create(env_, path, options_, memory_info_, context_);
+    auto session = OrtSession::create(env_, path, options_, memory_info_, context_);
+    if (session && openvino_) {
+        LogInfo << "OpenVINO model initialized" << VAR(path);
+    }
+    if (!session && openvino_) {
+        LogWarn << "OpenVINO model initialization failed, retrying on CPU" << VAR(path);
+        return OrtSession::create(env_, path, Ort::SessionOptions(), memory_info_);
+    }
+    return session;
 }
 
 MAA_RES_NS_END

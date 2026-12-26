@@ -33,6 +33,7 @@ public:
     bool use_directml(int device_id);
     bool use_coreml(uint32_t coreml_flag);
     bool use_webgpu(int device_id);
+    bool use_openvino();
     // returns false if MaaFW is built without NCNN
     bool use_ncnn();
 
@@ -49,6 +50,7 @@ private:
     inline static const std::filesystem::path kRecModelFilename = "rec.onnx";
     inline static const std::filesystem::path kKeysFilename = "keys.txt";
 
+    void reset_ort_options();
     MAA_VISION_NS::OCRSessionPtr load_session(const std::string& name);
 #ifdef MAA_WITH_NCNN
     MAA_VISION_NS::OCRSessionPtr load_ncnn_session(const std::string& name);

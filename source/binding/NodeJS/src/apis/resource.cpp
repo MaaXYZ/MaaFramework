@@ -121,6 +121,9 @@ void ResourceImpl::set_inference_execution_provider(std::string provider)
     else if (provider == "WebGPU") {
         value = MaaInferenceExecutionProvider_WebGPU;
     }
+    else if (provider == "OpenVINO") {
+        value = MaaInferenceExecutionProvider_OpenVINO;
+    }
     else if (provider == "CoreML") {
 #if defined(__clang__)
 #pragma clang diagnostic push

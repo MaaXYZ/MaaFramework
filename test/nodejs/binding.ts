@@ -153,6 +153,15 @@ async function api_test() {
     const r1 = new maa.Resource()
     r1.inference_execution_provider = 'DirectML'
     r1.inference_execution_provider = 'WebGPU'
+    r1.inference_execution_provider = 'OpenVINO'
+    r1.inference_device = 'CPU'
+    const logNames = await fs.readdir(logDir)
+    const openvinoLogs = (
+        await Promise.all(
+            logNames.filter(name => name.endsWith('.log')).map(name => fs.readFile(join(logDir, name), 'utf8'))
+        )
+    ).join('\n')
+    assert.match(openvinoLogs, /inference_ep_=7/)
     r1.inference_execution_provider = 'CoreML'
     r1.inference_execution_provider = 'Auto'
     r1.destroy()
