@@ -894,14 +894,15 @@ std::vector<HWND> AnchoredTouchInput::collect_borrow_candidates(POINT screen) co
             LONG_PTR exstyle = GetWindowLongPtrW(wnd, GWL_EXSTYLE);
             if ((exstyle & WS_EX_LAYERED) != 0) {
                 // 仅分层窗口带 WS_EX_TRANSPARENT 或 alpha == 0 时命中测试会穿透；
-                // 跳过这类穿透叠层，避免将其提亮/摘除穿透后抢走下方窗口的点击
+                // GetLayeredWindowAttributes 失败则说明该弹窗使用 UpdateLayeredWindow（常见于异形阴影/逐像素透明叠层），
+                // 无法安全降不透明度借用。这几类窗口一律跳过，避免阻断下方可借用窗口（如主窗口）的回退
                 if ((exstyle & WS_EX_TRANSPARENT) != 0) {
                     return TRUE;
                 }
                 COLORREF color_key = 0;
                 BYTE alpha = 0;
                 DWORD flags = 0;
-                if (GetLayeredWindowAttributes(wnd, &color_key, &alpha, &flags) && (flags & LWA_ALPHA) != 0 && alpha == 0) {
+                if (!GetLayeredWindowAttributes(wnd, &color_key, &alpha, &flags) || ((flags & LWA_ALPHA) != 0 && alpha == 0)) {
                     return TRUE;
                 }
             }
@@ -1314,10 +1315,14 @@ bool AnchoredTouchInput::ensure_hittable(POINT screen)
 
     HWND hit = WindowFromPoint(screen);
     if (belongs_to_target(hit)) {
-        // 目标点直接命中自有弹窗且目标不在前台时，一并给该弹窗挂上 WS_EX_NOACTIVATE，避免点击抢前台
+        // 目标点直接命中自有弹窗且目标不在前台时，一并给该弹窗挂上 WS_EX_NOACTIVATE，避免点击抢前台；
+        // 同时把锚点压回最上层，防止工作线程启动后新弹出的 topmost 自有弹窗盖住锚点角落导致主指针泄露
         if (hit != hwnd_ && !IsChild(hwnd_, hit)) {
             if (HWND hit_root = GetAncestor(hit, GA_ROOT); hit_root && hit_root != hwnd_) {
                 suppress_popup_activation_locked(hit_root);
+                if (HWND anchor = anchor_hwnd_.load()) {
+                    SetWindowPos(anchor, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+                }
             }
         }
         return true;
