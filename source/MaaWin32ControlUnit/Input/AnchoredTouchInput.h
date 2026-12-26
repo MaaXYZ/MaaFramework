@@ -120,15 +120,23 @@ private:
     bool to_screen(int x, int y, POINT& out) const;
     std::optional<POINT> compute_anchor_origin() const;
 
+    enum class BorrowResult
+    {
+        Success,
+        StillOccluded,
+        Fatal,
+    };
+
     bool belongs_to_target(HWND candidate) const;
-    HWND resolve_borrow_target(POINT screen) const;
+    std::vector<HWND> collect_borrow_candidates(POINT screen) const;
     bool is_occluded(POINT screen) const;
     bool anchor_covers(POINT screen) const;
 
-    // 以下九个需要在持有 window_mutex_ 的情况下调用
+    // 以下十个需要在持有 window_mutex_ 的情况下调用
     bool prepare_window();
     bool prepare_borrowed_popup(HWND popup);
     bool begin_borrow(HWND target);
+    BorrowResult try_borrow_window_locked(HWND target, POINT screen);
     WindowOwnership check_borrow_mark() const;
     bool dim_window();
     bool undim_window();

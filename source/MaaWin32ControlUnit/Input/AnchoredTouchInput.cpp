@@ -867,10 +867,11 @@ bool AnchoredTouchInput::belongs_to_target(HWND candidate) const
     return target_root_owner && get_root_owner(candidate_root) == target_root_owner;
 }
 
-HWND AnchoredTouchInput::resolve_borrow_target(POINT screen) const
+std::vector<HWND> AnchoredTouchInput::collect_borrow_candidates(POINT screen) const
 {
+    std::vector<HWND> candidates;
     if (!hwnd_) {
-        return nullptr;
+        return candidates;
     }
 
     struct SearchContext
@@ -878,7 +879,7 @@ HWND AnchoredTouchInput::resolve_borrow_target(POINT screen) const
         const AnchoredTouchInput* self = nullptr;
         HWND target_root = nullptr;
         POINT screen = { };
-        HWND found = nullptr;
+        std::vector<HWND>* candidates = nullptr;
 
         static BOOL CALLBACK enum_proc(HWND wnd, LPARAM param)
         {
@@ -906,20 +907,20 @@ HWND AnchoredTouchInput::resolve_borrow_target(POINT screen) const
             }
             RECT rect = { };
             if (GetWindowRect(wnd, &rect) && PtInRect(&rect, c->screen)) {
-                c->found = wnd;
-                return FALSE;
+                c->candidates->emplace_back(wnd);
             }
             return TRUE;
         }
     };
 
-    SearchContext ctx { this, GetAncestor(hwnd_, GA_ROOT), screen, nullptr };
+    SearchContext ctx { this, GetAncestor(hwnd_, GA_ROOT), screen, &candidates };
 
-    // EnumWindows 按 Z 序自顶向下遍历顶层窗口：若目标点落在某个可见且可命中的自有弹窗矩形内，
-    // 借用该弹窗本身而不是主窗口，避免主窗口带 SWP_NOOWNERZORDER 提升后反过来盖住自己的弹窗
+    // EnumWindows 按 Z 序自顶向下收集目标点落入的所有可见自有弹窗，最后回退到主窗口 hwnd_。
+    // 若靠前的弹窗因异形区域（SetWindowRgn）或 LWA_COLORKEY 在目标点穿透，外层会归还该弹窗并继续尝试下一个候选
     EnumWindows(&SearchContext::enum_proc, reinterpret_cast<LPARAM>(&ctx));
 
-    return ctx.found ? ctx.found : hwnd_;
+    candidates.emplace_back(hwnd_);
+    return candidates;
 }
 
 bool AnchoredTouchInput::is_occluded(POINT screen) const
@@ -1232,6 +1233,63 @@ bool AnchoredTouchInput::restore_transparent()
     return true;
 }
 
+AnchoredTouchInput::BorrowResult AnchoredTouchInput::try_borrow_window_locked(HWND target, POINT screen)
+{
+    if (target == hwnd_) {
+        if (!prepare_window()) {
+            return BorrowResult::Fatal;
+        }
+    }
+    else {
+        if (!prepare_borrowed_popup(target)) {
+            return BorrowResult::Fatal;
+        }
+        suppress_popup_activation_locked(target);
+    }
+
+    if (!begin_borrow(target)) {
+        LogError << "failed to begin borrow for target window" << VAR_VOIDP(target) << VAR_VOIDP(borrowed_hwnd_);
+        return BorrowResult::Fatal;
+    }
+
+    // 压不下不透明度就不提升。把目标窗口完全可见地弹到最前面，比这一次操作失败严重得多
+    if (!dim_window() || !suppress_transparent()) {
+        release_window_locked();
+        if (target != hwnd_) {
+            restore_popup_activation_locked();
+        }
+        return BorrowResult::Fatal;
+    }
+
+    // HWND_TOP 需要调用方具备 SetForegroundWindow 权限，后台进程用它不会真正改变 Z 序，只有 HWND_TOPMOST 有效
+    if (!SetWindowPos(target, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER)) {
+        LogError << "failed to raise the target window" << VAR_VOIDP(target) << VAR(GetLastError());
+        release_window_locked();
+        if (target != hwnd_) {
+            restore_popup_activation_locked();
+        }
+        return BorrowResult::Fatal;
+    }
+
+    raised_ = true;
+
+    // 目标窗口铺满屏幕时锚点在它下面，重新压回最上层，避免主指针身份被夺走
+    if (HWND anchor = anchor_hwnd_.load()) {
+        SetWindowPos(anchor, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+    }
+
+    // 提升未必生效（或命中的是弹窗的异形/色键透明区域），注入前必须确认目标点真的落在目标上
+    if (is_occluded(screen)) {
+        release_window_locked();
+        if (target != hwnd_) {
+            restore_popup_activation_locked();
+        }
+        return borrowed_ ? BorrowResult::Fatal : BorrowResult::StillOccluded;
+    }
+
+    return BorrowResult::Success;
+}
+
 bool AnchoredTouchInput::ensure_hittable(POINT screen)
 {
     std::lock_guard lock(window_mutex_);
@@ -1281,52 +1339,21 @@ bool AnchoredTouchInput::ensure_hittable(POINT screen)
         }
     }
 
-    HWND target = resolve_borrow_target(screen);
-    if (target == hwnd_) {
-        if (!prepare_window()) {
+    for (HWND target : collect_borrow_candidates(screen)) {
+        switch (try_borrow_window_locked(target, screen)) {
+        case BorrowResult::Success:
+            return true;
+
+        case BorrowResult::StillOccluded:
+            continue;
+
+        case BorrowResult::Fatal:
             return false;
         }
     }
-    else {
-        if (!prepare_borrowed_popup(target)) {
-            return false;
-        }
-        suppress_popup_activation_locked(target);
-    }
 
-    if (!begin_borrow(target)) {
-        LogError << "failed to begin borrow for target window" << VAR_VOIDP(target) << VAR_VOIDP(borrowed_hwnd_);
-        return false;
-    }
-
-    // 压不下不透明度就不提升。把目标窗口完全可见地弹到最前面，比这一次操作失败严重得多
-    if (!dim_window() || !suppress_transparent()) {
-        release_window_locked();
-        return false;
-    }
-
-    // HWND_TOP 需要调用方具备 SetForegroundWindow 权限，后台进程用它不会真正改变 Z 序，只有 HWND_TOPMOST 有效
-    if (!SetWindowPos(target, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER)) {
-        LogError << "failed to raise the target window" << VAR_VOIDP(target) << VAR(GetLastError());
-        release_window_locked();
-        return false;
-    }
-
-    raised_ = true;
-
-    // 目标窗口铺满屏幕时锚点在它下面，重新压回最上层，避免主指针身份被夺走
-    if (HWND anchor = anchor_hwnd_.load()) {
-        SetWindowPos(anchor, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
-    }
-
-    // 提升未必生效，注入前必须确认目标点真的落在目标窗口上，否则输入会打到遮挡它的那个窗口
-    if (is_occluded(screen)) {
-        LogError << "the target window is still occluded after being raised" << VAR(screen.x) << VAR(screen.y);
-        release_window_locked();
-        return false;
-    }
-
-    return true;
+    LogError << "the target window is still occluded after being raised" << VAR(screen.x) << VAR(screen.y);
+    return false;
 }
 
 void AnchoredTouchInput::release_window_locked()
@@ -1359,9 +1386,9 @@ void AnchoredTouchInput::release_window_locked()
         // 还原时优先使用保存的前序窗口，避免目标窗口因取消置顶而改变原来的遮挡关系。
         HWND insert_after = original_topmost_ ? HWND_TOPMOST : HWND_NOTOPMOST;
 
-        // 借用前后目标窗口（或其自有弹窗）均处于前台时，不恢复此前保存的 Z 序。
-        // 其他情况下仍尝试恢复，避免触控期间发生的激活使目标窗口留在最前面。
-        bool foreground_owned_by_user = belongs_to_target(GetForegroundWindow()) && belongs_to_target(foreground_at_borrow_);
+        // 仅在被借用的窗口本身于借用前后均处于前台时跳过 Z 序还原；
+        // 若是同属目标的另一个弹窗在前台，仍需按前序兄弟归位，避免把本次借用的弹窗插到前台弹窗之上
+        bool foreground_owned_by_user = GetForegroundWindow() == target && foreground_at_borrow_ == target;
 
         if (!foreground_owned_by_user) {
             // 按记录顺序选择仍存在且置顶状态匹配的前序窗口。
