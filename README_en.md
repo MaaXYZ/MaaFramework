@@ -262,6 +262,9 @@ It offers low-code simplicity while maintaining high extensibility. The framewor
 - [MaaSilverPalace](https://github.com/ArsvineZhu/MaaSilverPalace) ![Pipeline](https://img.shields.io/badge/Pipeline-%23876f69?logo=paddypower&logoColor=%23FFFFFF) ![Go](https://img.shields.io/badge/Go-007d9c?logo=go) ![license](https://img.shields.io/github/license/ArsvineZhu/MaaSilverPalace) ![activity](https://img.shields.io/github/commit-activity/m/ArsvineZhu/MaaSilverPalace?color=%23ff69b4) ![stars](https://img.shields.io/github/stars/ArsvineZhu/MaaSilverPalace?style=social)  
     A Silver Palace assistant with a layered modular architecture, automating dailies, minigames and combat with zero-stamina guardrails. Powered by MaaFramework!
 
+- [MaaNikki](https://github.com/architect9331/MaaNikki) ![Pipeline](https://img.shields.io/badge/Pipeline-%23876f69?logo=paddypower&logoColor=%23FFFFFF) ![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-8A2BE2?logo=typescript) ![Rust](https://img.shields.io/badge/Rust-000000?logo=rust&logoColor=white) ![license](https://img.shields.io/github/license/architect9331/MaaNikki) ![activity](https://img.shields.io/github/commit-activity/m/architect9331/MaaNikki?color=%23ff69b4) ![stars](https://img.shields.io/github/stars/architect9331/MaaNikki?style=social) [![mirrorc](./docs/static/mirrorc-en.svg)](https://mirrorchyan.com/en/projects?rid=MaaNikki&source=maafw-badge) [![website](https://img.shields.io/badge/https://maanikki.cn-%234285F4)](https://maanikki.cn)  
+    Assistant for _Infinity Nikki_. Image recognition + simulated control covering foreground/background dailies, multi-target collection and progression planning, outfit scoring, open-world gathering, and route editing. Powered by MaaFramework & MXU!
+
 ## Eco-Building
 
 MAA is planned to be a category of projects rather than just a single piece of software.
