@@ -259,6 +259,9 @@ _✨ 基于图像识别的自动化黑盒测试框架 ✨_
 - [MaaSilverPalace](https://github.com/ArsvineZhu/MaaSilverPalace) ![Pipeline](https://img.shields.io/badge/Pipeline-%23876f69?logo=paddypower&logoColor=%23FFFFFF) ![Go](https://img.shields.io/badge/Go-007d9c?logo=go) ![license](https://img.shields.io/github/license/ArsvineZhu/MaaSilverPalace) ![activity](https://img.shields.io/github/commit-activity/m/ArsvineZhu/MaaSilverPalace?color=%23ff69b4) ![stars](https://img.shields.io/github/stars/ArsvineZhu/MaaSilverPalace?style=social)  
     白银之城小助手。分层模块化架构，日常、小游戏与战斗自动化，零体力消耗护栏。由 MaaFramework 强力驱动！
 
+- [MaaNikki](https://github.com/architect9331/MaaNikki) ![Pipeline](https://img.shields.io/badge/Pipeline-%23876f69?logo=paddypower&logoColor=%23FFFFFF) ![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-8A2BE2?logo=typescript) ![Rust](https://img.shields.io/badge/Rust-000000?logo=rust&logoColor=white) ![license](https://img.shields.io/github/license/architect9331/MaaNikki) ![activity](https://img.shields.io/github/commit-activity/m/architect9331/MaaNikki?color=%23ff69b4) ![stars](https://img.shields.io/github/stars/architect9331/MaaNikki?style=social) [![mirrorc](./docs/static/mirrorc-zh.svg)](https://mirrorchyan.com/zh/projects?rid=MaaNikki&source=maafw-badge) [![website](https://img.shields.io/badge/https://maanikki.cn-%234285F4)](https://maanikki.cn)  
+    《无限暖暖》(Infinity Nikki) 小助手。图像识别 + 模拟控制，覆盖前后台日常自动化、多目标收集与养成规划、搭配计算、大世界采集与路线编辑。由 MaaFramework 与 MXU 强力驱动！
+
 ## 生态共建
 
 MAA 正计划建设为一类项目，而非舟的单一软件。
