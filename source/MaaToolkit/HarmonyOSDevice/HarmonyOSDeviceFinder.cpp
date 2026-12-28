@@ -112,19 +112,132 @@ bool is_emulator_process_name(std::string_view name)
     return lower == "emulator" || lower == "emulator.exe" || lower.starts_with("qemu-system");
 }
 
-std::optional<std::filesystem::path> find_hdc_beside_emulator(const std::filesystem::path& emulator_path);
+enum class EmulatorLayout
+{
+    None,
+    ToolsEmulator, // <root>/tools/emulator[/...]/<exe>
+    EmulatorDir,   // <root>/emulator[/...]/<exe>
+    BinDir,        // <root>/bin/<exe>
+};
+
+struct EmulatorInstallRoot
+{
+    std::filesystem::path root;
+    EmulatorLayout layout = EmulatorLayout::None;
+};
+
+EmulatorInstallRoot find_emulator_install_root(const std::filesystem::path& emulator_path)
+{
+    const auto dir = emulator_path.parent_path();
+    if (dir.empty()) {
+        return {};
+    }
+
+    constexpr int kMaxEmulatorSubdirDepth = 3;
+    auto current = dir;
+    for (int depth = 0; depth <= kMaxEmulatorSubdirDepth && !current.empty(); ++depth) {
+        const auto name = lowercase_ascii(MAA_NS::path_to_utf8_string(current.filename()));
+        if (name == "emulator") {
+            const auto parent = current.parent_path();
+            if (parent.empty() || parent == current) {
+                return {};
+            }
+            if (lowercase_ascii(MAA_NS::path_to_utf8_string(parent.filename())) == "tools") {
+                const auto grandparent = parent.parent_path();
+                if (grandparent.empty() || grandparent == parent) {
+                    return {};
+                }
+                return { grandparent, EmulatorLayout::ToolsEmulator };
+            }
+            return { parent, EmulatorLayout::EmulatorDir };
+        }
+        const auto parent = current.parent_path();
+        if (parent == current) {
+            break;
+        }
+        current = parent;
+    }
+
+    if (lowercase_ascii(MAA_NS::path_to_utf8_string(dir.filename())) == "bin") {
+        const auto parent = dir.parent_path();
+        if (!parent.empty() && parent != dir) {
+            return { parent, EmulatorLayout::BinDir };
+        }
+    }
+
+    return {};
+}
+
+std::optional<std::filesystem::path> find_hdc_under_root(const std::filesystem::path& install_root)
+{
+    std::error_code error;
+    const auto candidate = install_root / "sdk" / "default" / "openharmony" / "toolchains" / hdc_executable_name();
+    if (std::filesystem::is_regular_file(candidate, error) && !error) {
+        return candidate;
+    }
+    return std::nullopt;
+}
+
+std::optional<std::filesystem::path> find_hdc_beside_emulator(const std::filesystem::path& emulator_path)
+{
+    const auto install = find_emulator_install_root(emulator_path);
+    if (install.layout == EmulatorLayout::None) {
+        return std::nullopt;
+    }
+    return find_hdc_under_root(install.root);
+}
+
+bool is_harmonyos_install_name(std::string_view lower_name)
+{
+    return lower_name.find("deveco") != std::string_view::npos || lower_name.find("harmonyos") != std::string_view::npos
+           || lower_name.find("openharmony") != std::string_view::npos;
+}
 
 bool is_huawei_emulator_path(const std::filesystem::path& path)
 {
-    const auto lower = lowercase_ascii(MAA_NS::path_to_utf8_string(path));
-    if (lower.find("deveco") != std::string::npos || lower.find("huawei") != std::string::npos
-        || lower.find("harmonyos") != std::string::npos || lower.find("openharmony") != std::string::npos) {
+    const auto install = find_emulator_install_root(path);
+    if (install.layout == EmulatorLayout::None) {
+        return false;
+    }
+
+    // A bundled HarmonyOS hdc directly under the emulator's install root is the
+    // strongest signal and covers renamed install dirs and command-line-tools.
+    if (find_hdc_under_root(install.root).has_value()) {
         return true;
     }
-    // HarmonyOS Command Line Tools often live under a generic
-    // "command-line-tools" directory that is also used by other SDKs. Require
-    // the HarmonyOS hdc layout before treating it as an emulator.
-    return lower.find("command-line-tools") != std::string::npos && find_hdc_beside_emulator(path).has_value();
+
+    // Without a bundled hdc, only accept known DevEco / HarmonyOS install roots
+    // directly owning tools/emulator or emulator; never match arbitrary parent
+    // directories such as C:/Users/Huawei/Android/emulator/emulator.exe.
+    if (install.layout == EmulatorLayout::BinDir) {
+        return false;
+    }
+
+    const auto root_name = lowercase_ascii(MAA_NS::path_to_utf8_string(install.root.filename()));
+    if (is_harmonyos_install_name(root_name)) {
+        return true;
+    }
+
+    const auto parent = install.root.parent_path();
+    if (parent.empty() || parent == install.root) {
+        return false;
+    }
+    const auto parent_name = lowercase_ascii(MAA_NS::path_to_utf8_string(parent.filename()));
+
+    // macOS bundle layout: DevEco-Studio*.app/Contents/tools/emulator/Emulator
+    if (install.layout == EmulatorLayout::ToolsEmulator && root_name == "contents" && is_harmonyos_install_name(parent_name)) {
+        return true;
+    }
+
+    // Standalone Huawei SDK layout: .../Huawei/Sdk/emulator/.../Emulator with a
+    // sibling openharmony SDK directory (distinguishes it from Android Sdk under
+    // a Windows user profile named "Huawei").
+    if (install.layout == EmulatorLayout::EmulatorDir && root_name == "sdk" && parent_name == "huawei") {
+        std::error_code error;
+        return std::filesystem::is_directory(install.root / "openharmony", error) && !error;
+    }
+
+    return false;
 }
 
 std::vector<std::filesystem::path> find_harmonyos_emulator_process_paths()
@@ -142,25 +255,6 @@ std::vector<std::filesystem::path> find_harmonyos_emulator_process_paths()
         paths.emplace_back(std::move(*path));
     }
     return paths;
-}
-
-std::optional<std::filesystem::path> find_hdc_beside_emulator(const std::filesystem::path& emulator_path)
-{
-    std::error_code error;
-    auto directory = emulator_path.parent_path();
-    while (!directory.empty()) {
-        const auto candidate = directory / "sdk" / "default" / "openharmony" / "toolchains" / hdc_executable_name();
-        if (std::filesystem::is_regular_file(candidate, error) && !error) {
-            return candidate;
-        }
-        error.clear();
-        const auto parent = directory.parent_path();
-        if (parent == directory) {
-            break;
-        }
-        directory = parent;
-    }
-    return std::nullopt;
 }
 
 class HdcPathCollector

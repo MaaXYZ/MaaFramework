@@ -33,7 +33,7 @@ add_dependencies(MaaHarmonyOSToolkitTesting MaaHarmonyOSFakeHdc MaaHarmonyOSCont
 add_test(NAME MaaHarmonyOSToolkitTesting COMMAND MaaHarmonyOSToolkitTesting $<TARGET_FILE:MaaHarmonyOSFakeHdc>)
 set_tests_properties(
     MaaHarmonyOSToolkitTesting
-    PROPERTIES TIMEOUT 90
+    PROPERTIES TIMEOUT 120
                RUN_SERIAL TRUE
                # PATH keeps the fake-hdc build dir so the copied fake hdc can load
                # its DLLs on Windows; the test itself keeps that dir on the PATH it

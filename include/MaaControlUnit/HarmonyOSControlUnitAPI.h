@@ -22,9 +22,10 @@ extern "C"
      * @brief Run hdc tconn for the given serial with a bounded timeout.
      *
      * A true return only means the command completed; callers must verify the
-     * target with MaaHarmonyOSControlUnitFindDevice. This optional symbol was
-     * added for emulator target recovery; plugins built against the older API
-     * do not export it, and loaders must treat a missing symbol as unsupported.
+     * target by re-listing devices (e.g., via HarmonyOSControlUnitAPI::find_device()).
+     * This optional symbol was added for emulator target recovery; plugins built
+     * against the older API do not export it, and loaders must treat a missing
+     * symbol as unsupported.
      */
     MAA_CONTROL_UNIT_API MaaBool
         MaaHarmonyOSControlUnitTryConnectTarget(MaaHarmonyOSControlUnitHandle handle, const char* serial, int64_t timeout_ms);
