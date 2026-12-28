@@ -323,6 +323,12 @@ class Resource:
         """
         return self.set_inference(MaaInferenceExecutionProviderEnum.WebGPU, device_id)
 
+    def use_openvino(self, device_id: int = MaaInferenceDeviceEnum.Auto) -> bool:
+        """OpenVINO 推理。CPU 选择 CPU，Auto 和 0 选择 NPU。OCR 使用 CPU。
+        Use OpenVINO. CPU selects CPU, Auto and 0 select NPU. OCR runs on CPU.
+        """
+        return self.set_inference(MaaInferenceExecutionProviderEnum.OpenVINO, device_id)
+
     def use_coreml(self, coreml_flag: int = MaaInferenceDeviceEnum.Auto) -> bool:
         """使用 CoreML 进行推理 / Use CoreML for inference
 

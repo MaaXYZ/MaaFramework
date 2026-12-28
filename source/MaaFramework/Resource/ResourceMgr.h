@@ -130,6 +130,7 @@ private:
     bool use_coreml();
     bool use_cuda();
     bool use_webgpu();
+    bool use_openvino();
     bool use_ncnn();
 
     MaaResId post_path(PostPathType type, const std::filesystem::path& path);

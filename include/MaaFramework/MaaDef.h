@@ -197,6 +197,10 @@ enum MaaInferenceExecutionProviderEnum
     // Runs in fp32 by default. fp16 (use_fp16_packed / use_fp16_storage / use_fp16_arithmetic) can be enabled per model in the "options" of
     // the .ncnn.json (optional `det.ncnn.json` / `rec.ncnn.json` for OCR), see docs.
     MaaInferenceExecutionProvider_NCNN = 6,
+
+    // Opt-in ONNX Runtime OpenVINO EP. CPU selects CPU, Auto and 0 select NPU.
+    // OCR uses OpenVINO CPU for dynamic shapes. Requires an ORT build with the EP.
+    MaaInferenceExecutionProvider_OpenVINO = 7,
 };
 
 enum MaaResOptionEnum

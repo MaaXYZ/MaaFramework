@@ -55,6 +55,7 @@ export using ::MaaInferenceDevice;
 export using ::MaaInferenceDeviceEnum;
 export using ::MaaInferenceExecutionProvider;
 export using ::MaaInferenceExecutionProviderEnum;
+export constexpr auto _MaaInferenceExecutionProvider_OpenVINO = MaaInferenceExecutionProvider_OpenVINO;
 
 export using ::MaaCtrlOption;
 export using ::MaaCtrlOptionEnum;
