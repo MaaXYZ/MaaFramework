@@ -21,19 +21,40 @@ MAA_RES_NS_BEGIN
 
 namespace
 {
+bool check_image(const cv::Mat& image)
+{
+    // FastDeploy expects BGR bytes. A cropped ROI can have padding between rows.
+    if (image.empty() || image.dims != 2 || image.type() != CV_8UC3 || image.step[0] < static_cast<size_t>(image.cols) * image.elemSize()) {
+        LogError << "Invalid OCR image" << VAR(image.rows) << VAR(image.cols) << VAR(image.type()) << VAR(image.step[0]);
+        return false;
+    }
+    return true;
+}
+
+bool check_batch(const std::vector<cv::Mat>& images)
+{
+    if (images.empty()) {
+        LogError << "Empty OCR batch";
+        return false;
+    }
+    return std::ranges::all_of(images, check_image);
+}
+
 bool run_prediction(const char* operation, const auto& input_size, const auto& predict)
 {
+    bool success = false;
     try {
-        if (predict()) {
-            return true;
-        }
-        LogWarn << operation << "returned false" << VAR(input_size);
+        success = predict();
     }
     catch (const Ort::Exception& e) {
         const int error_code = e.GetOrtErrorCode();
         LogError << operation << "failed" << VAR(input_size) << VAR(error_code) << VAR(e.what());
+        return false;
     }
-    return false;
+    if (!success) {
+        LogWarn << operation << "returned false" << VAR(input_size);
+    }
+    return success;
 }
 }
 
@@ -54,8 +75,11 @@ std::optional<MAA_VISION_NS::OCRDetRecResult> FastDeployOCRSession::det_and_rec(
 {
     auto lock = context_.lock();
 
-    if (!ocrer_) {
-        LogError << "ocrer_ is null";
+    if (!ocrer_ || !ocrer_->Initialized()) {
+        LogError << "OCR pipeline is not initialized";
+        return std::nullopt;
+    }
+    if (!check_image(image)) {
         return std::nullopt;
     }
 
@@ -120,7 +144,11 @@ std::optional<std::vector<MAA_VISION_NS::OCRDetRecResult>> FastDeployOCRSession:
 {
     auto lock = context_.lock();
 
-    if (images.empty()) {
+    if (!ocrer_ || !ocrer_->Initialized()) {
+        LogError << "OCR pipeline is not initialized";
+        return std::nullopt;
+    }
+    if (!check_batch(images)) {
         return std::nullopt;
     }
     const auto shape = batch_det_shape(images.front().size());
@@ -128,7 +156,7 @@ std::optional<std::vector<MAA_VISION_NS::OCRDetRecResult>> FastDeployOCRSession:
         return std::nullopt;
     }
     for (const auto& image : images) {
-        if (image.empty() || batch_det_shape(image.size()) != shape) {
+        if (batch_det_shape(image.size()) != shape) {
             return std::nullopt;
         }
     }
@@ -161,8 +189,11 @@ std::optional<MAA_VISION_NS::OCRRecResult> FastDeployOCRSession::rec(const cv::M
 {
     auto lock = context_.lock();
 
-    if (!recer_) {
-        LogError << "recer_ is null";
+    if (!recer_ || !recer_->Initialized()) {
+        LogError << "OCR recognizer is not initialized";
+        return std::nullopt;
+    }
+    if (!check_image(image)) {
         return std::nullopt;
     }
 
@@ -178,8 +209,11 @@ std::optional<std::vector<MAA_VISION_NS::OCRRecResult>> FastDeployOCRSession::ba
 {
     auto lock = context_.lock();
 
-    if (!recer_) {
-        LogError << "recer_ is null";
+    if (!recer_ || !recer_->Initialized()) {
+        LogError << "OCR recognizer is not initialized";
+        return std::nullopt;
+    }
+    if (!check_batch(images)) {
         return std::nullopt;
     }
 

@@ -68,9 +68,9 @@ bool test_ort_context(const std::filesystem::path& testset_dir)
     }
 
     // Reconfiguring a resource must not change an existing session's policy.
-    context = { };
+    context = {};
     const auto& shape = session->input_shape();
-    const auto size = std::accumulate(shape.begin(), shape.end(), int64_t { 1 }, std::multiplies<int64_t> { });
+    const auto size = std::accumulate(shape.begin(), shape.end(), int64_t { 1 }, std::multiplies<int64_t> {});
     const std::vector<float> input(size, 1.0f);
     if (!blocks_while_locked([&] { return session->run(input).has_value(); })) {
         std::cerr << "GPU inference did not retain its original context\n";
@@ -123,8 +123,11 @@ class StubRecognizer final : public fastdeploy::vision::ocr::Recognizer
 public:
     explicit StubRecognizer(fastdeploy::Device device) { runtime_option.device = device; }
 
+    bool Initialized() const override { return ready; }
+
     bool Predict(const cv::Mat&, std::string* text, float* score) override
     {
+        ++calls;
         if (throw_on_predict) {
             throw Ort::Exception("recognizer device removed", ORT_RUNTIME_EXCEPTION);
         }
@@ -135,6 +138,7 @@ public:
 
     bool BatchPredict(const std::vector<cv::Mat>& images, fastdeploy::vision::OCRResult* result) override
     {
+        ++calls;
         if (throw_on_predict) {
             throw Ort::Exception("batch recognizer device removed", ORT_RUNTIME_EXCEPTION);
         }
@@ -143,13 +147,17 @@ public:
         return true;
     }
 
+    bool ready = true;
     bool throw_on_predict = false;
+    int calls = 0;
 };
 
 class ThrowingPipeline final : public fastdeploy::pipeline::PPOCRv4
 {
 public:
     using PPOCRv4::PPOCRv4;
+
+    bool Initialized() const override { return ready; }
 
     bool Predict(const cv::Mat&, fastdeploy::vision::OCRResult*) override
     {
@@ -163,6 +171,7 @@ public:
         throw Ort::Exception("batch detector device removed", ORT_RUNTIME_EXCEPTION);
     }
 
+    bool ready = true;
     int calls = 0;
 };
 
@@ -181,11 +190,42 @@ bool test_ocr_runtime_errors()
     auto recognizer = std::make_shared<StubRecognizer>(fastdeploy::Device::DIRECTML);
     auto pipeline = std::make_shared<ThrowingPipeline>(detector.get(), recognizer.get());
     FixedShapeSession session(detector, recognizer, pipeline);
-    const cv::Mat image(32, 32, CV_8UC3, cv::Scalar::all(255));
+    // A valid ROI may retain a larger row stride than its own width.
+    const cv::Mat source(36, 48, CV_8UC3, cv::Scalar::all(255));
+    const cv::Mat image = source(cv::Rect(1, 2, 32, 32));
+    cv::Mat short_row = image;
+    short_row.step[0] = image.cols * image.elemSize() - 1;
+    const int dims[] = { 2, 32, 32 };
+    for (const auto& bad : { cv::Mat(),
+                             cv::Mat(0, 32, CV_8UC3),
+                             cv::Mat(32, 0, CV_8UC3),
+                             cv::Mat(32, 32, CV_8UC1),
+                             cv::Mat(32, 32, CV_8UC4),
+                             cv::Mat(32, 32, CV_32FC3),
+                             cv::Mat(3, dims, CV_8UC3),
+                             short_row }) {
+        if (session.det_and_rec(bad) || session.rec(bad) || session.batch_det_and_rec({ image, bad })
+            || session.batch_rec({ image, bad })) {
+            std::cerr << "OCR accepted an invalid image\n";
+            return false;
+        }
+    }
+    if (session.batch_rec({}) || session.batch_det_and_rec({})) {
+        std::cerr << "OCR accepted an empty batch\n";
+        return false;
+    }
 
+    pipeline->ready = recognizer->ready = false;
+    if (session.det_and_rec(image) || session.rec(image) || session.batch_det_and_rec({ image }) || session.batch_rec({ image })
+        || pipeline->calls != 0 || recognizer->calls != 0) {
+        std::cerr << "Invalid OCR requests must not reach FastDeploy\n";
+        return false;
+    }
+
+    pipeline->ready = recognizer->ready = true;
     recognizer->throw_on_predict = true;
     if (session.det_and_rec(image) || session.batch_det_and_rec({ image, image }) || pipeline->calls != 2 || session.rec(image)
-        || session.batch_rec({ image, image })) {
+        || session.batch_rec({ image, image }) || recognizer->calls != 2) {
         std::cerr << "OCR runtime exceptions must fail the prediction\n";
         return false;
     }
