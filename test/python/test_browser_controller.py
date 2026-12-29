@@ -4,6 +4,7 @@ import os
 import socket
 import tempfile
 import threading
+import time
 import unittest
 from http import HTTPStatus
 from pathlib import Path
@@ -13,6 +14,7 @@ from maa.define import BrowserConnection
 from maa.define import MaaBrowserConnectionModeEnum as Mode
 from maa.define import MaaBrowserInputMethodEnum as Input
 from maa.toolkit import BrowserPage, Toolkit
+from websockets.sync.client import connect as ws_connect
 from websockets.sync.server import serve
 
 
@@ -188,6 +190,26 @@ class BrowserControllerTest(unittest.TestCase):
         self.assertEqual(paths, ["/json/version"] * 3)
         self.assertEqual(len(self.paths), 2)
 
+    def cdp_call(self, method, params=None):
+        lines = self.port_file.read_text().splitlines()
+        url = f"ws://127.0.0.1:{int(lines[0])}{lines[1]}"
+        with ws_connect(url, open_timeout=5, close_timeout=2) as ws:
+            ws.send(json.dumps({"id": 1, "method": method, "params": params or {}}))
+            while True:
+                msg = json.loads(ws.recv(timeout=5))
+                if msg.get("id") == 1:
+                    return msg.get("result")
+
+    def wait_port_closed(self, port, timeout=10.0):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            with socket.socket() as sock:
+                sock.settimeout(0.5)
+                if sock.connect_ex(("127.0.0.1", port)) != 0:
+                    return True
+            time.sleep(0.05)
+        return False
+
     @unittest.skipUnless(os.getenv("MAA_TEST_CHROME"), "Set MAA_TEST_CHROME to run a local Chrome")
     def test_launch_chrome(self):
         ready = threading.Event()
@@ -217,6 +239,9 @@ class BrowserControllerTest(unittest.TestCase):
         self.assertTrue(ctrl.post_connection().wait().succeeded)
         self.assertTrue(ready.wait(5))
         target = ctrl.uuid
+        targets = self.cdp_call("Target.getTargets")["targetInfos"]
+        page_targets = [t for t in targets if t.get("type") == "page" and not t.get("subtype")]
+        self.assertEqual([t["targetId"] for t in page_targets], [target])
         pages = Toolkit.find_browser_pages(self.connection)
         self.assertIn(target, [page.target_id for page in pages])
         self.assertTrue(ctrl.set_screenshot_use_raw_size(True))
@@ -229,9 +254,72 @@ class BrowserControllerTest(unittest.TestCase):
         self.assertEqual(ctrl.post_screencap().wait().get().shape, (640, 960, 3))
         port = int(self.port_file.read_text().splitlines()[0])
         del ctrl
-        with socket.socket() as sock:
-            sock.settimeout(1)
-            self.assertNotEqual(sock.connect_ex(("127.0.0.1", port)), 0)
+        self.assertTrue(self.wait_port_closed(port))
+
+    @unittest.skipUnless(os.getenv("MAA_TEST_CHROME"), "Set MAA_TEST_CHROME to run a local Chrome")
+    def test_launch_chrome_window_close_and_reconnect(self):
+        class Page(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"<html><body>ok</body></html>")
+
+            def log_message(self, *args):
+                pass
+
+        url = self.http_server(Page) + "/"
+        connection = BrowserConnection(
+            Mode.Launch, user_data_dir=self.connection.user_data_dir, executable=os.environ["MAA_TEST_CHROME"],
+            url=url, width=640, height=480, headless=True,
+        )
+
+        # Closing the last window/page should let Chrome exit so a new controller can reuse the profile.
+        ctrl1 = BrowserController(connection=connection)
+        self.assertTrue(ctrl1.post_connection().wait().succeeded)
+        port1 = int(self.port_file.read_text().splitlines()[0])
+        self.cdp_call("Target.closeTarget", {"targetId": ctrl1.uuid})
+        self.assertTrue(self.wait_port_closed(port1))
+        self.assertFalse(ctrl1.connected)
+
+        ctrl2 = BrowserController(connection=connection)
+        self.assertTrue(ctrl2.post_connection().wait().succeeded)
+        self.assertTrue(ctrl2.connected)
+        port2 = int(self.port_file.read_text().splitlines()[0])
+        del ctrl2
+        del ctrl1
+        self.assertTrue(self.wait_port_closed(port2))
+
+        # Reconnecting the same controller after its page is closed:
+        # 1) while another tab keeps Chrome alive, 2) after all tabs close and Chrome exits.
+        ctrl = BrowserController(connection=connection)
+        self.assertTrue(ctrl.post_connection().wait().succeeded)
+        port3 = int(self.port_file.read_text().splitlines()[0])
+        first_target = ctrl.uuid
+        other_target = self.cdp_call("Target.createTarget", {"url": url})["targetId"]
+        self.cdp_call("Target.closeTarget", {"targetId": first_target})
+        deadline = time.monotonic() + 5
+        while ctrl.connected and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertFalse(ctrl.connected)
+        time.sleep(0.3)
+        targets = self.cdp_call("Target.getTargets")["targetInfos"]
+        self.assertIn(other_target, [t["targetId"] for t in targets])
+
+        self.assertTrue(ctrl.post_connection().wait().succeeded)
+        self.assertTrue(ctrl.connected)
+        self.assertNotEqual(ctrl.uuid, first_target)
+        targets = self.cdp_call("Target.getTargets")["targetInfos"]
+        self.assertIn(other_target, [t["targetId"] for t in targets])
+
+        self.cdp_call("Target.closeTarget", {"targetId": other_target})
+        self.cdp_call("Target.closeTarget", {"targetId": ctrl.uuid})
+        self.assertTrue(self.wait_port_closed(port3))
+
+        self.assertTrue(ctrl.post_connection().wait().succeeded)
+        self.assertTrue(ctrl.connected)
+        port4 = int(self.port_file.read_text().splitlines()[0])
+        del ctrl
+        self.assertTrue(self.wait_port_closed(port4))
 
     def test_empty_page_list(self):
         self.start_server()

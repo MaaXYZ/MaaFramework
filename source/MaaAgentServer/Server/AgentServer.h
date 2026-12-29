@@ -1,8 +1,5 @@
 #pragma once
 
-#include <atomic>
-#include <condition_variable>
-#include <mutex>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -36,7 +33,7 @@ class AgentServer
     };
 
 public:
-    virtual ~AgentServer() override;
+    ~AgentServer() = default;
 
     bool start_up(const std::string& identifier);
     void shut_down();
@@ -53,9 +50,6 @@ public:
 
 public:
     virtual bool handle_inserted_request(const json::value& j) override;
-
-protected:
-    virtual bool poll(zmq::pollitem_t& pollitem) override;
 
 private:
     bool handle_recognition_request(const json::value& j);
@@ -79,16 +73,8 @@ private:
     EventDispatcher tasker_notifier_;
     EventDispatcher ctx_notifier_;
 
-    std::atomic_bool msg_loop_running_ = false;
-    std::atomic_bool deferred_shut_down_ = false;
-    std::mutex lifecycle_mutex_;
-    std::mutex msg_loop_mutex_;
-    std::condition_variable msg_loop_cv_;
-    bool msg_loop_active_ = false;
-    bool msg_thread_detached_ = false;
-    std::thread::id msg_loop_thread_id_;
+    bool msg_loop_running_ = false;
     std::thread msg_thread_;
-    void* pinned_module_ = nullptr;
 };
 
 MAA_AGENT_SERVER_NS_END

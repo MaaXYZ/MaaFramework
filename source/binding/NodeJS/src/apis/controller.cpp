@@ -520,6 +520,18 @@ maajs::PromiseType Win32ControllerImpl::start_child_session_provider(maajs::EnvT
 #endif
 }
 
+maajs::PromiseType Win32ControllerImpl::logoff_child_session(maajs::EnvType env)
+{
+#ifdef MAA_JS_WITH_TOOLKIT
+    auto worker = new maajs::AsyncWork<bool>(env, [] { return MaaToolkitWin32ChildSessionLogoff() != 0; });
+    worker->Queue();
+    return worker->Promise();
+#else
+    std::ignore = env;
+    throw_toolkit_unavailable("Win32Controller.logoff_child_session");
+#endif
+}
+
 maajs::PromiseType Win32ControllerImpl::find(maajs::EnvType env)
 {
 #ifdef MAA_JS_WITH_TOOLKIT
@@ -568,6 +580,7 @@ void Win32ControllerImpl::init_proto(maajs::ObjectType, maajs::FunctionType ctor
 {
     MAA_BIND_FUNC(ctor, "find", find);
     MAA_BIND_FUNC(ctor, "start_child_session_provider", start_child_session_provider);
+    MAA_BIND_FUNC(ctor, "logoff_child_session", logoff_child_session);
 }
 
 maajs::ValueType load_win32_controller(maajs::EnvType env)

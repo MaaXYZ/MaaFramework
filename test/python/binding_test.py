@@ -1148,6 +1148,13 @@ def test_ipc_bindings():
             api.MaaToolkitWin32ChildSessionDestroy.assert_not_called()
         session.close()
         api.MaaToolkitWin32ChildSessionDestroy.assert_called_once_with(123)
+        logoff = api.MaaToolkitWin32ChildSessionLogoff
+        logoff.assert_not_called()
+        for success in (False, True):
+            logoff.return_value = success
+            assert Toolkit.logoff_win32_child_session() is success
+            logoff.assert_called_with()
+        api.MaaToolkitWin32ChildSessionDestroy.assert_called_once_with(123)
 
 
 def test_background_managed_keys_api():
