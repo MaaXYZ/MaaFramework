@@ -20,7 +20,7 @@ target_include_directories(pseudo_minimize_test BEFORE PRIVATE
     "${MAA_SOURCE_ROOT}/source/include"
     "${MAA_SOURCE_ROOT}/source/MaaWin32ControlUnit"
     "${MAA_UTILS_ROOT}/include")
-target_link_libraries(pseudo_minimize_test PRIVATE User32)
+target_link_libraries(pseudo_minimize_test PRIVATE user32)
 if(MSVC)
     target_compile_options(pseudo_minimize_test PRIVATE /W4 /WX /utf-8)
 endif()

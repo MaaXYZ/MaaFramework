@@ -21,7 +21,7 @@ struct NullLog
     ::WindowGeometryTest::NullLog \
     {                             \
     }
-#define VAR(value) value
+#define VAR(value) (value)
 #define LogWarn LogInfo
 #define LogError LogInfo
 #define LogFunc ((void)0)

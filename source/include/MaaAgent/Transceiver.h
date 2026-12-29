@@ -57,7 +57,6 @@ protected:
     bool handle_image_encoded_header(const json::value& j);
 
     void init_socket(const std::string& identifier, bool bind);
-    void uninit_socket();
     void reset_socket(std::chrono::milliseconds linger = std::chrono::milliseconds(0));
 
     bool send(const json::value& j);
@@ -69,6 +68,8 @@ protected:
 
 private:
     void create_pair_socket();
+    void bind_socket();
+    void close_socket(std::chrono::milliseconds linger);
     bool send_impl(const json::value& j);
     void handle_image_encoded(const ImageEncodedHeader& header);
 
@@ -121,6 +122,9 @@ private:
     std::map<int64_t, std::optional<json::value>> pending_responses_;
 
     bool is_bound_ = false;
+#ifdef _WIN32
+    void* ipc_file_ = nullptr;
+#endif
 
     std::mutex socket_mutex_;
     zmq::pollitem_t zmq_pollitem_send_ { };

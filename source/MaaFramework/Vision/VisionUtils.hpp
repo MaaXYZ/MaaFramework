@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <numeric>
 #include <optional>
@@ -401,6 +402,35 @@ inline std::vector<cv::Rect> correct_rois(std::vector<cv::Rect> rois, const cv::
     }
 
     return rois;
+}
+
+inline void draw_box_label(cv::Mat& image, const cv::Rect& box, const std::string& text, const cv::Scalar& color)
+{
+    constexpr auto kFont = cv::FONT_HERSHEY_PLAIN;
+    constexpr int kThickness = 1;
+    constexpr int kGap = 5;
+
+    double scale = 1.2;
+    int baseline = 0;
+    auto size = cv::getTextSize(text, kFont, scale, kThickness, &baseline);
+    const int height = size.height + baseline;
+    if (size.width > image.cols || height > image.rows) {
+        // 缩小字号时笔画粗细不变，预留文字和基线的笔画空间。
+        const double fit_width = static_cast<double>(std::max(1, image.cols - kThickness)) / size.width;
+        const double fit_height = static_cast<double>(std::max(1, image.rows - 2 * kThickness)) / height;
+        scale *= std::min(fit_width, fit_height);
+        size = cv::getTextSize(text, kFont, scale, kThickness, &baseline);
+    }
+    const int x = std::clamp(box.x, 0, std::max(0, image.cols - size.width));
+    // 此字体的方括号会超出 getTextSize 的字高，向上多留一半基线空间。
+    const int min_y = std::min(image.rows - 1, size.height + baseline / 2);
+    int y = std::min(box.y - kGap, image.rows - baseline);
+    if (y < min_y) {
+        // putText 以基线为原点。上下都放不下时，从图像顶部开始画。
+        const int below = box.br().y + kGap + size.height;
+        y = below + baseline <= image.rows ? below : min_y;
+    }
+    cv::putText(image, text, cv::Point(x, y), kFont, scale, color, kThickness);
 }
 
 inline cv::Mat create_mask(const cv::Mat& image, bool green_mask)

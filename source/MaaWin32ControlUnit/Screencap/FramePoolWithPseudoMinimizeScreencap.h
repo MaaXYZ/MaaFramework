@@ -23,6 +23,9 @@ public: // from ScreencapBase
     virtual std::optional<cv::Mat> screencap() override
     {
         auto capture = helper_.begin_capture();
+        if (!capture) {
+            return std::nullopt;
+        }
         return inner_.screencap();
     }
 

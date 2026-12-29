@@ -3,6 +3,7 @@
 #include <chrono>
 
 #include "MaaUtils/Logger.h"
+#include "MaaUtils/ScopeLeave.hpp"
 
 MAA_CTRL_UNIT_NS_BEGIN
 
@@ -31,11 +32,103 @@ bool matches_layer(HWND hwnd, const WindowAttributes& saved)
     return GetLayeredWindowAttributes(hwnd, &key, &alpha, &flags) && flags == saved.flags && (!(flags & LWA_ALPHA) || alpha == saved.alpha)
            && (!(flags & LWA_COLORKEY) || key == saved.key);
 }
+
+void restore_if_idle(WindowState& window)
+{
+    if (!window.original || !window.users.empty() || window.captures || !window.current()) {
+        return;
+    }
+
+    // 停用时先最小化仍然透明的窗口，避免在恢复样式和最小化之间露出一帧。
+    HWND hwnd = window.hwnd;
+    if (window.minimize_on_release && !IsIconic(hwnd)) {
+        ShowWindow(hwnd, SW_SHOWMINNOACTIVE);
+        if (!window.current() || !IsIconic(hwnd)) {
+            return;
+        }
+    }
+
+    const auto& saved = *window.original;
+    LONG_PTR style = 0;
+    if (!read_style(hwnd, style) || !window.current() || !write_style(hwnd, (style & ~kCaptureStyles) | (saved.style & kCaptureStyles))) {
+        LogError << "Cannot restore window styles" << VAR_VOIDP(hwnd) << VAR(GetLastError());
+        return;
+    }
+    if (window.current() && (saved.style & WS_EX_LAYERED) && !saved.set_attributes(hwnd, saved.key, saved.alpha, saved.flags)
+        && !matches_layer(hwnd, saved)) {
+        LogError << "Cannot restore layered window attributes" << VAR_VOIDP(hwnd);
+        return;
+    }
+    window.original.reset();
+    window.minimize_on_release = false;
+}
+
+bool hide(WindowState& window, PseudoMinimizeHelper::SetAttributes set_attributes)
+{
+    if (window.original) {
+        // 重复最小化时，窗口可能已被目标程序重新设置。不能只凭上次快照就将其显示。
+        LONG_PTR style = 0;
+        BYTE alpha = 255;
+        DWORD flags = 0;
+        return !window.users.empty() && read_style(window.hwnd, style) && (style & kCaptureStyles) == kCaptureStyles
+               && GetLayeredWindowAttributes(window.hwnd, nullptr, &alpha, &flags) && (flags & LWA_ALPHA) && alpha == 0;
+    }
+
+    HWND hwnd = window.hwnd;
+    WindowAttributes saved;
+    saved.set_attributes = set_attributes;
+    if (!read_style(hwnd, saved.style)) {
+        LogError << "Cannot read window style" << VAR_VOIDP(hwnd) << VAR(GetLastError());
+        return false;
+    }
+    if ((saved.style & WS_EX_LAYERED) && !GetLayeredWindowAttributes(hwnd, &saved.key, &saved.alpha, &saved.flags)) {
+        LogWarn << "Cannot save layered window attributes" << VAR_VOIDP(hwnd) << VAR(GetLastError());
+        return false;
+    }
+    if (!window.current() || !write_style(hwnd, saved.style | kCaptureStyles)) {
+        LogError << "Cannot set capture styles" << VAR_VOIDP(hwnd) << VAR(GetLastError());
+        return false;
+    }
+
+    // 即使属性写入失败，系统也可能已经改变透明度。保留快照以便回滚。
+    window.original = saved;
+    if (!window.current() || !set_attributes(hwnd, saved.key, 0, saved.flags | LWA_ALPHA)) {
+        LogWarn << "Cannot hide window" << VAR_VOIDP(hwnd) << VAR(GetLastError());
+        return false;
+    }
+    return true;
+}
+
+bool prepare_capture(
+    WindowState& window,
+    const std::shared_ptr<CaptureOwner>& owner,
+    uint64_t generation,
+    PseudoMinimizeHelper::SetAttributes set_attributes)
+{
+    restore_if_idle(window);
+    if (!window.current() || owner->generation != generation) {
+        return false;
+    }
+    if (IsIconic(window.hwnd)) {
+        if (!hide(window, set_attributes) || !window.current() || owner->generation != generation) {
+            restore_if_idle(window);
+            return false;
+        }
+        window.users.insert(owner);
+        owner->hidden = true;
+        ShowWindow(window.hwnd, SW_SHOWNOACTIVATE);
+        if (!window.current() || owner->generation != generation) {
+            return false;
+        }
+    }
+    ++window.captures;
+    return true;
+}
+
 }
 
 PseudoMinimizeHelper::PseudoMinimizeHelper(HWND hwnd, SetAttributes set_attributes)
-    : hwnd_(hwnd)
-    , window_(WindowState::acquire(hwnd))
+    : window_(WindowState::acquire(hwnd))
     , set_attributes_(set_attributes)
 {
 }
@@ -47,93 +140,81 @@ PseudoMinimizeHelper::~PseudoMinimizeHelper()
 
 void PseudoMinimizeHelper::start()
 {
-    if (!running_.exchange(true)) {
-        monitor_thread_ = std::thread(&PseudoMinimizeHelper::monitor_thread_func, this);
+    std::lock_guard lock(monitor_mutex_);
+    if (running_ || stopping_) {
+        return;
     }
+    running_ = true;
+    monitor_done_ = false;
+    monitor_thread_ = std::thread(&PseudoMinimizeHelper::monitor_thread_func, this);
 }
 
 void PseudoMinimizeHelper::stop()
 {
-    if (!running_.exchange(false)) {
-        return;
+    {
+        std::lock_guard lock(monitor_mutex_);
+        if (!running_.exchange(false)) {
+            return;
+        }
+        stopping_ = true;
     }
-    if (monitor_thread_.joinable()) {
-        monitor_thread_.join();
-    }
+    wakeup_.notify_one();
     release(true);
+    window_->join(monitor_thread_, monitor_done_);
+    std::lock_guard lock(monitor_mutex_);
+    stopping_ = false;
 }
 
 bool PseudoMinimizeHelper::is_pseudo_minimized() const
 {
-    std::lock_guard lock(window_->mutex);
-    return window_->users.contains(this);
+    return running_ && owner_->hidden && window_->current();
 }
 
 void PseudoMinimizeHelper::monitor_thread_func()
 {
-    while (running_) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
-        // 停止时窗口线程可能在等待本线程退出，不能阻塞在跨线程窗口调用持有的锁上。
-        std::unique_lock lock(window_->mutex, std::try_to_lock);
-        if (!lock) {
-            continue;
-        }
-        if (!running_ || !window_->current()) {
-            break;
-        }
-        if (window_->original && GetForegroundWindow() == hwnd_) {
-            window_->users.clear();
-            window_->minimize_on_release = false;
-        }
-        // 上次恢复若失败，保留原快照，下一轮重试。
-        restore_if_idle();
+    OnScopeLeave([this] { monitor_done_ = true; });
+
+    std::unique_lock lock(monitor_mutex_);
+    while (!wakeup_.wait_for(lock, std::chrono::milliseconds(100), [this] { return !running_; })) {
+        lock.unlock();
+        window_->try_change([this] {
+            if (!running_) {
+                return false;
+            }
+            if (window_->original && GetForegroundWindow() == window_->hwnd) {
+                for (const auto& owner : window_->users) {
+                    owner->hidden = false;
+                }
+                window_->users.clear();
+                window_->minimize_on_release = false;
+            }
+            restore_if_idle(*window_);
+            return true;
+        });
+        lock.lock();
     }
 }
 
-void PseudoMinimizeHelper::ensure_not_minimized()
+PseudoMinimizeHelper::Capture PseudoMinimizeHelper::begin_capture()
 {
-    std::lock_guard lock(window_->mutex);
-    restore_if_idle();
-    ++window_->captures;
-    if (!running_ || !IsIconic(hwnd_) || !window_->current()) {
-        return;
-    }
+    auto window = window_;
+    auto owner = owner_;
+    const auto generation = owner->generation.load();
+    const auto set_attributes = set_attributes_;
 
-    // 跨控制器重复最小化时不能把已隐藏的样式当成原始状态。
-    if (window_->original && window_->users.empty()) {
-        // 前一帧尚未完成回滚，不能将状态不明的窗口直接显示。
-        return;
-    }
-    if (!window_->original) {
-        WindowAttributes saved;
-        if (!read_style(hwnd_, saved.style)) {
-            LogError << "Cannot read window style" << VAR_VOIDP(hwnd_) << VAR(GetLastError());
-            return;
-        }
-        if ((saved.style & WS_EX_LAYERED) && !GetLayeredWindowAttributes(hwnd_, &saved.key, &saved.alpha, &saved.flags)) {
-            LogWarn << "Cannot save layered window attributes" << VAR_VOIDP(hwnd_) << VAR(GetLastError());
-            return;
-        }
-        if (!write_style(hwnd_, saved.style | kCaptureStyles)) {
-            LogError << "Cannot set capture styles" << VAR_VOIDP(hwnd_) << VAR(GetLastError());
-            return;
-        }
-        window_->original = saved;
-        if (!set_attributes_(hwnd_, saved.key, 0, saved.flags | LWA_ALPHA)) {
-            // 即使调用失败，系统也可能已改变透明度。帧结束时回滚。
-            LogWarn << "Cannot hide window" << VAR_VOIDP(hwnd_) << VAR(GetLastError());
-            return;
-        }
-    }
-    window_->users.insert(this);
-    ShowWindow(hwnd_, SW_SHOWNOACTIVATE);
+    const bool ready = running_ && window->try_change([&] { return prepare_capture(*window, owner, generation, set_attributes); });
+    return Capture(ready ? std::move(window) : nullptr);
 }
 
-void PseudoMinimizeHelper::end_capture()
+PseudoMinimizeHelper::Capture::~Capture()
 {
-    std::lock_guard lock(window_->mutex);
-    --window_->captures;
-    restore_if_idle();
+    if (!window_) {
+        return;
+    }
+    window_->cleanup([window = window_] {
+        --window->captures;
+        restore_if_idle(*window);
+    });
 }
 
 void PseudoMinimizeHelper::revert_pseudo_minimize()
@@ -143,35 +224,14 @@ void PseudoMinimizeHelper::revert_pseudo_minimize()
 
 void PseudoMinimizeHelper::release(bool minimize)
 {
-    std::lock_guard lock(window_->mutex);
-    if (window_->users.erase(this) && window_->users.empty()) {
-        window_->minimize_on_release = minimize;
-    }
-    restore_if_idle();
-}
-
-void PseudoMinimizeHelper::restore_if_idle()
-{
-    if (!window_->original || !window_->users.empty() || window_->captures || !window_->current()) {
-        return;
-    }
-
-    // 仅归还截图借用的两位。触控可能已撤销 WS_EX_NOACTIVATE 等临时样式。
-    const auto& saved = *window_->original;
-    LONG_PTR style = 0;
-    if (!read_style(hwnd_, style) || !write_style(hwnd_, (style & ~kCaptureStyles) | (saved.style & kCaptureStyles))) {
-        LogError << "Cannot restore window styles" << VAR_VOIDP(hwnd_) << VAR(GetLastError());
-        return;
-    }
-    if ((saved.style & WS_EX_LAYERED) && !set_attributes_(hwnd_, saved.key, saved.alpha, saved.flags) && !matches_layer(hwnd_, saved)) {
-        LogError << "Cannot restore layered window attributes" << VAR_VOIDP(hwnd_);
-        return;
-    }
-    window_->original.reset();
-    if (window_->minimize_on_release) {
-        window_->minimize_on_release = false;
-        ShowWindow(hwnd_, SW_MINIMIZE);
-    }
+    ++owner_->generation;
+    window_->cleanup([window = window_, owner = owner_, minimize] {
+        if (window->users.erase(owner) && window->users.empty()) {
+            window->minimize_on_release = minimize;
+        }
+        owner->hidden = false;
+        restore_if_idle(*window);
+    });
 }
 
 MAA_CTRL_UNIT_NS_END
