@@ -1,37 +1,40 @@
 # python -m pip install maafw
 # 要安装的包不是 `maa` ，是 `maafw` 不要装错了！
 # Package to install is `maafw` not `maa`, don't install the wrong one!
-import argparse
 from pathlib import Path
 
-from maa.event_sink import NotificationType
-from maa.tasker import Tasker
-from maa.toolkit import Toolkit
 from maa.context import Context, ContextEventSink
-from maa.resource import Resource
 from maa.controller import (
     AdbController,
-    Win32Controller,
     MaaWin32InputMethodEnum,
+    Win32Controller,
 )
 from maa.custom_action import CustomAction
 from maa.custom_recognition import CustomRecognition
-
+from maa.event_sink import NotificationType
+from maa.resource import Resource
+from maa.tasker import Tasker
+from maa.toolkit import Toolkit
 
 # for register decorator
 resource = Resource()
 
 
-def main():
-    parser = argparse.ArgumentParser(
-        description="Send clicks and text to the first ADB device or desktop window."
-    )
-    parser.add_argument("controller", choices=["adb", "win32"])
-    args = parser.parse_args()
-
+def main(use_win32=False):
     Toolkit.init_option("./")
 
-    if args.controller == "adb":
+    # The demo sends clicks and text to the first device or window.
+    if use_win32:
+        all_windows = Toolkit.find_desktop_windows()
+        if not all_windows:
+            raise SystemExit("No window found.")
+
+        controller = Win32Controller(
+            hWnd=all_windows[0].hwnd,
+            mouse_method=MaaWin32InputMethodEnum.PostMessage,
+            keyboard_method=MaaWin32InputMethodEnum.PostMessage,
+        )
+    else:
         adb_devices = Toolkit.find_adb_devices()
         if not adb_devices:
             raise SystemExit("No ADB device found.")
@@ -44,24 +47,12 @@ def main():
             input_methods=device.input_methods,
             config=device.config,
         )
-    else:
-        all_windows = Toolkit.find_desktop_windows()
-        if not all_windows:
-            raise SystemExit("No window found.")
-
-        controller = Win32Controller(
-            hWnd=all_windows[0].hwnd,
-            mouse_method=MaaWin32InputMethodEnum.PostMessage,
-            keyboard_method=MaaWin32InputMethodEnum.PostMessage,
-        )
 
     if not controller.post_connection().wait().succeeded:
         raise SystemExit("Failed to connect.")
 
     # screenshot
-    image = controller.post_screencap().wait().get()
-    # do something with image
-    # ...
+    _image = controller.post_screencap().wait().get()
 
     # sync click with waiting
     controller.post_click(100, 200).wait()
@@ -94,8 +85,7 @@ def main():
     # resource.register_custom_recognition("My_Recongition", MyRecongition())
     # resource.register_custom_action("My_CustomAction", MyCustomAction())
 
-    task_detail = tasker.post_task("MyCustomEntry", pipeline_override).wait().get()
-    # do something with task_detail
+    _task_detail = tasker.post_task("MyCustomEntry", pipeline_override).wait().get()
 
     tasker.controller.post_screencap().wait()
 
@@ -103,7 +93,6 @@ def main():
 # auto register by decorator, can also call `resource.register_custom_recognition` manually
 @resource.custom_recognition("MyRecongition")
 class MyRecongition(CustomRecognition):
-
     def analyze(
         self,
         context,
@@ -117,7 +106,7 @@ class MyRecongition(CustomRecognition):
             },
         )
 
-        new_image = context.tasker.controller.post_screencap().wait().get()
+        _new_image = context.tasker.controller.post_screencap().wait().get()
 
         # async click without waiting
         click_job = context.tasker.controller.post_click(10, 20)
@@ -178,7 +167,6 @@ class MyContextEventSink(ContextEventSink):
 # auto register by decorator, can also call `resource.register_custom_action` manually
 @resource.custom_action("MyCustomAction")
 class MyCustomAction(CustomAction):
-
     def run(
         self,
         context: Context,
@@ -194,4 +182,5 @@ class MyCustomAction(CustomAction):
 
 
 if __name__ == "__main__":
+    # For a desktop window, change this call to main(use_win32=True).
     main()
