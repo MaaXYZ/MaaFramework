@@ -110,15 +110,13 @@ void Transceiver::create_pair_socket()
 }
 
 #ifdef _WIN32
-static HANDLE open_ipc_file(const std::filesystem::path& path, bool quiet_if_missing = false)
+static HANDLE open_ipc_file(const std::filesystem::path& path)
 {
     constexpr DWORD share = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
     HANDLE file = CreateFileW(path.c_str(), FILE_READ_ATTRIBUTES, share, nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
     if (file == INVALID_HANDLE_VALUE) {
         const auto error = GetLastError();
-        if (!quiet_if_missing || error != ERROR_FILE_NOT_FOUND) {
-            LogWarn << "Failed to open IPC socket" << VAR(path) << VAR(error);
-        }
+        LogWarn << "Failed to open IPC socket" << VAR(path) << VAR(error);
         return nullptr;
     }
     OnScopeLeave([&] { CloseHandle(file); });
@@ -146,9 +144,6 @@ void Transceiver::bind_socket()
     zmq_sock_.bind(ipc_addr_);
 #ifdef _WIN32
     if (!is_tcp_) {
-        if (ipc_file_) {
-            CloseHandle(ipc_file_);
-        }
         ipc_file_ = open_ipc_file(ipc_path_);
     }
 #endif
@@ -293,11 +288,6 @@ void Transceiver::close_socket(std::chrono::milliseconds linger)
     if (ipc_file_) {
         CloseHandle(ipc_file_);
         ipc_file_ = nullptr;
-    }
-    else if (!ipc_path_.empty()) {
-        if (HANDLE cleanup = open_ipc_file(ipc_path_, true)) {
-            CloseHandle(cleanup);
-        }
     }
 #else
     std::error_code ec;
