@@ -17,6 +17,7 @@
 #include <meojson/json.hpp>
 #include <opencv2/imgproc.hpp>
 
+#include "HostPathCheck.h"
 #include "MaaUtils/Encoding.h"
 #include "MaaUtils/ImageIo.h"
 #include "MaaUtils/Platform.h"
@@ -41,7 +42,7 @@ constexpr std::string_view kInlineMarker = "__MAA_SNAP_BEGIN__";
 constexpr std::string_view kInlineBeginOutput = "__MAA_SNAP_BEGIN__\n";
 constexpr std::string_view kInlineEndOutput = "__MAA_SNAP_END__\n";
 
-constexpr std::array<std::string_view, 47> kScenarios = {
+constexpr std::array<std::string_view, 48> kScenarios = {
     "connect",
     "auto_single",
     "auto_empty",
@@ -89,6 +90,7 @@ constexpr std::array<std::string_view, 47> kScenarios = {
     "screencap_inline_transient_both_fail_no_trip",
     "screencap_slot_reuse_and_cleanup",
     "screencap_slot_failure_no_stale_frame",
+    "file_recv_host_path",
 };
 
 // The "pipeline" scenario renders a deterministic 1128x2444 physical frame with
@@ -379,6 +381,12 @@ int receive_file(const std::filesystem::path& root, std::string_view scenario, c
         return 64;
     }
     const auto remote = map_device_path(root, args[2]);
+#ifdef _WIN32
+    if (!harmonyos_test::is_windows_native_absolute_path(args[3])) {
+        std::cout << "[Fail]Error opening file: no such file or directory, path:" << args[3] << '\n';
+        return 0;
+    }
+#endif
     const auto host = MAA_NS::path(args[3]);
     if (!remote || !host.is_absolute() || host.filename() != remote->filename()) {
         return 64;
