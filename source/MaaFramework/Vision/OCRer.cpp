@@ -199,7 +199,7 @@ cv::Mat OCRer::draw_result(const ResultsVec& results) const
         const auto color = cv::Scalar(0, 0, 255);
         cv::rectangle(image_draw, my_box, color, 1);
         std::string flag = std::format("{}: [{}, {}, {}, {}]", i, my_box.x, my_box.y, my_box.width, my_box.height);
-        cv::putText(image_draw, flag, cv::Point(my_box.x, my_box.y - 5), cv::FONT_HERSHEY_PLAIN, 1.2, color, 1);
+        draw_box_label(image_draw, my_box, flag, color);
     }
 
     if (color_filter_) {
