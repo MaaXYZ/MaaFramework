@@ -121,7 +121,7 @@ static HANDLE open_ipc_file(const std::filesystem::path& path)
     }
     OnScopeLeave([&] { CloseHandle(file); });
 
-    FILE_ATTRIBUTE_TAG_INFO info {};
+    FILE_ATTRIBUTE_TAG_INFO info { };
     if (!GetFileInformationByHandleEx(file, FileAttributeTagInfo, &info, sizeof(info)) || info.ReparseTag != IO_REPARSE_TAG_AF_UNIX) {
         LogWarn << "Cannot verify AF_UNIX socket" << VAR(path);
         return nullptr;
