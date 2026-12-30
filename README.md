@@ -265,6 +265,9 @@ _✨ 基于图像识别的自动化黑盒测试框架 ✨_
 - [MaaPetit](https://github.com/architect9331/MaaPetit) ![Pipeline](https://img.shields.io/badge/Pipeline-%23876f69?logo=paddypower&logoColor=%23FFFFFF) ![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-8A2BE2?logo=typescript) ![Rust](https://img.shields.io/badge/Rust-000000?logo=rust&logoColor=white) ![license](https://img.shields.io/github/license/architect9331/MaaPetit) ![activity](https://img.shields.io/github/commit-activity/m/architect9331/MaaPetit?color=%23ff69b4) ![stars](https://img.shields.io/github/stars/architect9331/MaaPetit?style=social) [![mirrorc](./docs/static/mirrorc-zh.svg)](https://mirrorchyan.com/zh/projects?rid=MaaPetit&source=maafw-badge) [![website](https://img.shields.io/badge/https://maapetit.com-%234285F4)](https://maapetit.com)  
     《星布谷地》(Petit Planet) 小助手。图像识别 + 模拟控制，覆盖日常、3D 自动寻路、多场景自动钓鱼、常驻探索辅助与离线规划工作台，支持 Windows 与 macOS。由 MaaFramework 与 MXU 强力驱动！
 
+- [MaaDotAbyss](https://github.com/Azure-Sora/MaaDotAbyss) ![Pipeline](https://img.shields.io/badge/Pipeline-%23876f69?logo=paddypower&logoColor=%23FFFFFF) ![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white) ![C#](https://img.shields.io/badge/C%23-239120?logo=csharp&logoColor=white) ![license](https://img.shields.io/github/license/Azure-Sora/MaaDotAbyss) ![activity](https://img.shields.io/github/commit-activity/m/Azure-Sora/MaaDotAbyss?color=%23ff69b4) ![stars](https://img.shields.io/github/stars/Azure-Sora/MaaDotAbyss?style=social)  
+    《像素深渊》（ドットアビスX）小助手。清日常、刷深渊，让你有更多时间欣赏游戏的核心玩法！由 MaaFramework 强力驱动！
+
 ## 生态共建
 
 MAA 正计划建设为一类项目，而非舟的单一软件。
