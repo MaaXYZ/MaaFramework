@@ -101,6 +101,17 @@ def assert_windows_ipc_cleanup() -> None:
 
 
 def api_test():
+    child_command = [
+        sys.executable,
+        str(Path(__file__).with_name("agent_child_test.py")),
+        str(binding_dir),
+        str(install_dir),
+    ]
+    register_only = [*child_command, "--register-only"]
+    subprocess.run(register_only, check=True, timeout=PROCESS_TIMEOUT_SECONDS)
+    if sys.platform == "win32":
+        subprocess.run([*register_only, "--reset-winsock"], check=True, timeout=PROCESS_TIMEOUT_SECONDS)
+
     # ============================================================
     # 创建并初始化 Resource, Controller, Tasker
     # ============================================================
@@ -176,14 +187,8 @@ def api_test():
     # ============================================================
     # 启动 AgentServer 子进程
     # ============================================================
-    agent_server_command = [
-        sys.executable,
-        str(Path(__file__).parent / "agent_child_test.py"),
-        str(binding_dir),
-        str(install_dir),
-        str(resource_load.job_id),
-        socket_id,
-    ]
+    agent_server_command = [*child_command, str(resource_load.job_id), socket_id]
+
     if sys.platform == "win32" and not socket_id.isdigit():
         assert_windows_ipc_cleanup()
     child_process = start_agent_server(agent_server_command)

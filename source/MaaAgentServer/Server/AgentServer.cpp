@@ -50,8 +50,7 @@ void AgentServer::shut_down()
         msg_thread_.join();
     }
 
-    zmq_sock_.close();
-    zmq_ctx_.close();
+    close_socket();
 }
 
 void AgentServer::join()

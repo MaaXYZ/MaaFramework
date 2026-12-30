@@ -57,6 +57,7 @@ protected:
     bool handle_image_encoded_header(const json::value& j);
 
     void init_socket(const std::string& identifier, bool bind);
+    void close_socket(std::chrono::milliseconds linger = std::chrono::milliseconds(0));
     void reset_socket(std::chrono::milliseconds linger = std::chrono::milliseconds(0));
 
     bool send(const json::value& j);
@@ -69,7 +70,6 @@ protected:
 private:
     void create_pair_socket();
     void bind_socket();
-    void close_socket(std::chrono::milliseconds linger);
     bool send_impl(const json::value& j);
     void handle_image_encoded(const ImageEncodedHeader& header);
 
@@ -89,8 +89,10 @@ protected:
     // 检测 IPC 是否可能失败（Windows 下的路径问题等）
     static bool should_fallback_to_tcp();
 
+private:
+    std::optional<zmq::context_t> zmq_ctx_;
+
 protected:
-    zmq::context_t zmq_ctx_;
     zmq::socket_t zmq_sock_;
 
     std::string ipc_addr_;

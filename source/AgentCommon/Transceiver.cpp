@@ -32,7 +32,7 @@ Transceiver::~Transceiver()
 {
     LogFunc;
 
-    close_socket(std::chrono::milliseconds(0));
+    close_socket();
 }
 
 bool Transceiver::handle_image_header(const json::value& j)
@@ -103,7 +103,11 @@ static std::optional<uint16_t> parse_port_string(std::string_view port_str)
 
 void Transceiver::create_pair_socket()
 {
-    zmq_sock_ = zmq::socket_t(zmq_ctx_, zmq::socket_type::pair);
+    // 仅注册回调也会构造 AgentServer，此时不应创建 ZeroMQ 的内部套接字。
+    if (!zmq_ctx_) {
+        zmq_ctx_.emplace();
+    }
+    zmq_sock_ = zmq::socket_t(*zmq_ctx_, zmq::socket_type::pair);
     configure_pair_socket();
     zmq_pollitem_send_ = zmq::pollitem_t(zmq_sock_.handle(), 0, ZMQ_POLLOUT, 0);
     zmq_pollitem_recv_ = zmq::pollitem_t(zmq_sock_.handle(), 0, ZMQ_POLLIN, 0);
@@ -278,7 +282,7 @@ void Transceiver::close_socket(std::chrono::milliseconds linger)
     }
 
     zmq_sock_.close();
-    zmq_ctx_.close();
+    zmq_ctx_.reset();
 
     // A departing server may outlive the client's rebind at the same address.
     if (!is_bound_ || is_tcp_) {
@@ -302,8 +306,6 @@ void Transceiver::reset_socket(std::chrono::milliseconds linger)
     std::unique_lock lock(socket_mutex_);
 
     close_socket(linger);
-    zmq_ctx_ = zmq::context_t();
-
     create_pair_socket();
 
     if (is_bound_) {

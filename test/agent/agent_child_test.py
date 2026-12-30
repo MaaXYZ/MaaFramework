@@ -22,7 +22,7 @@ if sys.stdout.encoding != "utf-8":
 if sys.stderr.encoding != "utf-8":
     sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
 
-if len(sys.argv) < 5:
+if len(sys.argv) < 5 and sys.argv[3:] != ["--register-only"]:
     print("Call agent_main_test.py instead of this file.")
     sys.exit(1)
 
@@ -565,7 +565,24 @@ class MyCtxSink(ContextEventSink):
         print(f"[ContextSink] msg: {msg}")
 
 
+def reset_winsock():
+    # Invalidate any ZeroMQ signaler sockets before static destruction,
+    # regardless of the DLL unload order on this machine (#1708).
+    import ctypes
+
+    ws2 = ctypes.WinDLL("ws2_32")
+    while ws2.WSACleanup() == 0:
+        pass
+    if ws2.WSAStartup(0x0202, ctypes.create_string_buffer(512)) != 0:
+        raise RuntimeError("WSAStartup failed")
+
+
 if __name__ == "__main__":
+    if sys.argv[3] == "--register-only":
+        if sys.argv[4:] == ["--reset-winsock"]:
+            reset_winsock()
+        sys.exit(0)
+
     print(f"AgentServer MaaFw Version: {Library.version()}")
 
     Tasker.set_log_dir(install_dir / "bin" / "debug")
