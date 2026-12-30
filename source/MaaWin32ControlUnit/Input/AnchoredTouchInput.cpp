@@ -5,6 +5,7 @@
 
 #include "Base/ForegroundUtils.h"
 #include "MaaUtils/Logger.h"
+#include "MaaUtils/ScopeLeave.hpp"
 
 MAA_CTRL_UNIT_NS_BEGIN
 
@@ -139,7 +140,7 @@ POINTER_TYPE_INFO make_touch_info(uint32_t id, POINT screen, UINT32 flags)
 {
     POINT point = to_injection_space(screen);
 
-    POINTER_TYPE_INFO info = { };
+    POINTER_TYPE_INFO info = {};
     info.type = PT_TOUCH;
     info.touchInfo.pointerInfo.pointerType = PT_TOUCH;
     info.touchInfo.pointerInfo.pointerId = id;
@@ -176,6 +177,7 @@ bool AnchoredTouchInput::load_injection_api()
 
 AnchoredTouchInput::AnchoredTouchInput(HWND hwnd)
     : hwnd_(hwnd)
+    , window_(std::make_shared<WindowBorrow>(hwnd))
 {
     class_name_ = std::format(L"MaaAnchoredTouch_{}_{}", GetCurrentProcessId(), reinterpret_cast<uintptr_t>(this));
 }
@@ -228,19 +230,18 @@ bool AnchoredTouchInput::touch_down(int contact, int x, int y, [[maybe_unused]] 
         return false;
     }
 
-    POINT point = { };
+    POINT point = {};
     if (!to_screen(x, y, point)) {
         release_window_if_idle();
         return false;
     }
 
-    // 必须赶在 ensure_hittable() 之前挂上：提升目标窗口这个动作本身就会引起激活，
-    // 而提升就发生在它里面。未走借用的点击同样会被注入激活，所以每次都挂。
-    // 挂不上也不拦截注入，让点击照常进行
-    suppress_activation();
-
-    // 目标点打不中目标窗口就不能注入，否则输入会落到遮挡它的那个窗口上
-    if (!ensure_hittable(point)) {
+    // 抑制激活和命中检查期间不允许截图改变样式。若有同步窗口调用尚未返回，
+    // 放弃本次按下，不能阻塞窗口线程或把输入投递到遮挡窗口。
+    if (!window_->state_->try_change([&] {
+            window_->suppress_activation();
+            return window_->ensure_hittable(*this, point);
+        })) {
         release_window_if_idle();
         restore_activation_if_idle();
         return false;
@@ -275,7 +276,7 @@ bool AnchoredTouchInput::touch_move(int contact, int x, int y, [[maybe_unused]] 
 
     PerMonitorV2DpiGuard dpi_guard;
 
-    POINT point = { };
+    POINT point = {};
     if (!to_screen(x, y, point)) {
         return false;
     }
@@ -398,9 +399,7 @@ bool AnchoredTouchInput::ensure_worker()
     }
 
     // 上一轮线程已退出但尚未回收
-    if (worker_.joinable()) {
-        worker_.join();
-    }
+    window_->state_->join(worker_, worker_done_);
 
     std::unique_lock lock(mutex_);
 
@@ -409,6 +408,7 @@ bool AnchoredTouchInput::ensure_worker()
     anchor_down_ = false;
     last_activity_ = std::chrono::steady_clock::now();
     contacts_.clear();
+    worker_done_ = false;
     worker_ = std::thread(&AnchoredTouchInput::worker_main, this);
 
     cv_.wait_for(lock, kWaitTimeout, [this] { return ready_.load(); });
@@ -420,9 +420,7 @@ void AnchoredTouchInput::stop_worker()
 {
     running_ = false;
 
-    if (worker_.joinable()) {
-        worker_.join();
-    }
+    window_->state_->join(worker_, worker_done_);
 
     ready_ = false;
 
@@ -434,6 +432,8 @@ void AnchoredTouchInput::stop_worker()
 
 void AnchoredTouchInput::worker_main()
 {
+    OnScopeLeave([this] { worker_done_ = true; });
+
 #ifndef MAA_WIN32_COMPATIBLE
     // DPI 感知是线程级的，Win32ControlUnitMgr::connect() 里的设置不会传递到这里。
     // 注入用的是物理像素，注入线程也必须拿到物理像素的窗口矩形与屏幕尺寸。
@@ -454,7 +454,7 @@ void AnchoredTouchInput::worker_main()
     auto next_tick = std::chrono::steady_clock::now();
 
     while (running_) {
-        MSG msg = { };
+        MSG msg = {};
         while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
@@ -504,7 +504,7 @@ void AnchoredTouchInput::worker_main()
 
 bool AnchoredTouchInput::worker_setup()
 {
-    WNDCLASSEXW wc = { };
+    WNDCLASSEXW wc = {};
     wc.cbSize = sizeof(wc);
     wc.lpfnWndProc = &AnchoredTouchInput::anchor_wnd_proc;
     wc.hInstance = GetModuleHandleW(nullptr);
@@ -550,7 +550,7 @@ bool AnchoredTouchInput::worker_setup()
     ShowWindow(anchor, SW_SHOWNOACTIVATE);
 
     // 读不到锚点矩形就没有可信的注入位置，anchor_pos_ 会停在 (0, 0)，主指针随之落到屏幕左上角
-    RECT anchor_rect = { };
+    RECT anchor_rect = {};
     if (!GetWindowRect(anchor, &anchor_rect)) {
         LogError << "GetWindowRect failed" << VAR_VOIDP(anchor) << VAR(GetLastError());
         return false;
@@ -594,7 +594,7 @@ void AnchoredTouchInput::worker_teardown()
 
 void AnchoredTouchInput::follow_target_window()
 {
-    RECT rect = { };
+    RECT rect = {};
     if (!GetWindowRect(hwnd_, &rect)) {
         return;
     }
@@ -810,7 +810,7 @@ std::optional<POINT> AnchoredTouchInput::compute_anchor_origin() const
         return std::nullopt;
     }
 
-    RECT window_rect = { };
+    RECT window_rect = {};
     if (!GetWindowRect(hwnd_, &window_rect)) {
         return candidates.front();
     }
@@ -878,7 +878,7 @@ std::vector<HWND> AnchoredTouchInput::collect_borrow_candidates(POINT screen) co
     {
         const AnchoredTouchInput* self = nullptr;
         HWND target_root = nullptr;
-        POINT screen = { };
+        POINT screen = {};
         std::vector<HWND>* candidates = nullptr;
 
         static BOOL CALLBACK enum_proc(HWND wnd, LPARAM param)
@@ -906,7 +906,7 @@ std::vector<HWND> AnchoredTouchInput::collect_borrow_candidates(POINT screen) co
                     return TRUE;
                 }
             }
-            RECT rect = { };
+            RECT rect = {};
             if (GetWindowRect(wnd, &rect) && PtInRect(&rect, c->screen)) {
                 c->candidates->emplace_back(wnd);
             }
@@ -936,7 +936,7 @@ bool AnchoredTouchInput::anchor_covers(POINT screen) const
         return false;
     }
 
-    RECT rect = { };
+    RECT rect = {};
     if (!GetWindowRect(anchor, &rect)) {
         return false;
     }
@@ -944,7 +944,7 @@ bool AnchoredTouchInput::anchor_covers(POINT screen) const
     return PtInRect(&rect, screen) != FALSE;
 }
 
-bool AnchoredTouchInput::prepare_window()
+bool AnchoredTouchInput::WindowBorrow::prepare_window()
 {
     // GetWindowLongPtrW 返回 0 也可能是合法值，需要靠 GetLastError 区分
     SetLastError(0);
@@ -957,9 +957,7 @@ bool AnchoredTouchInput::prepare_window()
     if (!window_prepared_) {
         window_prepared_ = true;
         window_prepare_ok_ = true;
-        original_layered_ = (exstyle & WS_EX_LAYERED) != 0;
-
-        if (original_layered_) {
+        if (exstyle & WS_EX_LAYERED) {
             // GetLayeredWindowAttributes 只在窗口的分层属性由 SetLayeredWindowAttributes 设置时才成功。
             // 失败说明目标窗口走的是 UpdateLayeredWindow，一旦被 SetLayeredWindowAttributes 碰过，
             // 它后续的 UpdateLayeredWindow 会一直失败直到样式位被重设，因此这种窗口不能提升。
@@ -990,41 +988,11 @@ bool AnchoredTouchInput::prepare_window()
         return false;
     }
 
-    // 分层样式的归属只看当前状态，不看首次准备时读到的值。首次准备若发生在截图侧伪最小化期间，
-    // 读到的分层样式是对方挂的，对方还原后它就不存在了，沿用那一次的结论会让后面的
-    // SetLayeredWindowAttributes 全部失败。目标程序自己（切换窗口模式、DPI 变化）也随时可能把它重设掉，
-    // 一旦丢失又照旧提升，目标窗口会以完全不透明的状态被弹到最前，所以每次提升前都要重新确认它还在。
-    // 反过来，窗口当前已是分层的就不动样式，只借用它的不透明度，也不记为我们的债务
-    if ((exstyle & WS_EX_LAYERED) != 0) {
-        return true;
-    }
-
-    SetLastError(0);
-    if (SetWindowLongPtrW(hwnd_, GWL_EXSTYLE, exstyle | WS_EX_LAYERED) == 0 && GetLastError() != 0) {
-        LogError << "SetWindowLongPtrW failed" << VAR_VOIDP(hwnd_) << VAR(GetLastError());
-        return false;
-    }
-
-    // 这是我们新建的分层状态，必须写明确的初值。original_* 记的是上一次借用时读到的属性，
-    // 那一次若发生在截图侧伪最小化期间，记下的不透明度会是 0，沿用它会让目标窗口整个不可见
-    if (!SetLayeredWindowAttributes(hwnd_, 0, 255, LWA_ALPHA)) {
-        LogError << "SetLayeredWindowAttributes failed" << VAR_VOIDP(hwnd_) << VAR(GetLastError());
-
-        // 回滚也可能失败，那样分层样式就留在了目标窗口上，必须记成待清理的债务
-        SetLastError(0);
-        if (SetWindowLongPtrW(hwnd_, GWL_EXSTYLE, exstyle) == 0 && GetLastError() != 0) {
-            LogError << "failed to roll back WS_EX_LAYERED" << VAR_VOIDP(hwnd_) << VAR(GetLastError());
-            layered_applied_ = true;
-        }
-
-        return false;
-    }
-
-    layered_applied_ = true;
-    return true;
+    // 伪最小化和目标程序都可能在两次借用之间重设样式，因此每次都重新核对。
+    return state_->prepare_touch_layer(exstyle, layered_applied_);
 }
 
-bool AnchoredTouchInput::prepare_borrowed_popup(HWND popup)
+bool AnchoredTouchInput::WindowBorrow::prepare_borrowed_popup(HWND popup)
 {
     SetLastError(0);
     LONG_PTR exstyle = GetWindowLongPtrW(popup, GWL_EXSTYLE);
@@ -1069,7 +1037,7 @@ bool AnchoredTouchInput::prepare_borrowed_popup(HWND popup)
     return true;
 }
 
-bool AnchoredTouchInput::begin_borrow(HWND target)
+bool AnchoredTouchInput::WindowBorrow::begin_borrow(HWND target)
 {
     if (borrowed_) {
         return borrowed_hwnd_ == target;
@@ -1086,7 +1054,7 @@ bool AnchoredTouchInput::begin_borrow(HWND target)
         prev_siblings_.emplace_back(sibling);
     }
 
-    // 归还时据此区分「目标窗口本来就在前台」与「借用期间才变成前台」，见 release_window_locked()
+    // 归还时据此区分「目标窗口本来就在前台」与「借用期间才变成前台」，见 release_window()
     foreground_at_borrow_ = GetForegroundWindow();
 
     // 置顶状态与分层属性一样按次读取，跨借用沿用会写回过期的值
@@ -1094,7 +1062,7 @@ bool AnchoredTouchInput::begin_borrow(HWND target)
     return true;
 }
 
-bool AnchoredTouchInput::dim_window()
+bool AnchoredTouchInput::WindowBorrow::dim_window()
 {
     if (dimmed_) {
         return true;
@@ -1125,7 +1093,7 @@ bool AnchoredTouchInput::dim_window()
     return true;
 }
 
-AnchoredTouchInput::WindowOwnership AnchoredTouchInput::check_borrow_mark() const
+AnchoredTouchInput::WindowOwnership AnchoredTouchInput::WindowBorrow::check_borrow_mark() const
 {
     HWND target = borrowed_hwnd_ ? borrowed_hwnd_ : hwnd_;
 
@@ -1164,7 +1132,7 @@ AnchoredTouchInput::WindowOwnership AnchoredTouchInput::check_borrow_mark() cons
     return WindowOwnership::Ours;
 }
 
-bool AnchoredTouchInput::undim_window()
+bool AnchoredTouchInput::WindowBorrow::undim_window()
 {
     if (!dimmed_) {
         return true;
@@ -1181,7 +1149,7 @@ bool AnchoredTouchInput::undim_window()
     return true;
 }
 
-bool AnchoredTouchInput::suppress_transparent()
+bool AnchoredTouchInput::WindowBorrow::suppress_transparent()
 {
     HWND target = borrowed_hwnd_ ? borrowed_hwnd_ : hwnd_;
 
@@ -1209,7 +1177,7 @@ bool AnchoredTouchInput::suppress_transparent()
     return true;
 }
 
-bool AnchoredTouchInput::restore_transparent()
+bool AnchoredTouchInput::WindowBorrow::restore_transparent()
 {
     if (!transparent_suppressed_) {
         return true;
@@ -1234,7 +1202,8 @@ bool AnchoredTouchInput::restore_transparent()
     return true;
 }
 
-AnchoredTouchInput::BorrowResult AnchoredTouchInput::try_borrow_window_locked(HWND target, POINT screen)
+AnchoredTouchInput::BorrowResult
+    AnchoredTouchInput::WindowBorrow::try_borrow_window(const AnchoredTouchInput& input, HWND target, POINT screen)
 {
     if (target == hwnd_) {
         if (!prepare_window()) {
@@ -1245,7 +1214,7 @@ AnchoredTouchInput::BorrowResult AnchoredTouchInput::try_borrow_window_locked(HW
         if (!prepare_borrowed_popup(target)) {
             return BorrowResult::Fatal;
         }
-        suppress_popup_activation_locked(target);
+        suppress_popup_activation(target);
     }
 
     if (!begin_borrow(target)) {
@@ -1254,20 +1223,21 @@ AnchoredTouchInput::BorrowResult AnchoredTouchInput::try_borrow_window_locked(HW
     }
 
     // 压不下不透明度就不提升。把目标窗口完全可见地弹到最前面，比这一次操作失败严重得多
-    if (!dim_window() || !suppress_transparent()) {
-        release_window_locked();
+    if (!state_->current() || !dim_window() || !state_->current() || !suppress_transparent()) {
+        release_window();
         if (target != hwnd_) {
-            restore_popup_activation_locked();
+            restore_popup_activation();
         }
         return BorrowResult::Fatal;
     }
 
     // HWND_TOP 需要调用方具备 SetForegroundWindow 权限，后台进程用它不会真正改变 Z 序，只有 HWND_TOPMOST 有效
-    if (!SetWindowPos(target, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER)) {
+    if (!state_->current()
+        || !SetWindowPos(target, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER)) {
         LogError << "failed to raise the target window" << VAR_VOIDP(target) << VAR(GetLastError());
-        release_window_locked();
+        release_window();
         if (target != hwnd_) {
-            restore_popup_activation_locked();
+            restore_popup_activation();
         }
         return BorrowResult::Fatal;
     }
@@ -1275,15 +1245,15 @@ AnchoredTouchInput::BorrowResult AnchoredTouchInput::try_borrow_window_locked(HW
     raised_ = true;
 
     // 目标窗口铺满屏幕时锚点在它下面，重新压回最上层，避免主指针身份被夺走
-    if (HWND anchor = anchor_hwnd_.load()) {
+    if (HWND anchor = input.anchor_hwnd_.load()) {
         SetWindowPos(anchor, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
     }
 
     // 提升未必生效（或命中的是弹窗的异形/色键透明区域），注入前必须确认目标点真的落在目标上
-    if (is_occluded(screen)) {
-        release_window_locked();
+    if (!state_->current() || input.is_occluded(screen)) {
+        release_window();
         if (target != hwnd_) {
-            restore_popup_activation_locked();
+            restore_popup_activation();
         }
         return borrowed_ ? BorrowResult::Fatal : BorrowResult::StillOccluded;
     }
@@ -1291,11 +1261,9 @@ AnchoredTouchInput::BorrowResult AnchoredTouchInput::try_borrow_window_locked(HW
     return BorrowResult::Success;
 }
 
-bool AnchoredTouchInput::ensure_hittable(POINT screen)
+bool AnchoredTouchInput::WindowBorrow::ensure_hittable(const AnchoredTouchInput& input, POINT screen)
 {
-    std::lock_guard lock(window_mutex_);
-
-    if (!hwnd_) {
+    if (!state_->current()) {
         return false;
     }
 
@@ -1308,19 +1276,19 @@ bool AnchoredTouchInput::ensure_hittable(POINT screen)
     }
 
     // 锚点是 topmost 的，目标点落进它的矩形里就永远打不中目标窗口
-    if (anchor_covers(screen)) {
+    if (input.anchor_covers(screen)) {
         LogError << "the target point is covered by the anchor window" << VAR(screen.x) << VAR(screen.y);
         return false;
     }
 
     HWND hit = WindowFromPoint(screen);
-    if (belongs_to_target(hit)) {
+    if (input.belongs_to_target(hit)) {
         // 目标点直接命中自有弹窗且目标不在前台时，一并给该弹窗挂上 WS_EX_NOACTIVATE，避免点击抢前台；
         // 同时把锚点压回最上层，防止工作线程启动后新弹出的 topmost 自有弹窗盖住锚点角落导致主指针泄露
         if (hit != hwnd_ && !IsChild(hwnd_, hit)) {
             if (HWND hit_root = GetAncestor(hit, GA_ROOT); hit_root && hit_root != hwnd_) {
-                suppress_popup_activation_locked(hit_root);
-                if (HWND anchor = anchor_hwnd_.load()) {
+                suppress_popup_activation(hit_root);
+                if (HWND anchor = input.anchor_hwnd_.load()) {
                     SetWindowPos(anchor, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
                 }
             }
@@ -1337,15 +1305,15 @@ bool AnchoredTouchInput::ensure_hittable(POINT screen)
     // 上一轮归还若只成功了一半（如 Z 序已还但透明度/样式尚未恢复），先尝试补还；
     // 仍未还清时不启动新借用，防止新借用目标覆盖旧记录或残留置顶状态
     if (borrowed_) {
-        release_window_locked();
+        release_window();
         if (borrowed_) {
             LogError << "previous borrowed window has not been fully restored" << VAR_VOIDP(borrowed_hwnd_);
             return false;
         }
     }
 
-    for (HWND target : collect_borrow_candidates(screen)) {
-        switch (try_borrow_window_locked(target, screen)) {
+    for (HWND target : input.collect_borrow_candidates(screen)) {
+        switch (try_borrow_window(input, target, screen)) {
         case BorrowResult::Success:
             return true;
 
@@ -1361,9 +1329,9 @@ bool AnchoredTouchInput::ensure_hittable(POINT screen)
     return false;
 }
 
-void AnchoredTouchInput::release_window_locked()
+void AnchoredTouchInput::WindowBorrow::release_window()
 {
-    if (!borrowed_ || !hwnd_) {
+    if (!borrowed_ || !state_->current()) {
         return;
     }
 
@@ -1423,11 +1391,22 @@ void AnchoredTouchInput::release_window_locked()
     // 不透明度放在最后恢复：顺序反过来目标窗口会有一段完全可见且仍位于最上层的时间。
     // 分层属性与 WS_EX_TRANSPARENT 的还原共用一次归属核对，这两项写的是同一份窗口状态，
     // 各判各的会出现一项识破接管、另一项照旧写回的情况
+    if (!state_->current()) {
+        return;
+    }
     if (dimmed_ || transparent_suppressed_) {
         switch (check_borrow_mark()) {
         case WindowOwnership::Taken:
-            LogWarn << "the target window has been reconfigured by another module, skip restoring its layered attributes"
-                    << VAR_VOIDP(target);
+            if (target != hwnd_ || !dimmed_
+                || !state_->release_touch(
+                    kDimAlpha,
+                    original_color_key_,
+                    original_alpha_,
+                    original_layered_flags_,
+                    transparent_suppressed_)) {
+                LogWarn << "the target window has been reconfigured by another module, skip restoring its layered attributes"
+                        << VAR_VOIDP(target);
+            }
             transparent_suppressed_ = false;
             dimmed_ = false;
             if (target != hwnd_) {
@@ -1444,7 +1423,7 @@ void AnchoredTouchInput::release_window_locked()
             if (!restore_transparent()) {
                 restored = false;
             }
-            if (!undim_window()) {
+            if (!state_->current() || !undim_window()) {
                 restored = false;
             }
             break;
@@ -1475,7 +1454,7 @@ void AnchoredTouchInput::release_window_locked()
     }
 }
 
-bool AnchoredTouchInput::suppress_activation()
+bool AnchoredTouchInput::WindowBorrow::suppress_activation()
 {
     // 目标窗口或其自有弹窗已经在前台时不必压制：所谓被夺前台指的是它从后台跳到最前，已经在最前就没有
     // 可见变化。这一支同时让开了用户正在使用目标窗口的整段时间，期间不去动它的样式
@@ -1483,9 +1462,7 @@ bool AnchoredTouchInput::suppress_activation()
         return true;
     }
 
-    std::lock_guard lock(window_mutex_);
-
-    if (activation_styles_applied_ != 0 || !hwnd_) {
+    if (activation_styles_applied_ != 0 || !state_->current()) {
         return true;
     }
 
@@ -1512,7 +1489,7 @@ bool AnchoredTouchInput::suppress_activation()
     return true;
 }
 
-bool AnchoredTouchInput::suppress_popup_activation_locked(HWND popup)
+bool AnchoredTouchInput::WindowBorrow::suppress_popup_activation(HWND popup)
 {
     if (!popup || popup == hwnd_ || is_foreground_or_owned(hwnd_)) {
         return true;
@@ -1522,7 +1499,7 @@ bool AnchoredTouchInput::suppress_popup_activation_locked(HWND popup)
         if (activation_popup_hwnd_ == popup) {
             return true;
         }
-        restore_popup_activation_locked();
+        restore_popup_activation();
         if (popup_noactivate_applied_) {
             return false;
         }
@@ -1551,7 +1528,7 @@ bool AnchoredTouchInput::suppress_popup_activation_locked(HWND popup)
     return true;
 }
 
-void AnchoredTouchInput::restore_popup_activation_locked()
+void AnchoredTouchInput::WindowBorrow::restore_popup_activation()
 {
     if (!popup_noactivate_applied_ || !activation_popup_hwnd_) {
         popup_noactivate_applied_ = false;
@@ -1583,11 +1560,11 @@ void AnchoredTouchInput::restore_popup_activation_locked()
     activation_popup_hwnd_ = nullptr;
 }
 
-void AnchoredTouchInput::restore_activation_locked()
+void AnchoredTouchInput::WindowBorrow::restore_activation()
 {
-    restore_popup_activation_locked();
+    restore_popup_activation();
 
-    if (activation_styles_applied_ == 0 || !hwnd_) {
+    if (activation_styles_applied_ == 0 || !state_->current()) {
         return;
     }
 
@@ -1607,30 +1584,38 @@ void AnchoredTouchInput::restore_activation_locked()
     activation_styles_applied_ = 0;
 }
 
-void AnchoredTouchInput::restore_activation()
+void AnchoredTouchInput::WindowBorrow::unprepare_window()
 {
-    std::lock_guard lock(window_mutex_);
+    // 压制激活与借用各自记账：没走过主窗口准备路径的点击（如直接借用自有弹窗）也会产生借用状态，
+    // 所以这两项清理都要放在 window_prepared_ 判断之前
+    restore_activation();
 
-    restore_activation_locked();
-}
-
-void AnchoredTouchInput::restore_activation_if_idle()
-{
-    {
-        std::lock_guard lock(mutex_);
-        if (!contacts_.empty()) {
-            return;
-        }
+    if (!state_->current()) {
+        return;
     }
 
-    restore_activation();
-}
+    release_window();
 
-void AnchoredTouchInput::release_window()
-{
-    std::lock_guard lock(window_mutex_);
+    if (borrowed_) {
+        LogError << "the target window state could not be fully restored" << VAR_VOIDP(borrowed_hwnd_ ? borrowed_hwnd_ : hwnd_)
+                 << VAR(raised_) << VAR(dimmed_) << VAR(transparent_suppressed_);
+        return;
+    }
 
-    release_window_locked();
+    if (!window_prepared_) {
+        return;
+    }
+
+    if (layered_applied_ && state_->current()) {
+        if (!state_->release_touch_layer()) {
+            LogWarn << "the temporary layered style is still in use" << VAR_VOIDP(hwnd_);
+            return;
+        }
+        layered_applied_ = false;
+    }
+
+    window_prepared_ = false;
+    window_prepare_ok_ = false;
 }
 
 void AnchoredTouchInput::release_window_if_idle()
@@ -1641,80 +1626,23 @@ void AnchoredTouchInput::release_window_if_idle()
             return;
         }
     }
+    window_->state_->cleanup([window = window_] { window->release_window(); });
+}
 
-    release_window();
+void AnchoredTouchInput::restore_activation_if_idle()
+{
+    {
+        std::lock_guard lock(mutex_);
+        if (!contacts_.empty()) {
+            return;
+        }
+    }
+    window_->state_->cleanup([window = window_] { window->restore_activation(); });
 }
 
 void AnchoredTouchInput::unprepare_window()
 {
-    std::lock_guard lock(window_mutex_);
-
-    // 压制激活与借用各自记账：没走过主窗口准备路径的点击（如直接借用自有弹窗）也会产生借用状态，
-    // 所以这两项清理都要放在 window_prepared_ 判断之前
-    restore_activation_locked();
-
-    if (!hwnd_) {
-        return;
-    }
-
-    release_window_locked();
-
-    if (borrowed_) {
-        LogError << "the target window state could not be fully restored" << VAR_VOIDP(borrowed_hwnd_ ? borrowed_hwnd_ : hwnd_)
-                 << VAR(raised_) << VAR(dimmed_) << VAR(transparent_suppressed_);
-    }
-
-    if (!window_prepared_) {
-        return;
-    }
-
-    if (layered_applied_) {
-        SetLastError(0);
-        LONG_PTR exstyle = GetWindowLongPtrW(hwnd_, GWL_EXSTYLE);
-        if (exstyle == 0 && GetLastError() != 0) {
-            LogError << "GetWindowLongPtrW failed" << VAR_VOIDP(hwnd_) << VAR(GetLastError());
-            return;
-        }
-
-        // 样式是我们挂上的，承载在它上面的不透明度却未必还是我们的：截图侧的伪最小化会直接复用
-        // 这份已经挂好的样式，把不透明度压到 0 并加上 WS_EX_TRANSPARENT。此时摘掉样式，
-        // 那份不透明度会随之失效，本该隐形的窗口整个显出来，对方也再无从还原。
-        // 因此只在这份分层状态没有被别人占用时才清，否则留着，等下一次调用再试。
-        // 宿主调用 Win32ControlUnitMgr::inactive() 时会先停截图侧再停输入侧，为清理提供一次重试机会。
-        // 样式已经不在则不算被占用——截图侧的还原是整份写回扩展样式，会把我们加的这一位一并抹掉，
-        // 此时下面的清除退化成空操作，照常销账即可
-        COLORREF color_key = 0;
-        BYTE alpha = 0;
-        DWORD layered_flags = 0;
-        bool in_use = (exstyle & WS_EX_LAYERED) != 0
-                      && ((exstyle & WS_EX_TRANSPARENT) != 0 || !GetLayeredWindowAttributes(hwnd_, &color_key, &alpha, &layered_flags)
-                          || alpha != 255 || layered_flags != LWA_ALPHA);
-
-        if (in_use) {
-            LogWarn << "the layered state is in use by another module, keep WS_EX_LAYERED" << VAR_VOIDP(hwnd_) << VAR(alpha)
-                    << VAR(layered_flags);
-            return;
-        }
-
-        // 只清掉我们加的分层位，保留这期间目标程序自己改动的其他样式。
-        // 原始扩展样式里没有该位，所以不存在误清的风险
-        SetLastError(0);
-        if (SetWindowLongPtrW(hwnd_, GWL_EXSTYLE, exstyle & ~static_cast<LONG_PTR>(WS_EX_LAYERED)) == 0 && GetLastError() != 0) {
-            LogError << "failed to restore the target window ex-style" << VAR_VOIDP(hwnd_) << VAR(GetLastError());
-            return;
-        }
-
-        layered_applied_ = false;
-    }
-
-    // 借用状态或分层样式只要还有一项没还清，就保留 window_prepared_，
-    // 否则本函数下次会在开头直接返回，残留的改动再没有清理的机会
-    if (borrowed_ || layered_applied_) {
-        return;
-    }
-
-    window_prepared_ = false;
-    window_prepare_ok_ = false;
+    window_->state_->cleanup([window = window_] { window->unprepare_window(); });
 }
 
 LRESULT CALLBACK AnchoredTouchInput::anchor_wnd_proc(HWND hwnd, UINT msg, WPARAM w_param, LPARAM l_param)

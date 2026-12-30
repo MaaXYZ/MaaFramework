@@ -14,6 +14,7 @@
 #include "MaaControlUnit/ControlUnitAPI.h"
 
 #include "Base/UnitBase.h"
+#include "Base/WindowState.h"
 #include "MaaUtils/SafeWindows.hpp"
 
 #include "Common/Conf.h"
@@ -32,9 +33,9 @@ MAA_CTRL_UNIT_NS_BEGIN
 //
 // 合成指针的命中判定只认桌面当前的 Z 序，目标点被其他窗口遮挡时注入不会到达目标窗口，
 // 所以按下前会把目标窗口提到 topmost 并降到最低分层透明度，所有接触点抬起后还原，
-// 见 ensure_hittable / release_window_locked。借用不成功时 touch_down 直接失败，绝不注入，
+// 见 ensure_hittable / release_window。借用不成功时 touch_down 直接失败，绝不注入，
 // 否则输入会落到遮挡目标的那个窗口上。
-// 当前实现借用期间会接走矩形内的鼠标点击，因此序列结束后立即归还，见 release_window_locked()。
+// 当前实现借用期间会接走矩形内的鼠标点击，因此序列结束后立即归还，见 release_window()。
 //
 // 目标操作点必须落在实际显示器范围内，按下与移动均会校验，见 point_on_desktop()。
 //
@@ -84,7 +85,7 @@ public: // from InputBase
 private:
     struct ContactState
     {
-        POINT screen_pos = { };
+        POINT screen_pos = {};
         bool pending_down = false;
         bool pending_up = false;
         bool active = false;
@@ -132,35 +133,15 @@ private:
     bool is_occluded(POINT screen) const;
     bool anchor_covers(POINT screen) const;
 
-    // 以下十个需要在持有 window_mutex_ 的情况下调用
-    bool prepare_window();
-    bool prepare_borrowed_popup(HWND popup);
-    bool begin_borrow(HWND target);
-    BorrowResult try_borrow_window_locked(HWND target, POINT screen);
-    WindowOwnership check_borrow_mark() const;
-    bool dim_window();
-    bool undim_window();
-    bool suppress_transparent();
-    bool restore_transparent();
-    void release_window_locked();
-
-    bool ensure_hittable(POINT screen);
-    void release_window();
     void release_window_if_idle();
-    void unprepare_window();
-
-    // 通过窗口样式抑制点击激活；目标进程显式调用激活 API 不在此控制范围内。
-    bool suppress_activation();
-    bool suppress_popup_activation_locked(HWND popup); // 需要在持有 window_mutex_ 的情况下调用
-    void restore_popup_activation_locked();            // 需要在持有 window_mutex_ 的情况下调用
-    void restore_activation_locked();                  // 需要在持有 window_mutex_ 的情况下调用
-    void restore_activation();
     void restore_activation_if_idle();
+    void unprepare_window();
 
 private:
     HWND hwnd_ = nullptr;
 
     std::thread worker_;
+    std::atomic_bool worker_done_ = true;
     std::atomic_bool running_ = false;
     std::atomic_bool ready_ = false;
     std::atomic_bool setup_failed_ = false;
@@ -176,51 +157,79 @@ private:
 
     // 合成设备与锚点位置由注入线程维护。
     void* device_ = nullptr;
-    POINT anchor_pos_ = { };
+    POINT anchor_pos_ = {};
     // 注入线程更新；调用线程持有 mutex_ 等待释放，启动前由 ensure_worker() 初始化。
     bool anchor_down_ = false;
-    RECT last_target_rect_ = { };
+    RECT last_target_rect_ = {};
     std::wstring class_name_;
 
-    // 对目标窗口样式与 Z 序的临时改动，由调用线程在 touch_down / touch_up 中操作
-    std::mutex window_mutex_;
-    bool window_prepared_ = false;
-    bool window_prepare_ok_ = false;
-    bool layered_applied_ = false;
-    bool original_layered_ = false;
-    bool original_topmost_ = false;
-    COLORREF original_color_key_ = 0;
-    BYTE original_alpha_ = 255;
-    DWORD original_layered_flags_ = LWA_ALPHA;
+    // 归还动作可能在另一个控制器的窗口调用返回后执行，不能捕获即将销毁的输入对象。
+    struct WindowBorrow
+    {
+        explicit WindowBorrow(HWND hwnd)
+            : hwnd_(hwnd)
+            , state_(WindowState::acquire(hwnd))
+        {
+        }
 
-    // borrowed_ 表示目标窗口（或其自有弹窗）正处于被临时改动的状态，下面几项记录具体改动了什么，
-    // 一次触控序列结束后由 release_window_locked() 逐项还原
-    HWND borrowed_hwnd_ = nullptr;
-    bool borrowed_ = false;
-    bool borrowed_popup_layered_applied_ = false;
-    bool dimmed_ = false;
-    bool raised_ = false;
-    bool transparent_suppressed_ = false;
+        bool prepare_window();
+        bool prepare_borrowed_popup(HWND popup);
+        bool begin_borrow(HWND target);
+        BorrowResult try_borrow_window(const AnchoredTouchInput& input, HWND target, POINT screen);
+        WindowOwnership check_borrow_mark() const;
+        bool dim_window();
+        bool undim_window();
+        bool suppress_transparent();
+        bool restore_transparent();
+        bool ensure_hittable(const AnchoredTouchInput& input, POINT screen);
+        void release_window();
+        void unprepare_window();
+        bool suppress_activation();
+        bool suppress_popup_activation(HWND popup);
+        void restore_popup_activation();
+        void restore_activation();
 
-    // 借用前目标窗口在 Z 序中的前序兄弟，由近及远。归还时插回其中一个即可回到原位；
-    // 只记最近的那一个时，它一旦在借用期间被关掉就只剩 HWND_NOTOPMOST 可用，
-    // 而那个值会把目标窗口推到非置顶层的最前面
-    std::vector<HWND> prev_siblings_;
+        HWND hwnd_;
+        std::shared_ptr<WindowState> state_;
+        bool window_prepared_ = false;
+        bool window_prepare_ok_ = false;
+        bool layered_applied_ = false;
+        bool original_topmost_ = false;
+        COLORREF original_color_key_ = 0;
+        BYTE original_alpha_ = 255;
+        DWORD original_layered_flags_ = LWA_ALPHA;
 
-    // 借用开始时的前台窗口，用于决定归还时是否恢复原 Z 序，见 release_window_locked()。
-    HWND foreground_at_borrow_ = nullptr;
+        // borrowed_ 表示目标窗口（或其自有弹窗）正处于被临时改动的状态，下面几项记录具体改动了什么，
+        // 一次触控序列结束后由 release_window() 逐项还原
+        HWND borrowed_hwnd_ = nullptr;
+        bool borrowed_ = false;
+        bool borrowed_popup_layered_applied_ = false;
+        bool dimmed_ = false;
+        bool raised_ = false;
+        bool transparent_suppressed_ = false;
 
-    // dim_window() 实际写入目标窗口的分层属性，供 check_borrow_mark() 核对
-    COLORREF mark_color_key_ = 0;
-    DWORD mark_layered_flags_ = LWA_ALPHA;
+        // 借用前目标窗口在 Z 序中的前序兄弟，由近及远。归还时插回其中一个即可回到原位；
+        // 只记最近的那一个时，它一旦在借用期间被关掉就只剩 HWND_NOTOPMOST 可用，
+        // 而那个值会把目标窗口推到非置顶层的最前面
+        std::vector<HWND> prev_siblings_;
 
-    // kActivationStyles 中由本方式挂上去的那几位，归还时按此摘除。
-    // 目标窗口自带的位不计入，也就不会被摘掉
-    LONG_PTR activation_styles_applied_ = 0;
+        // 借用开始时的前台窗口，用于决定归还时是否恢复原 Z 序，见 release_window()。
+        HWND foreground_at_borrow_ = nullptr;
 
-    // 命中或借用目标自有弹窗时临时挂上的 WS_EX_NOACTIVATE，归还时一并摘除
-    HWND activation_popup_hwnd_ = nullptr;
-    bool popup_noactivate_applied_ = false;
+        // dim_window() 实际写入目标窗口的分层属性，供 check_borrow_mark() 核对
+        COLORREF mark_color_key_ = 0;
+        DWORD mark_layered_flags_ = LWA_ALPHA;
+
+        // kActivationStyles 中由本方式挂上去的那几位，归还时按此摘除。
+        // 目标窗口自带的位不计入，也就不会被摘掉
+        LONG_PTR activation_styles_applied_ = 0;
+
+        // 命中或借用目标自有弹窗时临时挂上的 WS_EX_NOACTIVATE，归还时一并摘除
+        HWND activation_popup_hwnd_ = nullptr;
+        bool popup_noactivate_applied_ = false;
+    };
+
+    std::shared_ptr<WindowBorrow> window_;
 };
 
 MAA_CTRL_UNIT_NS_END

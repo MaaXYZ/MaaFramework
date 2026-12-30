@@ -1,21 +1,21 @@
 #pragma once
 
 #include <atomic>
+#include <condition_variable>
 #include <thread>
+#include <utility>
 
-#include "MaaUtils/SafeWindows.hpp"
-
+#include "Base/WindowState.h"
 #include "Common/Conf.h"
 
 MAA_CTRL_UNIT_NS_BEGIN
 
-// 伪最小化辅助类：当目标窗口被最小化时，将其设为透明+点击穿透并还原，
-// 使截图方式能继续工作。当窗口重新变为前台时恢复正常属性。
-// 析构时确保窗口属性被完全恢复，不会让用户"丢失"窗口。
 class PseudoMinimizeHelper
 {
 public:
-    explicit PseudoMinimizeHelper(HWND hwnd);
+    using SetAttributes = decltype(&SetLayeredWindowAttributes);
+
+    explicit PseudoMinimizeHelper(HWND hwnd, SetAttributes set_attributes = SetLayeredWindowAttributes);
     ~PseudoMinimizeHelper();
 
     PseudoMinimizeHelper(const PseudoMinimizeHelper&) = delete;
@@ -24,29 +24,46 @@ public:
     void start();
     void stop();
 
-    // 截图前同步调用：若窗口处于最小化状态，立即执行伪最小化并等待窗口就绪
-    void ensure_not_minimized();
+    // 帧只保护快照的生命周期。调用 PrintWindow 时不占用窗口操作权。
+    class Capture
+    {
+    public:
+        ~Capture();
 
-    bool is_pseudo_minimized() const { return pseudo_minimized_; }
+        Capture(const Capture&) = delete;
+        Capture& operator=(const Capture&) = delete;
 
-    // 只恢复扩展样式与不透明度，不恢复最小化状态。窗口在此之后是完整显示的，
-    // 调用方若要保留用户原本的最小化意图，需自行补一次 ShowWindow(SW_MINIMIZE)，见 stop()
+        explicit operator bool() const { return window_ != nullptr; }
+
+    private:
+        friend class PseudoMinimizeHelper;
+
+        explicit Capture(std::shared_ptr<WindowState> window)
+            : window_(std::move(window))
+        {
+        }
+
+        std::shared_ptr<WindowState> window_;
+    };
+
+    Capture begin_capture();
+
+    bool is_pseudo_minimized() const;
     void revert_pseudo_minimize();
 
 private:
     void monitor_thread_func();
-    void apply_pseudo_minimize();
+    void release(bool minimize);
 
-    HWND hwnd_ = nullptr;
-
+    std::shared_ptr<WindowState> window_;
+    std::shared_ptr<CaptureOwner> owner_ = std::make_shared<CaptureOwner>();
+    SetAttributes set_attributes_;
     std::atomic<bool> running_ { false };
-    std::atomic<bool> pseudo_minimized_ { false };
+    std::atomic_bool monitor_done_ = true;
     std::thread monitor_thread_;
-
-    // 保存窗口原始属性，用于恢复
-    LONG_PTR original_ex_style_ = 0;
-    BYTE original_alpha_ = 255;
-    bool had_layered_style_ = false;
+    std::mutex monitor_mutex_;
+    std::condition_variable wakeup_;
+    bool stopping_ = false;
 };
 
 MAA_CTRL_UNIT_NS_END
