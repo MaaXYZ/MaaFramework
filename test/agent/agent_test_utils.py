@@ -8,12 +8,26 @@ import uuid
 
 from maa.custom_action import CustomAction
 from maa.pipeline import JCustomRecognition, JRecognitionType
+from maa.tasker import TaskerEventSink
 from remote_contract import REMOTE_CONTRACT_CASES
 
 
 class LocalAction(CustomAction):
     def run(self, context, argv):
         return True
+
+
+class InertTaskerSink(TaskerEventSink):
+    def on_raw_notification(self, tasker, msg: str, details: dict):
+        pass
+
+
+def register_host_tasker_sink(tasker) -> int:
+    # 宿主先注册自己的 sink，Agent 转发 sink 在其后，保持与真实宿主一致的顺序
+    # The host registers its sink first and the Agent forwarding sink comes after, matching real host registration order
+    sink_id = tasker.add_sink(InertTaskerSink())
+    assert sink_id is not None, "failed to register host tasker sink"
+    return sink_id
 
 
 SERVER_READY_FILE_ENV = "MAAFW_AGENT_SERVER_READY_FILE"
@@ -327,6 +341,25 @@ def run_connected_agent_test(
         assert_stale_response_dropped(agent, tasker, sink_report_file)
         assert_nested_response_kept(agent, tasker, sink_report_file)
 
+        # 回归：宿主等任务真正结束后立即 disconnect，Agent 仍需收到该 task_id 的 Failed 事件
+        # Regression: when the host disconnects right after a task finishes, the Agent must still receive the Failed event for that task id
+        failed_job = tasker.post_task(
+            "AgentContractEntry",
+            {
+                "AgentContractEntry": {
+                    "action": "Custom",
+                    "custom_action": "FailingAction",
+                    "pre_delay": 0,
+                    "post_delay": 0,
+                }
+            },
+        )
+        failed_job.wait()
+        assert failed_job.failed, "failing custom action should fail the task"
+        failed_detail = failed_job.get()
+        assert failed_detail is not None, "missing task detail for the failed task"
+        failed_task_id = failed_detail.task_id
+
         assert agent.disconnect()
         assert not agent.connected
         assert not agent.alive
@@ -338,6 +371,10 @@ def run_connected_agent_test(
         assert "AgentContractLocalAction" in resource.custom_action_list
         child_process.wait(timeout=PROCESS_TIMEOUT_SECONDS)
         assert child_process.returncode == 0
+        records = set(sink_report_file.read_text(encoding="utf-8").splitlines())
+        assert f"tasker_failed:{failed_task_id}" in records, (
+            f"agent did not receive Tasker.Task.Failed for task {failed_task_id}: {records}"
+        )
         assert_sink_events(sink_report_file)
     finally:
         try:

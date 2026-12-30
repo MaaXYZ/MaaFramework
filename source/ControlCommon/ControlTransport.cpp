@@ -83,9 +83,8 @@ bool ControlTransport::connected()
     return !disconnected_ && peer_fd_.has_value();
 }
 
-bool ControlTransport::poll(zmq::pollitem_t& item)
+bool ControlTransport::poll(zmq::pollitem_t& item, std::optional<Clock::time_point> deadline)
 {
-    using Clock = std::chrono::steady_clock;
     // A Provider can wait indefinitely between requests. Its sends still need a deadline.
     const auto send_deadline = listening_ && item.events == ZMQ_POLLOUT ? Clock::now() + kOperationTimeout : Clock::time_point::max();
     for (;;) {
@@ -93,15 +92,16 @@ bool ControlTransport::poll(zmq::pollitem_t& item)
             return false;
         }
         const auto now = Clock::now();
-        const auto deadline = std::min(deadline_, send_deadline);
-        if (now >= deadline) {
+        const auto effective_deadline =
+            deadline ? std::min({ deadline_, send_deadline, *deadline }) : std::min(deadline_, send_deadline);
+        if (now >= effective_deadline) {
             return false;
         }
         // The last reply may already be buffered when the host observes a disconnect.
         if (disconnected_ && (listening_ || item.events != ZMQ_POLLIN)) {
             return false;
         }
-        const auto interval = std::min(kPollInterval, std::chrono::ceil<std::chrono::milliseconds>(deadline - now));
+        const auto interval = std::min(kPollInterval, std::chrono::ceil<std::chrono::milliseconds>(effective_deadline - now));
         const int count = zmq_poll(&item, 1, disconnected_ ? 0L : static_cast<long>(interval.count()));
         if (count < 0) {
             const int error = zmq_errno();

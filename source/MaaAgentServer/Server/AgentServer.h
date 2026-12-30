@@ -1,5 +1,8 @@
 #pragma once
 
+#include <atomic>
+#include <condition_variable>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -63,6 +66,7 @@ private:
     bool handle_context_event(const json::value& j);
 
     void request_msg_loop();
+    bool should_stop_waiting() const override;
 
 private:
     std::unordered_map<std::string, CustomRecognitionSession> custom_recognitions_;
@@ -73,8 +77,19 @@ private:
     EventDispatcher tasker_notifier_;
     EventDispatcher ctx_notifier_;
 
-    bool msg_loop_running_ = false;
+    // 本地停止标志：消息线程在 poll 等待中读取，宿主线程在 ShutDown 时写入
+    // Local stop flag written by the host thread in ShutDown and read by the message thread while polling
+    std::atomic<bool> msg_loop_running_ = false;
     std::thread msg_thread_;
+    // 串行化 join/detach 的检查与执行，避免多线程同时操作同一线程对象
+    // Serialize the joinable check and join/detach call so concurrent callers cannot operate on the same thread twice
+    std::mutex msg_thread_mutex_;
+    // 记录消息循环是否真正退出，供已 detach 的线程在关闭前等待
+    // Tracks whether the message loop has exited so shut_down can wait even after detach
+    std::mutex msg_loop_state_mutex_;
+    std::condition_variable msg_loop_done_cv_;
+    bool msg_loop_exited_ = true;
+    std::thread::id msg_thread_id_;
 };
 
 MAA_AGENT_SERVER_NS_END
