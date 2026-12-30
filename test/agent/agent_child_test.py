@@ -42,7 +42,7 @@ from maa.agent.agent_server import AgentServer
 from maa.resource import ResourceEventSink
 from maa.controller import BrowserController, ControllerEventSink
 from maa.tasker import Tasker, TaskerEventSink
-from maa.context import Context, ContextEventSink
+from maa.context import Context, ContextEventSink, ResetNextHitCountsOnError
 from maa.custom_action import CustomAction
 from maa.custom_recognition import CustomRecognition
 from maa.library import Library
@@ -74,6 +74,7 @@ def main():
         raise AssertionError("AgentServer must not create a browser controller")
 
     socket_id = sys.argv[-1]
+    AgentServer.add_context_sink(ResetNextHitCountsOnError())
     assert AgentServer.start_up(socket_id)
     signal_server_ready()
     AgentServer.join()
