@@ -76,11 +76,15 @@ void ControllerImpl::destroy()
     for (const auto& [id, ctx] : sinks) {
         MaaControllerRemoveSink(controller, id);
     }
-    sinks.clear();
 
     if (own) {
         MaaControllerDestroy(controller);
     }
+
+    for (const auto& [_, ctx] : sinks) {
+        delete ctx;
+    }
+    sinks.clear();
 
     controller = nullptr;
     own = false;

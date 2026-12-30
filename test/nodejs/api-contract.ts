@@ -544,6 +544,8 @@ async function runSynchronousInfoProbe() {
         const actor = new RecordingActor()
         const controller = new maa.CustomController(actor)
         try {
+            // An unreleased sink keeps this child process alive after destroy().
+            controller.add_sink(() => {})
             assert.equal(JSON.parse(controller.info!).fixture, '接口测试')
             actor.get_info = async () => JSON.stringify({ fixture: 'async-info' })
             assert.throws(() => controller.info, /synchronous API cannot wait/)
