@@ -61,7 +61,7 @@ inline static void sort_by_area_(ResultsVec& results)
 template <typename ResultsVec>
 inline static void sort_by_random_(ResultsVec& results)
 {
-    static std::default_random_engine rand_engine(std::random_device { }());
+    thread_local std::default_random_engine rand_engine(std::random_device { }());
     std::ranges::shuffle(results, rand_engine);
 }
 
