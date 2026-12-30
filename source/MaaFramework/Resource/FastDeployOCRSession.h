@@ -42,6 +42,16 @@ public:
     virtual std::optional<std::vector<MAA_VISION_NS::OCRRecResult>> batch_rec(const std::vector<cv::Mat>& images) override;
 
 private:
+    bool is_ocrer_ready() const;
+    bool is_recer_ready() const;
+    bool has_uniform_batch_det_shape(const std::vector<cv::Mat>& images) const;
+
+    static bool is_valid_image(const cv::Mat& image);
+    static bool is_valid_batch(const std::vector<cv::Mat>& images);
+
+    template <typename InputSize, typename PredictFn>
+    static bool invoke_predict(const char* operation, const InputSize& input_size, PredictFn&& predict);
+
     const InferenceContext context_;
     std::shared_ptr<fastdeploy::vision::ocr::DBDetector> deter_;
     std::shared_ptr<fastdeploy::vision::ocr::Recognizer> recer_;
