@@ -620,7 +620,8 @@ class Tasker:
             return None
 
         c_node_id_list = (MaaNodeId * size.value)()
-        ret = bool(
+        # A zero capacity would query the count again, which may have grown since the first call.
+        ret = size.value == 0 or bool(
             Library.framework().MaaTaskerGetTaskDetail(
                 self._handle,
                 MaaTaskId(task_id),

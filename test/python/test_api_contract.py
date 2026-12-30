@@ -811,6 +811,10 @@ class TaskerContractTest(unittest.TestCase):
             self.assertTrue(entered.wait(10), "custom action did not start")
             self.assertTrue(job.running)
             self.assertTrue(self.tasker.running)
+            api = Library.framework()
+            with patch.object(api, "MaaTaskerGetTaskDetail", wraps=api.MaaTaskerGetTaskDetail) as query:
+                self.assertEqual(job.get().node_id_list, [])
+                query.assert_called_once()
             self.assertTrue(job.override_pipeline({"Entry": {"next": []}}))
         finally:
             release.set()
