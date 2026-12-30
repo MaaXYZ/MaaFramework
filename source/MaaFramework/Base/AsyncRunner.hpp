@@ -283,11 +283,9 @@ inline void AsyncRunner<Item>::clear()
 {
     // LogFunc;
 
-    {
-        std::unique_lock queue_lock(queue_mutex_);
-        queue_ = { };
-        queue_cond_.notify_all();
-    }
+    std::unique_lock queue_lock(queue_mutex_);
+    queue_ = { };
+    queue_cond_.notify_all();
 
     {
         std::unique_lock compl_lock(compl_mutex_);
