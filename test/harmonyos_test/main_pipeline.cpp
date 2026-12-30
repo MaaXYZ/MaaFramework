@@ -362,9 +362,9 @@ std::optional<std::vector<std::string>> host_temp_leftovers()
     }
     const std::filesystem::directory_iterator end;
     while (it != end) {
-        const std::string filename = it->path().filename().string();
+        const std::string filename = MAA_NS::path_to_utf8_string(it->path().filename());
         if (filename.starts_with(prefix)) {
-            leftovers.emplace_back(it->path().string());
+            leftovers.emplace_back(MAA_NS::path_to_utf8_string(it->path()));
         }
         it.increment(error);
         if (error) {
