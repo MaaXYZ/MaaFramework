@@ -7,6 +7,7 @@ AgentClient 端测试
 3. 与 AgentServer 的完整交互流程
 """
 
+import argparse
 import os
 from pathlib import Path
 import subprocess
@@ -14,12 +15,18 @@ import sys
 import tempfile
 import uuid
 
-if len(sys.argv) < 3:
-    print("Usage: python agent_main_test.py <binding_dir> <install_dir>")
-    sys.exit(1)
+parser = argparse.ArgumentParser(
+    description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False
+)
+parser.add_argument("binding_dir", type=Path)
+parser.add_argument("install_dir", type=Path)
+parser.add_argument(
+    "--exit-with-clients", nargs=2, metavar=("FIRST_ID", "SECOND_ID"), help="Exit with two live IPC clients"
+)
+args = parser.parse_args()
 
-binding_dir = Path(sys.argv[1]).resolve()
-install_dir = Path(sys.argv[2]).resolve()
+binding_dir = args.binding_dir.resolve()
+install_dir = args.install_dir.resolve()
 
 os.environ["MAAFW_BINARY_PATH"] = str(f"{install_dir}/bin")
 print(f"binding_dir: {binding_dir}")
@@ -235,7 +242,7 @@ if __name__ == "__main__":
 
     Toolkit.init_option(install_dir / "bin")
 
-    if len(sys.argv) > 3 and sys.argv[3] == "--exit-with-clients":
-        exit_with_live_clients(*sys.argv[4:])
+    if args.exit_with_clients:
+        exit_with_live_clients(*args.exit_with_clients)
 
     api_test()

@@ -9,12 +9,12 @@ AgentServer 端测试
 5. Controller: 各种输入操作、post_key_down/up、post_scroll
 """
 
+import argparse
+import io
 import os
 from pathlib import Path
 import sys
-import io
 import time
-import numpy
 
 # Fix encoding issues on Windows (cp1252 cannot encode some Unicode characters)
 if sys.stdout.encoding != "utf-8":
@@ -22,12 +22,29 @@ if sys.stdout.encoding != "utf-8":
 if sys.stderr.encoding != "utf-8":
     sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
 
-if len(sys.argv) < 5 and sys.argv[3:] != ["--register-only"]:
-    print("Call agent_main_test.py instead of this file.")
-    sys.exit(1)
+parser = argparse.ArgumentParser(
+    description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False
+)
+parser.add_argument("binding_dir", type=Path)
+parser.add_argument("install_dir", type=Path)
+parser.add_argument("resource_load_id", type=int, nargs="?", help="Resource load job ID for the server test")
+parser.add_argument("socket_id", nargs="?", help="IPC identifier or TCP port for the server test")
+parser.add_argument("--register-only", action="store_true", help="Register callbacks and exit without starting the server")
+parser.add_argument(
+    "--reset-winsock", action="store_true", help="Reset Winsock before exit (Windows only, requires --register-only)"
+)
+args = parser.parse_args()
 
-binding_dir = Path(sys.argv[1]).resolve()
-install_dir = Path(sys.argv[2]).resolve()
+if args.reset_winsock and (not args.register_only or sys.platform != "win32"):
+    parser.error("--reset-winsock requires --register-only on Windows")
+if args.register_only:
+    if args.resource_load_id is not None or args.socket_id is not None:
+        parser.error("--register-only cannot be used with resource_load_id or socket_id")
+elif args.resource_load_id is None or not args.socket_id:
+    parser.error("resource_load_id and socket_id are required unless --register-only is set")
+
+binding_dir = args.binding_dir.resolve()
+install_dir = args.install_dir.resolve()
 
 os.environ["MAAFW_BINARY_PATH"] = str(f"{install_dir}/bin")
 print(f"binding_dir: {binding_dir}")
@@ -35,6 +52,8 @@ print(f"install_dir: {install_dir}")
 
 if str(binding_dir) not in sys.path:
     sys.path.insert(0, str(binding_dir))
+
+import numpy
 
 # Must be imported first
 from maa.agent.agent_server import AgentServer
@@ -62,9 +81,13 @@ runned: bool = False
 
 
 def main():
-    if len(sys.argv) < 2:
-        print("Usage: python agent_main.py <socket_id>")
-        exit(1)
+    if args.register_only:
+        if args.reset_winsock:
+            reset_winsock()
+        return
+
+    print(f"AgentServer MaaFw Version: {Library.version()}")
+    Tasker.set_log_dir(install_dir / "bin" / "debug")
 
     try:
         BrowserController("chosen")
@@ -73,8 +96,7 @@ def main():
     else:
         raise AssertionError("AgentServer must not create a browser controller")
 
-    socket_id = sys.argv[-1]
-    assert AgentServer.start_up(socket_id)
+    assert AgentServer.start_up(args.socket_id)
     signal_server_ready()
     AgentServer.join()
     AgentServer.shut_down()
@@ -202,10 +224,10 @@ class MyRecognition(CustomRecognition):
         # ============================================================
         resource = tasker.resource
 
-        load_detail = resource.get_load_detail(int(sys.argv[-2]))
+        load_detail = resource.get_load_detail(args.resource_load_id)
         assert load_detail is not None
         assert load_detail["errors"] == []
-        assert load_detail["res_id"] == int(sys.argv[-2])
+        assert load_detail["res_id"] == args.resource_load_id
         assert resource.get_load_detail(0) is None
 
         # 测试 loaded (valid) 属性
@@ -578,13 +600,4 @@ def reset_winsock():
 
 
 if __name__ == "__main__":
-    if sys.argv[3] == "--register-only":
-        if sys.argv[4:] == ["--reset-winsock"]:
-            reset_winsock()
-        sys.exit(0)
-
-    print(f"AgentServer MaaFw Version: {Library.version()}")
-
-    Tasker.set_log_dir(install_dir / "bin" / "debug")
-
     main()

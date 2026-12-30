@@ -6,11 +6,7 @@ AgentServer TCP 端测试
 """
 
 # 直接复用 agent_child_test.py 的代码
-from agent_child_test import *
+from agent_child_test import main
 
 if __name__ == "__main__":
-    print(f"AgentServer (TCP) MaaFw Version: {Library.version()}")
-
-    Tasker.set_log_dir(install_dir / "bin" / "debug")
-
     main()
