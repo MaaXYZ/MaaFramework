@@ -851,6 +851,8 @@ class TaskerContractTest(unittest.TestCase):
         self.assertTrue(self.tasker.post_task("Entry").wait().succeeded)
 
     def test_direct_action_reports_exact_result_and_controller_call(self):
+        sink = RecordingContextSink()
+        self.tasker.add_context_sink(sink)
         detail = self.tasker.post_action(JActionType.Click, JClick(target=[7, 9, 1, 1])).get(wait=True)
         self.assertTrue(detail.status.succeeded)
         self.assertEqual(len(detail.nodes), 1)
@@ -859,6 +861,8 @@ class TaskerContractTest(unittest.TestCase):
         self.assertEqual(action.action, JActionType.Click)
         self.assertEqual(tuple(action.result.point), (7, 9))
         self.assertIn(("click", 7, 9), self.controller.calls)
+        events = [(msg, data["name"]) for msg, data in sink.events if msg.startswith("Node.Action.")]
+        self.assertEqual(events, [("Node.Action.Starting", detail.entry), ("Node.Action.Succeeded", detail.entry)])
 
     def test_direct_recognition_uses_supplied_image(self):
         detail = self.tasker.post_recognition(JRecognitionType.DirectHit, JDirectHit(), self.controller.image).get(
