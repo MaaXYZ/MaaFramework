@@ -29,6 +29,7 @@ public:
     bool find_device(std::vector<std::string>& devices) const;
     bool find_device(std::vector<std::string>& devices, std::chrono::milliseconds timeout) const;
     bool query_device_model(const std::string& serial, std::string& model, std::chrono::milliseconds timeout) const;
+    bool try_connect_target(const std::string& serial, std::chrono::milliseconds timeout) const;
 
 private:
     // Returns the serial only while the monitor child process is alive; empty
