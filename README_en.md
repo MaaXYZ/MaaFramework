@@ -271,6 +271,9 @@ It offers low-code simplicity while maintaining high extensibility. The framewor
 - [MaaDotAbyss](https://github.com/Azure-Sora/MaaDotAbyss) ![Pipeline](https://img.shields.io/badge/Pipeline-%23876f69?logo=paddypower&logoColor=%23FFFFFF) ![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white) ![C#](https://img.shields.io/badge/C%23-239120?logo=csharp&logoColor=white) ![license](https://img.shields.io/github/license/Azure-Sora/MaaDotAbyss) ![activity](https://img.shields.io/github/commit-activity/m/Azure-Sora/MaaDotAbyss?color=%23ff69b4) ![stars](https://img.shields.io/github/stars/Azure-Sora/MaaDotAbyss?style=social)  
     Assistant for _Dot Abyss X_ (ドットアビスX). Let it handle your dailies and Abyss runs so you have more time to appreciate the game's *core gameplay*! Powered by MaaFramework!
 
+- [MaaWC4](https://github.com/sjcsjccc/MaaWC4) ![Pipeline](https://img.shields.io/badge/Pipeline-%23876f69?logo=paddypower&logoColor=%23FFFFFF) ![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white) ![C++](https://img.shields.io/badge/C++-00599C?logo=cplusplus&logoColor=white) ![license](https://img.shields.io/github/license/sjcsjccc/MaaWC4) ![activity](https://img.shields.io/github/commit-activity/m/sjcsjccc/MaaWC4?color=%23ff69b4) ![stars](https://img.shields.io/github/stars/sjcsjccc/MaaWC4?style=social)  
+    Assistant for _World Conqueror 4_. Uses image recognition + simulated control to automate daily routines, invasions, 1943 Challenge Conquest (Cuba AFK), and full account box scanning & export (generals, skills, and elite forces), supporting both Windows (MFAAvalonia) and Android (MaaFwApp). Powered by MaaFramework!
+
 ## Eco-Building
 
 MAA is planned to be a category of projects rather than just a single piece of software.
