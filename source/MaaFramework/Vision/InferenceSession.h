@@ -15,6 +15,7 @@ enum class InferenceEngine
 {
     ONNXRuntime,
     NCNN,
+    ExternalBackend,
 };
 
 struct InferenceOutput

@@ -121,8 +121,9 @@ private:
     bool set_inference_device(MaaOptionValue value, MaaOptionValueSize val_size);
     bool set_inference_execution_provider(MaaOptionValue value, MaaOptionValueSize val_size);
     bool set_wechat_ocr(MaaOptionValue value, MaaOptionValueSize val_size);
+    bool set_inference_backend(MaaOptionValue value, MaaOptionValueSize val_size);
 
-    // false if no usable backend: onnxruntime providers fall back to CPU, NCNN has no fallback
+    // false if no usable backend: onnxruntime/external providers fall back to CPU, NCNN has no fallback
     bool check_and_set_inference_device();
     bool use_auto_ep();
     bool use_cpu();
@@ -131,6 +132,7 @@ private:
     bool use_cuda();
     bool use_webgpu();
     bool use_ncnn();
+    bool use_external_backend();
 
     MaaResId post_path(PostPathType type, const std::filesystem::path& path);
 
@@ -168,8 +170,10 @@ private:
     std::mutex inference_mutex_;
     MaaInferenceDevice inference_device_ = MaaInferenceDevice_Auto;
     MaaInferenceExecutionProvider inference_ep_ = MaaInferenceExecutionProvider_Auto;
+    std::string external_backend_id_;
     bool inference_device_setted_ = false;
-    // set once resource loading starts (any post_*), reset by clear(). while set, switching to / from NCNN is refused
+    bool active_non_ort_engine_ = false;
+    // set once resource loading starts (any post_*), reset by clear(). while set, switching to / from NCNN or External is refused
     bool inference_locked_ = false;
 };
 

@@ -16,6 +16,7 @@ MAA_SUPPRESS_CV_WARNINGS_BEGIN
 #include "fastdeploy/vision/ocr/ppocr/recognizer.h"
 MAA_SUPPRESS_CV_WARNINGS_END
 
+#include "Backend/BackendPlugin.h"
 #include "MaaUtils/JsonExt.hpp"
 #include "MaaUtils/NoWarningCV.hpp"
 #include "MaaUtils/NonCopyable.hpp"
@@ -35,6 +36,7 @@ public:
     bool use_webgpu(int device_id);
     // returns false if MaaFW is built without NCNN
     bool use_ncnn();
+    bool use_external_backend(std::shared_ptr<BackendPlugin> backend, std::string device_id);
 
     bool lazy_load(const std::filesystem::path& path);
     void clear();
@@ -50,6 +52,7 @@ private:
     inline static const std::filesystem::path kKeysFilename = "keys.txt";
 
     MAA_VISION_NS::OCRSessionPtr load_session(const std::string& name);
+    MAA_VISION_NS::OCRSessionPtr load_external_session(const std::string& name);
 #ifdef MAA_WITH_NCNN
     MAA_VISION_NS::OCRSessionPtr load_ncnn_session(const std::string& name);
 #endif
@@ -75,6 +78,9 @@ private:
 #ifdef MAA_WITH_NCNN
     int ncnn_threads_ = 0;
 #endif
+    bool use_external_backend_ = false;
+    std::shared_ptr<BackendPlugin> external_backend_;
+    std::string external_device_id_;
 
     std::mutex session_mutex_;
     std::unordered_map<std::string, MAA_VISION_NS::OCRSessionPtr> sessions_;

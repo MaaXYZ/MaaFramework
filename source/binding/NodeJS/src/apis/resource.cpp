@@ -147,6 +147,9 @@ void ResourceImpl::set_inference_execution_provider(std::string provider)
     else if (provider == "NCNN") {
         value = MaaInferenceExecutionProvider_NCNN;
     }
+    else if (provider == "External") {
+        value = MaaInferenceExecutionProvider_External;
+    }
     else {
         throw maajs::MaaError { std::format("Resource set inference_execution_provider failed, invalid provider {}", provider) };
     }
@@ -164,6 +167,13 @@ bool ResourceImpl::configure_wechat_ocr(maajs::OptionalParam<std::variant<std::s
     const auto* text = std::get_if<std::string>(&resolved);
     std::string payload = text ? *text : maajs::JsonStringify(env, std::get<maajs::ObjectType>(resolved));
     return MaaResourceSetOption(resource, MaaResOption_WeChatOCR, payload.data(), payload.size());
+}
+
+void ResourceImpl::set_inference_backend(std::string backend)
+{
+    if (!MaaResourceSetOption(resource, MaaResOption_InferenceBackend, backend.data(), backend.size())) {
+        throw maajs::MaaError { std::format("Resource set inference_backend failed, invalid backend {}", backend) };
+    }
 }
 
 void ResourceImpl::register_custom_recognition(std::string key, maajs::FunctionType func)
@@ -477,6 +487,7 @@ void ResourceImpl::init_proto(maajs::ObjectType proto, maajs::FunctionType)
     MAA_BIND_SETTER(proto, "inference_device", ResourceImpl::set_inference_device);
     MAA_BIND_SETTER(proto, "inference_execution_provider", ResourceImpl::set_inference_execution_provider);
     MAA_BIND_FUNC(proto, "configure_wechat_ocr", ResourceImpl::configure_wechat_ocr);
+    MAA_BIND_SETTER(proto, "inference_backend", ResourceImpl::set_inference_backend);
     MAA_BIND_FUNC(proto, "override_pipeline", ResourceImpl::override_pipeline);
     MAA_BIND_FUNC(proto, "override_next", ResourceImpl::override_next);
     MAA_BIND_FUNC(proto, "override_image", ResourceImpl::override_image);
