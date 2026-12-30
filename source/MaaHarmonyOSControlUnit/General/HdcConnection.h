@@ -34,6 +34,10 @@ private:
     // Returns the serial only while the monitor child process is alive; empty
     // means the caller must fail fast instead of spawning a dead hdc command.
     std::string active_serial_or_empty(bool log_when_unconnected = true) const;
+    // Probes the device with a shell echo. retry_on_empty covers the hdc 3.2.0f
+    // quirk where the first shell after a tconn recovery returns rc=0 with no
+    // output; at most one bounded retry is performed.
+    bool probe_connection(const std::string& serial, std::string& probe_output, bool retry_on_empty) const;
 
     HdcProcess process_;
     std::string requested_serial_;

@@ -215,10 +215,48 @@ inline bool is_jpeg_payload(std::string_view payload)
     return byte_at(0) == 0xFF && byte_at(1) == 0xD8 && byte_at(payload.size() - 2) == 0xFF && byte_at(payload.size() - 1) == 0xD9;
 }
 
+inline constexpr std::string_view kInlineScreencapBegin = "__MAA_CAP_BEGIN__\n";
+inline constexpr std::string_view kInlineScreencapEnd = "__MAA_CAP_END__\n";
+
+inline bool has_screencap_saved_line(std::string_view output)
+{
+    return lowercase(output).find("saved to") != std::string::npos;
+}
+
+inline bool is_png_payload(std::string_view payload)
+{
+    // A complete PNG needs at least the 8-byte signature and the 12-byte IEND
+    // chunk; real captures are much larger, and this rejects truncated frames.
+    if (payload.size() < 24) {
+        return false;
+    }
+    constexpr std::array<unsigned char, 8> kSignature = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
+    constexpr std::array<unsigned char, 12> kIend = { 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82 };
+    for (size_t index = 0; index < kSignature.size(); ++index) {
+        if (static_cast<unsigned char>(payload[index]) != kSignature[index]) {
+            return false;
+        }
+    }
+    const size_t tail = payload.size() - kIend.size();
+    for (size_t index = 0; index < kIend.size(); ++index) {
+        if (static_cast<unsigned char>(payload[tail + index]) != kIend[index]) {
+            return false;
+        }
+    }
+    return true;
+}
+
 struct InlineJpegExtractResult
 {
     std::string_view jpeg;
     bool snapshot_reported_failure = false;
+    bool device_removed = false;
+};
+
+struct InlinePngExtractResult
+{
+    std::string_view png;
+    bool screencap_reported_failure = false;
     bool device_removed = false;
 };
 
@@ -260,6 +298,40 @@ inline InlineJpegExtractResult extract_inline_jpeg(std::string_view raw)
     return result;
 }
 
+// Parses the single-command ScreenCap output. Like the snapshot path, the
+// `; rm -f` suffix makes the shell exit code useless, so success is decided
+// from the successful ScreenCap line, the binary framing, and the trailing
+// removal output.
+inline InlinePngExtractResult extract_inline_png(std::string_view raw)
+{
+    InlinePngExtractResult result;
+
+    const auto begin_pos = raw.find(kInlineScreencapBegin);
+    const auto end_pos = raw.rfind(kInlineScreencapEnd);
+    const bool framed =
+        begin_pos != std::string_view::npos && end_pos != std::string_view::npos && begin_pos + kInlineScreencapBegin.size() <= end_pos;
+    if (!framed) {
+        result.screencap_reported_failure = !has_screencap_saved_line(raw) && has_failure_marker(raw);
+        return result;
+    }
+
+    const auto prefix = raw.substr(0, begin_pos);
+    if (!screencap_ok(prefix)) {
+        result.screencap_reported_failure = true;
+        return result;
+    }
+
+    const auto payload_begin = begin_pos + kInlineScreencapBegin.size();
+    const auto payload = raw.substr(payload_begin, end_pos - payload_begin);
+    if (!is_png_payload(payload)) {
+        return result;
+    }
+
+    result.png = payload;
+    result.device_removed = !has_failure_marker(raw.substr(end_pos + kInlineScreencapEnd.size()));
+    return result;
+}
+
 // Keeps high-volume binary payloads out of the logs. The control unit streams
 // JPEG bytes through stdout, so both the generic subprocess log and the
 // screencap failure logs must never print the raw buffer.
@@ -267,7 +339,9 @@ inline std::string summarize_for_log(std::string_view text, size_t max_prefix = 
 {
     const std::string omitted = " <binary/omitted total=" + std::to_string(text.size()) + " bytes>";
 
-    const auto sentinel = text.find(kInlineSnapshotBegin);
+    const auto snapshot_sentinel = text.find(kInlineSnapshotBegin);
+    const auto screencap_sentinel = text.find(kInlineScreencapBegin);
+    const auto sentinel = std::min(snapshot_sentinel, screencap_sentinel);
     if (sentinel != std::string_view::npos) {
         return std::string(text.substr(0, std::min(sentinel, max_prefix))) + omitted;
     }
@@ -283,6 +357,63 @@ inline std::string summarize_for_log(std::string_view text, size_t max_prefix = 
 
     const auto prefix_size = std::min(static_cast<size_t>(binary - text.begin()), max_prefix);
     return std::string(text.substr(0, prefix_size)) + omitted;
+}
+
+inline bool is_tcp_target(std::string_view serial)
+{
+    if (serial.empty() || serial.front() == '-') {
+        return false;
+    }
+    for (char ch : serial) {
+        const auto byte = static_cast<unsigned char>(ch);
+        if (std::isspace(byte) != 0 || byte < 0x20 || byte == 0x7F || ch == '\'' || ch == '"') {
+            return false;
+        }
+    }
+
+    const auto colon = serial.rfind(':');
+    if (colon == std::string_view::npos || colon == 0 || colon + 1 >= serial.size()) {
+        return false;
+    }
+    const auto port_text = serial.substr(colon + 1);
+    int port = 0;
+    for (char ch : port_text) {
+        if (std::isdigit(static_cast<unsigned char>(ch)) == 0) {
+            return false;
+        }
+        port = port * 10 + (ch - '0');
+        if (port > 65535) {
+            return false;
+        }
+    }
+    if (port <= 0) {
+        return false;
+    }
+
+    const auto host = serial.substr(0, colon);
+    if (host.front() == '[') {
+        if (host.back() != ']' || host.size() < 3) {
+            return false;
+        }
+        const auto inner = host.substr(1, host.size() - 2);
+        if (inner.find(':') == std::string_view::npos) {
+            return false;
+        }
+        return std::ranges::all_of(inner, [](unsigned char ch) { return std::isxdigit(ch) != 0 || ch == ':' || ch == '.'; });
+    }
+    if (host.find(':') != std::string_view::npos) {
+        return false;
+    }
+    return std::ranges::all_of(host, [](unsigned char ch) { return std::isalnum(ch) != 0 || ch == '.' || ch == '_' || ch == '-'; });
+}
+
+inline bool tconn_ok(std::string_view output)
+{
+    if (has_failure_marker(output)) {
+        return false;
+    }
+    const std::string lower = lowercase(output);
+    return lower.find("connect ok") != std::string::npos || lower.find("target is connected") != std::string::npos;
 }
 
 inline bool aa_start_ok(std::string_view output)

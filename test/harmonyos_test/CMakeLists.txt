@@ -77,6 +77,12 @@ set(fake_hdc_cases
     screencap_inline_success
     screencap_inline_corrupt_fallback_and_trip
     screencap_inline_transient_both_fail_no_trip
+    screencap_png_inline_success
+    screencap_png_inline_corrupt_fallback_and_trip
+    screencap_png_inline_transient_both_fail_no_trip
+    tcp_auto_tconn_recover
+    tcp_online_no_tconn
+    tcp_tconn_failure_fast
     screencap_slot_reuse_and_cleanup
     screencap_slot_failure_no_stale_frame
     geometry_aspect_change
@@ -137,6 +143,12 @@ set_tests_properties(
     MaaHarmonyOSFakeHdc_screencap_inline_success
     MaaHarmonyOSFakeHdc_screencap_inline_corrupt_fallback_and_trip
     MaaHarmonyOSFakeHdc_screencap_inline_transient_both_fail_no_trip
+    MaaHarmonyOSFakeHdc_screencap_png_inline_success
+    MaaHarmonyOSFakeHdc_screencap_png_inline_corrupt_fallback_and_trip
+    MaaHarmonyOSFakeHdc_screencap_png_inline_transient_both_fail_no_trip
+    MaaHarmonyOSFakeHdc_tcp_auto_tconn_recover
+    MaaHarmonyOSFakeHdc_tcp_online_no_tconn
+    MaaHarmonyOSFakeHdc_tcp_tconn_failure_fast
     MaaHarmonyOSFakeHdc_screencap_slot_reuse_and_cleanup
     MaaHarmonyOSFakeHdc_screencap_slot_failure_no_stale_frame
     PROPERTIES TIMEOUT 20)
