@@ -135,7 +135,7 @@ ActionResult TaskBase::run_action(const RecoResult& reco, const PipelineData& da
     json::value cb_detail {
         { "task_id", task_id() },
         { "action_id", actuator.get_id() },
-        { "name", reco.name },
+        { "name", data.name },
         { "focus", data.focus },
     };
     if (MAA_GLOBAL_NS::OptionMgr::get_instance().capture_config()) {
