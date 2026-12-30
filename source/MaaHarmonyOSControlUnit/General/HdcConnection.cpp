@@ -15,6 +15,7 @@ namespace
 {
 
 constexpr std::chrono::milliseconds kDefaultCommandTimeout = 20s;
+constexpr std::chrono::milliseconds kAutoTconnTimeout = 8s;
 
 void release_monitor_noexcept(const std::shared_ptr<MAA_NS::ChildPipeIOStream>& monitor) noexcept
 {
@@ -52,6 +53,24 @@ HdcConnection::~HdcConnection()
     disconnect();
 }
 
+bool HdcConnection::probe_connection(const std::string& serial, std::string& probe_output, bool retry_on_empty) const
+{
+    const std::vector<std::string> argv { "-t", serial, "shell", "echo maa-ok" };
+    const auto probe_once = [&]() {
+        probe_output.clear();
+        return process_.run(argv, kDefaultCommandTimeout, probe_output);
+    };
+
+    const bool ran = probe_once();
+    if (ran && hdc_output::trim(probe_output) == "maa-ok") {
+        return true;
+    }
+    if (retry_on_empty && ran && hdc_output::trim(probe_output).empty()) {
+        return probe_once() && hdc_output::trim(probe_output) == "maa-ok";
+    }
+    return false;
+}
+
 bool HdcConnection::connect()
 {
     LogFunc << VAR(requested_serial_);
@@ -72,10 +91,24 @@ bool HdcConnection::connect()
     }
 
     std::string probe_output;
-    if (!process_.run({ "-t", serial, "shell", "echo maa-ok" }, kDefaultCommandTimeout, probe_output)
-        || hdc_output::trim(probe_output) != "maa-ok") {
-        LogError << "HarmonyOS connection probe failed" << VAR(serial) << VAR(probe_output);
-        return false;
+    if (!probe_connection(serial, probe_output, /*retry_on_empty=*/false)) {
+        LogWarn << "HarmonyOS connection probe failed" << VAR(serial) << VAR(probe_output);
+        if (requested_serial_.empty() || !hdc_output::is_tcp_target(serial)) {
+            LogError << "HarmonyOS connection failed" << VAR(serial);
+            return false;
+        }
+
+        std::string tconn_output;
+        const bool tconn_ran = process_.run({ "tconn", serial }, kAutoTconnTimeout, tconn_output);
+        if (!tconn_ran || !hdc_output::tconn_ok(tconn_output)) {
+            LogError << "HarmonyOS automatic hdc tconn failed" << VAR(serial) << VAR(tconn_ran) << VAR(tconn_output);
+            return false;
+        }
+        LogInfo << "HarmonyOS automatic hdc tconn succeeded" << VAR(serial) << VAR(tconn_output);
+        if (!probe_connection(serial, probe_output, /*retry_on_empty=*/true)) {
+            LogError << "HarmonyOS connection probe failed after tconn" << VAR(serial) << VAR(probe_output);
+            return false;
+        }
     }
 
     std::filesystem::path exec;

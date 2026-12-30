@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <initializer_list>
 #include <iostream>
 #include <optional>
 #include <string>
@@ -41,8 +42,11 @@ constexpr std::string_view kBundle = "com.example.app";
 constexpr std::string_view kInlineMarker = "__MAA_SNAP_BEGIN__";
 constexpr std::string_view kInlineBeginOutput = "__MAA_SNAP_BEGIN__\n";
 constexpr std::string_view kInlineEndOutput = "__MAA_SNAP_END__\n";
+constexpr std::string_view kInlineScreencapMarker = "__MAA_CAP_BEGIN__";
+constexpr std::string_view kInlineScreencapBeginOutput = "__MAA_CAP_BEGIN__\n";
+constexpr std::string_view kInlineScreencapEndOutput = "__MAA_CAP_END__\n";
 
-constexpr std::array<std::string_view, 50> kScenarios = {
+constexpr std::initializer_list<std::string_view> kScenarios = {
     "connect",
     "connect_none_method",
     "connect_log_clean",
@@ -93,6 +97,12 @@ constexpr std::array<std::string_view, 50> kScenarios = {
     "screencap_slot_reuse_and_cleanup",
     "screencap_slot_failure_no_stale_frame",
     "file_recv_host_path",
+    "screencap_png_inline_success",
+    "screencap_png_inline_corrupt_fallback_and_trip",
+    "screencap_png_inline_transient_both_fail_no_trip",
+    "tcp_auto_tconn_recover",
+    "tcp_tconn_failure_fast",
+    "tcp_online_no_tconn",
 };
 
 // The "pipeline" scenario renders a deterministic 1128x2444 physical frame with
@@ -420,9 +430,8 @@ int receive_file(const std::filesystem::path& root, std::string_view scenario, c
     return 0;
 }
 
-std::optional<std::string> inline_snapshot_path(const std::string& command)
+std::optional<std::string> inline_quoted_path(std::string_view command, std::string_view prefix)
 {
-    constexpr std::string_view prefix = "snapshot_display -f '";
     if (!command.starts_with(prefix)) {
         return std::nullopt;
     }
@@ -430,7 +439,17 @@ std::optional<std::string> inline_snapshot_path(const std::string& command)
     if (end == std::string::npos || end <= prefix.size()) {
         return std::nullopt;
     }
-    return command.substr(prefix.size(), end - prefix.size());
+    return std::string(command.substr(prefix.size(), end - prefix.size()));
+}
+
+std::optional<std::string> inline_snapshot_path(const std::string& command)
+{
+    return inline_quoted_path(command, "snapshot_display -f '");
+}
+
+std::optional<std::string> inline_screencap_path(const std::string& command)
+{
+    return inline_quoted_path(command, "uitest screenCap -p '");
 }
 
 int run_inline_snapshot(const std::filesystem::path& root, std::string_view scenario, const std::string& command)
@@ -481,11 +500,65 @@ int run_inline_snapshot(const std::filesystem::path& root, std::string_view scen
     return remove_device_path(root, *path);
 }
 
+int run_inline_screencap(const std::filesystem::path& root, std::string_view scenario, const std::string& command)
+{
+    const bool complete = command.find("cat '") != std::string::npos && command.find("__MAA_CAP_END__") != std::string::npos
+                          && command.find("rm -f '") != std::string::npos && command.ends_with("; true");
+    if (!complete) {
+        std::cerr << "fake hdc received an incomplete inline screencap command\n";
+        return 64;
+    }
+    const auto remote = inline_screencap_path(command);
+    const auto path = remote ? map_device_path(root, *remote) : std::nullopt;
+    if (!path || path->extension() != ".png") {
+        std::cerr << "fake hdc could not parse the inline screencap command\n";
+        return 64;
+    }
+
+    if (control_flag(root, "screencap-fail")) {
+        std::cout << "[Fail]ScreenCap error\n";
+        return remove_device_path(root, *path);
+    }
+
+    const cv::Size default_size = scenario == "pipeline" ? cv::Size(kPipelineWidth, kPipelineHeight) : cv::Size(10, 20);
+    const cv::Size size = read_size_control(root, "snapshot-size").value_or(default_size);
+    const bool decode_corrupt = scenario == "decode_failure" || control_flag(root, "decode-corrupt");
+    const bool written = decode_corrupt ? write_bytes(*path, "not an image") : write_capture_image(*path, size, scenario);
+    if (!written) {
+        return 65;
+    }
+
+    std::cout << "ScreenCap saved to " << *remote << '\n';
+    std::cout << kInlineScreencapBeginOutput;
+    if (control_flag(root, "inline-cap-corrupt")) {
+        std::cout << "corrupt payload";
+    }
+    else {
+        std::ifstream input(*path, std::ios::binary);
+        const std::vector<char> bytes { std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>() };
+        if (!input.good() && !input.eof()) {
+            std::cerr << "fake hdc could not read the screencap file back\n";
+            return 65;
+        }
+        std::cout.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+    }
+    std::cout << kInlineScreencapEndOutput << std::flush;
+    return remove_device_path(root, *path);
+}
+
 int run_shell(const std::filesystem::path& root, std::string_view scenario, std::string_view serial, const std::string& command)
 {
     if (command == "echo maa-ok") {
-        if (scenario == "offline") {
+        if (scenario == "offline" || scenario == "tcp_tconn_failure_fast"
+            || (scenario == "tcp_auto_tconn_recover" && !control_flag(root, "tconn-done"))) {
             std::cout << "error: offline\n";
+            return 0;
+        }
+        if (scenario == "tcp_auto_tconn_recover" && control_flag(root, "probe-empty-once")) {
+            // Model the hdc 3.2.0f quirk: the first shell after tconn succeeds
+            // with empty stdout; the control unit must retry the probe once.
+            std::error_code flag_error;
+            std::filesystem::remove(root / "probe-empty-once", flag_error);
             return 0;
         }
         std::cout << "maa-ok\n" << std::flush;
@@ -593,6 +666,9 @@ int run_shell(const std::filesystem::path& root, std::string_view scenario, std:
     if (command.find(kInlineMarker) != std::string::npos) {
         return run_inline_snapshot(root, scenario, command);
     }
+    if (command.find(kInlineScreencapMarker) != std::string::npos) {
+        return run_inline_screencap(root, scenario, command);
+    }
     if (const auto remote = quoted_argument(command, "snapshot_display -f '")) {
         if (scenario == "fallback") {
             std::cout << "[Fail]snapshot unavailable\n";
@@ -688,6 +764,23 @@ int run_shell(const std::filesystem::path& root, std::string_view scenario, std:
     return 64;
 }
 
+int tconn_target(const std::filesystem::path& root, std::string_view scenario, std::string_view serial)
+{
+    if (scenario == "tcp_auto_tconn_recover") {
+        if (!write_bytes(root / "tconn-done", serial)) {
+            return 65;
+        }
+        std::cout << "Connect OK\n";
+        return 0;
+    }
+    if (scenario == "tcp_tconn_failure_fast") {
+        std::cout << "[Fail]Connect failed\n";
+        return 0;
+    }
+    std::cout << "Connect OK\n";
+    return 0;
+}
+
 int fake_main(const std::vector<std::string>& argv)
 {
     if (argv.size() == 3 && argv[1] == "--hold-stdout-ms") {
@@ -718,6 +811,9 @@ int fake_main(const std::vector<std::string>& argv)
     const std::vector<std::string> args(argv.begin() + 1, argv.end());
     if (args == std::vector<std::string> { "list", "targets" }) {
         return list_targets(root, scenario);
+    }
+    if (args.size() == 2 && args[0] == "tconn") {
+        return tconn_target(root, scenario, args[1]);
     }
     if (args.size() < 3 || args[0] != "-t" || args[1].empty()) {
         std::cerr << "fake hdc requires -t and a nonempty serial\n";

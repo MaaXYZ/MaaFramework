@@ -33,6 +33,7 @@ private:
     bool capture_snapshot(cv::Mat& image);
     bool capture_screencap(cv::Mat& image);
     CaptureOutcome capture_snapshot_inline(cv::Mat& image);
+    CaptureOutcome capture_screencap_inline(cv::Mat& image);
     CaptureOutcome capture_snapshot_via_recv(cv::Mat& image);
     CaptureOutcome capture_screencap_via_recv(cv::Mat& image);
     bool normalize_captured(cv::Mat& captured, cv::Mat& image);
@@ -52,6 +53,7 @@ private:
     // one of them is held.
     std::mutex capture_mutex_;
     bool inline_snapshot_disabled_ = false;
+    bool inline_screencap_disabled_ = false;
 
     mutable std::mutex mutex_;
     std::optional<cv::Size> stable_raw_size_;

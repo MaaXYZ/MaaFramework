@@ -138,9 +138,22 @@ std::string synthetic_jpeg()
     return std::string("\xFF\xD8\x01\x02\xFF\xD9", 6);
 }
 
+std::string synthetic_png()
+{
+    std::string png("\x89PNG\r\n\x1A\n", 8);
+    png += "data";
+    png += std::string("\x00\x00\x00\x00IEND\xAE\x42\x60\x82", 12);
+    return png;
+}
+
 std::string frame_inline(const std::string& prefix, const std::string& payload, const std::string& suffix)
 {
     return prefix + std::string(hdc_output::kInlineSnapshotBegin) + payload + std::string(hdc_output::kInlineSnapshotEnd) + suffix;
+}
+
+std::string frame_inline_png(const std::string& prefix, const std::string& payload, const std::string& suffix)
+{
+    return prefix + std::string(hdc_output::kInlineScreencapBegin) + payload + std::string(hdc_output::kInlineScreencapEnd) + suffix;
 }
 
 void test_inline_snapshot_extract()
@@ -265,6 +278,116 @@ void test_summarize_for_log()
     const std::string long_text = std::string(100, 'a') + std::string(1, '\0') + "tail";
     const std::string capped = summarize_for_log(long_text, 10);
     HARMONYOS_CHECK(capped.starts_with("aaaaaaaaaa <binary/omitted"));
+
+    const std::string inline_png = frame_inline_png("ScreenCap saved to /data/local/tmp/a.png\n", synthetic_png(), "");
+    const std::string summarized_png = summarize_for_log(inline_png);
+    HARMONYOS_CHECK(summarized_png.starts_with("ScreenCap saved to /data/local/tmp/a.png\n"));
+    HARMONYOS_CHECK(summarized_png.ends_with(" <binary/omitted total=" + std::to_string(inline_png.size()) + " bytes>"));
+    HARMONYOS_CHECK(summarized_png.find(std::string(kInlineScreencapBegin)) == std::string::npos);
+    HARMONYOS_CHECK(summarized_png.find("\x89PNG", 4) == std::string::npos);
+}
+
+void test_inline_screencap_extract()
+{
+    using namespace hdc_output;
+
+    const std::string success = "ScreenCap saved to /data/local/tmp/frame.png\n";
+    const std::string png = synthetic_png();
+    HARMONYOS_CHECK(is_png_payload(png));
+    HARMONYOS_CHECK(!is_png_payload(""));
+    HARMONYOS_CHECK(!is_png_payload(std::string("\x89PNG\r\n\x1A\n", 8)));
+    HARMONYOS_CHECK(!is_png_payload(std::string(png.begin(), png.end() - 1)));
+    HARMONYOS_CHECK(!is_png_payload(std::string(png).replace(1, 1, "X")));
+    HARMONYOS_CHECK(!is_png_payload(std::string(png).replace(png.size() - 1, 1, "X")));
+    HARMONYOS_CHECK(!is_png_payload(png + " "));
+
+    {
+        const std::string frame = frame_inline_png(success, png, "");
+        const auto result = extract_inline_png(frame);
+        HARMONYOS_CHECK(result.png == png);
+        HARMONYOS_CHECK(!result.screencap_reported_failure);
+        HARMONYOS_CHECK(result.device_removed);
+    }
+    {
+        const std::string frame = frame_inline_png(success, png, "[Fail]Error removing file\n");
+        const auto result = extract_inline_png(frame);
+        HARMONYOS_CHECK(result.png == png);
+        HARMONYOS_CHECK(!result.screencap_reported_failure);
+        HARMONYOS_CHECK(!result.device_removed);
+    }
+    {
+        const std::string raw = success + png + std::string(kInlineScreencapEnd);
+        const auto result = extract_inline_png(raw);
+        HARMONYOS_CHECK(result.png.empty());
+        HARMONYOS_CHECK(!result.screencap_reported_failure);
+    }
+    {
+        const std::string raw = success + std::string(kInlineScreencapBegin) + png;
+        const auto result = extract_inline_png(raw);
+        HARMONYOS_CHECK(result.png.empty());
+        HARMONYOS_CHECK(!result.screencap_reported_failure);
+    }
+    {
+        const std::string raw = success + "__MAA_CAP_BEGIN__\r\n" + png + std::string(kInlineScreencapEnd);
+        const auto result = extract_inline_png(raw);
+        HARMONYOS_CHECK(result.png.empty());
+        HARMONYOS_CHECK(!result.screencap_reported_failure);
+    }
+    {
+        const std::string frame = "[Fail]ScreenCap error\n[Fail]Error removing file\n";
+        const auto result = extract_inline_png(frame);
+        HARMONYOS_CHECK(result.png.empty());
+        HARMONYOS_CHECK(result.screencap_reported_failure);
+    }
+    {
+        const std::string frame = success + "sh: cat: not found\n";
+        const auto result = extract_inline_png(frame);
+        HARMONYOS_CHECK(result.png.empty());
+        HARMONYOS_CHECK(!result.screencap_reported_failure);
+    }
+    {
+        const std::string frame = frame_inline_png(success, std::string(png.begin(), png.end() - 2), "");
+        const auto result = extract_inline_png(frame);
+        HARMONYOS_CHECK(result.png.empty());
+    }
+    {
+        const std::string frame = frame_inline_png(success, std::string("\xFF\xD8\x01\x02", 4), "");
+        const auto result = extract_inline_png(frame);
+        HARMONYOS_CHECK(result.png.empty());
+    }
+}
+
+void test_tcp_target_and_tconn_output()
+{
+    using namespace hdc_output;
+
+    HARMONYOS_CHECK(is_tcp_target("10.10.10.141:5555"));
+    HARMONYOS_CHECK(is_tcp_target("127.0.0.1:5555"));
+    HARMONYOS_CHECK(is_tcp_target("[::1]:5555"));
+    HARMONYOS_CHECK(is_tcp_target("phone.local:5555"));
+    HARMONYOS_CHECK(!is_tcp_target(""));
+    HARMONYOS_CHECK(!is_tcp_target("CHZ-AL00"));
+    HARMONYOS_CHECK(!is_tcp_target("emulator-5554"));
+    HARMONYOS_CHECK(!is_tcp_target("10.10.10.141:0"));
+    HARMONYOS_CHECK(!is_tcp_target("10.10.10.141:65536"));
+    HARMONYOS_CHECK(!is_tcp_target("10.10.10.141:99999"));
+    HARMONYOS_CHECK(!is_tcp_target("10.10.10.141:"));
+    HARMONYOS_CHECK(!is_tcp_target(":5555"));
+    HARMONYOS_CHECK(!is_tcp_target("-10.10.10.141:5555"));
+    HARMONYOS_CHECK(!is_tcp_target("10.10.10.141: 5555"));
+    HARMONYOS_CHECK(!is_tcp_target("10.10.10.141:5555 "));
+    HARMONYOS_CHECK(!is_tcp_target("10.10.10.141:5555\n"));
+    HARMONYOS_CHECK(!is_tcp_target("foo:bar:5555"));
+    HARMONYOS_CHECK(!is_tcp_target("[::1:5555"));
+    HARMONYOS_CHECK(!is_tcp_target("[abc]:5555"));
+    HARMONYOS_CHECK(!is_tcp_target("host/../:5555"));
+
+    HARMONYOS_CHECK(tconn_ok("Connect OK\n"));
+    HARMONYOS_CHECK(tconn_ok("Target is connected\n"));
+    HARMONYOS_CHECK(!tconn_ok(""));
+    HARMONYOS_CHECK(!tconn_ok("[Fail]Connect failed\n"));
+    HARMONYOS_CHECK(!tconn_ok("error: offline\n"));
+    HARMONYOS_CHECK(!tconn_ok("Target is connected offline\n"));
 }
 
 void test_discovery_parsers()
@@ -309,6 +432,8 @@ int main()
     test_size_policy();
     test_inline_snapshot_extract();
     test_summarize_for_log();
+    test_inline_screencap_extract();
+    test_tcp_target_and_tconn_output();
     test_discovery_parsers();
     return harmonyos_test_failures == 0 ? 0 : 1;
 }

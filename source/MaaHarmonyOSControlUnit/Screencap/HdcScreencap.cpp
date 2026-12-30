@@ -21,9 +21,9 @@ namespace
 // Gate T19-A: Windows has no verified binary-safe hdc stdout path yet, so it
 // keeps the slot-reusing file-recv path and only POSIX hosts stream inline.
 #ifdef _WIN32
-constexpr bool kEnableInlineSnapshotByDefault = false;
+constexpr bool kEnableInlineCaptureByDefault = false;
 #else
-constexpr bool kEnableInlineSnapshotByDefault = true;
+constexpr bool kEnableInlineCaptureByDefault = true;
 #endif
 
 uint64_t next_instance_id()
@@ -101,6 +101,7 @@ void HdcScreencap::reset_session()
         std::lock_guard capture_lock(capture_mutex_);
         files_.cleanup();
         inline_snapshot_disabled_ = false;
+        inline_screencap_disabled_ = false;
     }
     device_info_.reset();
 
@@ -115,7 +116,7 @@ void HdcScreencap::reset_session()
 bool HdcScreencap::capture_snapshot(cv::Mat& image)
 {
     cv::Mat captured;
-    if (kEnableInlineSnapshotByDefault && !inline_snapshot_disabled_) {
+    if (kEnableInlineCaptureByDefault && !inline_snapshot_disabled_) {
         const auto outcome = capture_snapshot_inline(captured);
         if (outcome == CaptureOutcome::Success) {
             return normalize_captured(captured, image);
@@ -151,7 +152,29 @@ bool HdcScreencap::capture_snapshot(cv::Mat& image)
 bool HdcScreencap::capture_screencap(cv::Mat& image)
 {
     cv::Mat captured;
-    if (capture_screencap_via_recv(captured) != CaptureOutcome::Success) {
+    if (kEnableInlineCaptureByDefault && !inline_screencap_disabled_) {
+        const auto outcome = capture_screencap_inline(captured);
+        if (outcome == CaptureOutcome::Success) {
+            return normalize_captured(captured, image);
+        }
+        if (outcome == CaptureOutcome::Disconnected) {
+            return false;
+        }
+        if (outcome == CaptureOutcome::ToolFailure) {
+            return false;
+        }
+
+        const auto fallback = capture_screencap_via_recv(captured);
+        if (fallback == CaptureOutcome::Success) {
+            inline_screencap_disabled_ = true;
+            LogWarn << "inline ScreenCap failed while file recv succeeded; disabling inline ScreenCap for this session";
+            return normalize_captured(captured, image);
+        }
+        return false;
+    }
+
+    const auto outcome = capture_screencap_via_recv(captured);
+    if (outcome != CaptureOutcome::Success) {
         return false;
     }
     return normalize_captured(captured, image);
@@ -251,6 +274,52 @@ HdcScreencap::CaptureOutcome HdcScreencap::capture_screencap_via_recv(cv::Mat& i
         return connection_.connected() ? CaptureOutcome::TransportFailure : CaptureOutcome::Disconnected;
     }
     return CaptureOutcome::Success;
+}
+
+HdcScreencap::CaptureOutcome HdcScreencap::capture_screencap_inline(cv::Mat& image)
+{
+    auto slot = files_.make_slot_file(instance_id_, "cap", ".png");
+    if (!slot) {
+        LogError << "failed to allocate the inline ScreenCap slot";
+        return CaptureOutcome::TransportFailure;
+    }
+
+    const std::string quoted = hdc_output::shell_quote(slot->device_path);
+    // The trailing `; true` pins the shell status to zero: otherwise a failing
+    // `rm -f` would make HdcProcess discard the captured output even when the
+    // PNG arrived intact. Success/failure is decided from the frame structure
+    // and the removal output, never from the shell exit code.
+    const std::string command = "uitest screenCap -p " + quoted + " && echo __MAA_CAP_BEGIN__ && cat " + quoted
+                                + " && echo __MAA_CAP_END__; rm -f " + quoted + "; true";
+    std::string output;
+    const bool command_ok = connection_.run_shell(command, 20s, output);
+    if (!command_ok && !connection_.connected()) {
+        return CaptureOutcome::Disconnected;
+    }
+
+    const auto extracted = hdc_output::extract_inline_png(output);
+    if (!extracted.png.empty()) {
+        if (extracted.device_removed) {
+            files_.mark_clean(*slot);
+        }
+        if (decode_payload(extracted.png, image)) {
+            return CaptureOutcome::Success;
+        }
+        files_.remove(*slot);
+        return CaptureOutcome::TransportFailure;
+    }
+
+    if (extracted.screencap_reported_failure) {
+        LogWarn << "uitest screenCap reported a device-side failure on the inline path" << VAR(command_ok)
+                << hdc_output::summarize_for_log(output);
+        files_.remove(*slot);
+        return CaptureOutcome::ToolFailure;
+    }
+
+    LogWarn << "inline ScreenCap output was not a complete PNG; falling back to file recv" << VAR(command_ok)
+            << hdc_output::summarize_for_log(output);
+    files_.remove(*slot);
+    return CaptureOutcome::TransportFailure;
 }
 
 bool HdcScreencap::normalize_captured(cv::Mat& captured, cv::Mat& image)
