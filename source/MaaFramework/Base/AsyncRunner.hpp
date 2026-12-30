@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <condition_variable>
 #include <functional>
 #include <list>
@@ -168,7 +169,8 @@ inline void AsyncRunner<Item>::working()
         status_lock.unlock();
 
         std::unique_lock compl_lock(compl_mutex_);
-        compl_id_ = id;
+        // clear() may already have released waiters for later queued IDs.
+        compl_id_ = std::max(compl_id_, id);
         compl_cond_.notify_all();
     }
 }
@@ -281,11 +283,9 @@ inline void AsyncRunner<Item>::clear()
 {
     // LogFunc;
 
-    {
-        std::unique_lock queue_lock(queue_mutex_);
-        queue_ = { };
-        queue_cond_.notify_all();
-    }
+    std::unique_lock queue_lock(queue_mutex_);
+    queue_ = { };
+    queue_cond_.notify_all();
 
     {
         std::unique_lock compl_lock(compl_mutex_);
