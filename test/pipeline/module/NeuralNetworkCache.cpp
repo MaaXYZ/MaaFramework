@@ -126,11 +126,12 @@ bool test_classifier(const std::filesystem::path& model_dir)
         return false;
     }
     retry_session->fail_next = true;
-    param.expected = { 0 };
+    param.expected.clear();
     NeuralNetworkClassifier failed(image, { roi }, param, retry_session, "failed", &cache);
     NeuralNetworkClassifier retried(image, { roi }, param, retry_session, "retried", &cache);
     NeuralNetworkClassifier reused(image, { roi }, param, retry_session, "reused", &cache);
-    if (failed.best_result() || !retried.best_result() || !reused.best_result() || retry_session->runs != 2) {
+    if (!failed.all_results().empty() || failed.best_result() || !retried.best_result() || !reused.best_result()
+        || retry_session->runs != 2) {
         return false;
     }
     std::cout << "Classifier: 32 requests, 32 uncached runs / 1 cached run; ROI and session isolation passed\n";

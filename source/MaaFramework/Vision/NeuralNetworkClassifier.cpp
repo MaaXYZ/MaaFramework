@@ -51,8 +51,8 @@ void NeuralNetworkClassifier::analyze()
             if (debug_draw_) {
                 handle_draw(draw_result(res));
             }
+            add_results({ std::move(res) }, param_.expected);
         }
-        add_results({ std::move(res) }, param_.expected);
     }
 
     cherry_pick();
