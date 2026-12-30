@@ -268,6 +268,9 @@ _✨ 基于图像识别的自动化黑盒测试框架 ✨_
 - [MaaDotAbyss](https://github.com/Azure-Sora/MaaDotAbyss) ![Pipeline](https://img.shields.io/badge/Pipeline-%23876f69?logo=paddypower&logoColor=%23FFFFFF) ![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white) ![C#](https://img.shields.io/badge/C%23-239120?logo=csharp&logoColor=white) ![license](https://img.shields.io/github/license/Azure-Sora/MaaDotAbyss) ![activity](https://img.shields.io/github/commit-activity/m/Azure-Sora/MaaDotAbyss?color=%23ff69b4) ![stars](https://img.shields.io/github/stars/Azure-Sora/MaaDotAbyss?style=social)  
     《像素深渊》（ドットアビスX）小助手。清日常、刷深渊，让你有更多时间欣赏游戏的核心玩法！由 MaaFramework 强力驱动！
 
+- [MaaWC4](https://github.com/sjcsjccc/MaaWC4) ![Pipeline](https://img.shields.io/badge/Pipeline-%23876f69?logo=paddypower&logoColor=%23FFFFFF) ![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white) ![C++](https://img.shields.io/badge/C++-00599C?logo=cplusplus&logoColor=white) ![license](https://img.shields.io/github/license/sjcsjccc/MaaWC4) ![activity](https://img.shields.io/github/commit-activity/m/sjcsjccc/MaaWC4?color=%23ff69b4) ![stars](https://img.shields.io/github/stars/sjcsjccc/MaaWC4?style=social)  
+    《世界征服者4》(World Conqueror 4) 小助手。使用图像识别 + 模拟控制，支持日常收菜、自动入侵、1943 挑战征服古巴挂机以及账号 Box（将领、技能与精英部队）全量扫描导出，支持 Windows 桌面端（MFAAvalonia）与 Android 手机端（MaaFwApp）。由 MaaFramework 强力驱动！
+
 ## 生态共建
 
 MAA 正计划建设为一类项目，而非舟的单一软件。
