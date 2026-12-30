@@ -246,8 +246,11 @@ jobs:
             # noble 自带 libei 1.2.1，缺少 1.6 才引入的文本输入；从源码构建 1.6.0 保证发布产物功能完整
             - name: Build libei 1.6.0 (host)
               run: |
-                  curl -fsSL -o /tmp/libei.tar.gz https://gitlab.freedesktop.org/libinput/libei/-/archive/1.6.0/libei-1.6.0.tar.gz
-                  tar xzf /tmp/libei.tar.gz -C /tmp
+                  # freedesktop GitLab 偶尔返回非 gzip 内容，改用 Ubuntu 归档的原始源码包
+                  curl -fsSL --retry 3 -o /tmp/libei.tar.gz https://launchpad.net/ubuntu/+archive/primary/+sourcefiles/libei/1.6.0-2/libei_1.6.0.orig.tar.gz
+                  echo "8c9f0352f6390fb5d7d04d8ed41552883299fb2f8f99d1454a73c2664c0d043e  /tmp/libei.tar.gz" | sha256sum -c -
+                  mkdir -p /tmp/libei-1.6.0
+                  tar xzf /tmp/libei.tar.gz -C /tmp/libei-1.6.0 --strip-components=1
                   # 只需要 ei 客户端库，去掉 tools 避免引入额外依赖
                   sed -i "/subdir('tools')/d" /tmp/libei-1.6.0/meson.build
                   meson setup /tmp/libei-1.6.0/build /tmp/libei-1.6.0 \
