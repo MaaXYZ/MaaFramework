@@ -16,10 +16,8 @@ RecordController::RecordController(std::shared_ptr<ControlUnitAPI> inner, std::f
     LogFunc << VAR_VOIDP(inner_.get()) << VAR(recording_path_);
 
     auto parent_dir = recording_path_.parent_path();
-    auto stem = recording_path_.stem().string();
-
-    screenshot_dir_ = parent_dir / (stem + "-Screenshot");
-    screenshot_rel_prefix_ = stem + "-Screenshot";
+    screenshot_rel_prefix_ = MAA_NS::path_to_utf8_string(recording_path_.stem()) + "-Screenshot";
+    screenshot_dir_ = parent_dir / MAA_NS::path(screenshot_rel_prefix_);
 
     std::error_code ec;
     std::filesystem::create_directories(parent_dir, ec);
