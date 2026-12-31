@@ -201,8 +201,6 @@ std::vector<AdbDevice> AdbDeviceWin32Finder::find_mumu_devices(const Emulator& e
         return { };
     }
 
-    bool need_adb = info.empty() || std::ranges::any_of(info, [](const MumuInfo& i) { return i.adb_host_ip.empty(); });
-
     struct MumuAdbInfo
     {
         std::string adb_host;
@@ -211,19 +209,23 @@ std::vector<AdbDevice> AdbDeviceWin32Finder::find_mumu_devices(const Emulator& e
         MEO_JSONIZATION(adb_host, adb_port);
     };
 
+    // In network bridge mode, info can report the host-side forwarding port
+    // rather than the reachable device port. Prefer the dedicated adb query.
     json::value jadb;
-    if (need_adb) {
+    {
         static const std::vector<std::string> mumu_adb_args = { "adb", "--vmindex", "all" };
         ChildPipeIOStream adb_ios(mumu_mgr_path, mumu_adb_args);
         std::string adb_output = adb_ios.read();
         LogDebug << VAR(mumu_mgr_path) << VAR(mumu_adb_args) << VAR(adb_output);
 
         auto adb_jopt = json::parse(adb_output);
-        if (!adb_jopt || !adb_jopt->is_object()) {
-            LogError << "Parse MuMuManager adb failed" << VAR(adb_output);
-            return { };
+        if (adb_jopt && adb_jopt->is_object()) {
+            jadb = std::move(*adb_jopt);
         }
-        jadb = std::move(*adb_jopt);
+        else {
+            // Retain the info fallback for older MuMuManager versions.
+            LogWarn << "Parse MuMuManager adb failed" << VAR(adb_output);
+        }
     }
 
     std::filesystem::path dir;
@@ -243,22 +245,27 @@ std::vector<AdbDevice> AdbDeviceWin32Finder::find_mumu_devices(const Emulator& e
     for (const MumuInfo& i : info) {
         std::string adb_host;
         int adb_port;
-        if (!i.adb_host_ip.empty() && i.adb_port > 0) {
-            adb_host = i.adb_host_ip;
-            adb_port = i.adb_port;
-        }
-        else if (jadb.is<MumuAdbInfo>()) {
-            auto a = jadb.as<MumuAdbInfo>();
-            adb_host = a.adb_host;
-            adb_port = a.adb_port;
-        }
-        else if (jadb.contains(i.index) && jadb[i.index].is<MumuAdbInfo>()) {
+        if (jadb.contains(i.index)) {
+            if (!jadb[i.index].is<MumuAdbInfo>()) {
+                // A per-instance error (such as a stopped VM) is authoritative.
+                LogDebug << "No adb info for index" << VAR(i.index);
+                continue;
+            }
             auto a = jadb[i.index].as<MumuAdbInfo>();
             adb_host = a.adb_host;
             adb_port = a.adb_port;
         }
+        else if (info.size() == 1 && jadb.is<MumuAdbInfo>()) {
+            auto a = jadb.as<MumuAdbInfo>();
+            adb_host = a.adb_host;
+            adb_port = a.adb_port;
+        }
         else {
-            LogDebug << "No adb info for index" << VAR(i.index);
+            adb_host = i.adb_host_ip;
+            adb_port = i.adb_port;
+        }
+        if (adb_host.empty() || adb_port <= 0 || adb_port > 65535) {
+            LogDebug << "No valid adb address for index" << VAR(i.index);
             continue;
         }
 
