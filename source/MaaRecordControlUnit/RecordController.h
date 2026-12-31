@@ -15,7 +15,9 @@
 
 MAA_CTRL_UNIT_NS_BEGIN
 
-class RecordController : public FullControlUnitAPI
+class RecordController
+    : public FullControlUnitAPI
+    , public InputTimingUnit
 {
 public:
     RecordController(std::shared_ptr<ControlUnitAPI> inner, std::filesystem::path recording_path);
@@ -55,6 +57,9 @@ public: // from FullControlUnitAPI
     virtual bool scroll(int dx, int dy) override;
     virtual bool
         shell(const std::string& cmd, std::string& output, std::chrono::milliseconds timeout = std::chrono::milliseconds(20000)) override;
+
+public: // from InputTimingUnit
+    virtual std::optional<std::chrono::milliseconds> get_input_timing(InputTimingKey key) const override;
 
 private:
     void write_record(const json::value& record);

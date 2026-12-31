@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -53,6 +54,22 @@ public:
 };
 
 // Capability mixins: optional interfaces that controllers may support
+
+enum class InputTimingKey
+{
+    ClickHold,
+    KeyClickHold,
+};
+
+class MAA_CONTROL_UNIT_TYPES_API InputTimingUnit
+{
+public:
+    virtual ~InputTimingUnit();
+
+    // Extra wait between the return of down() and the call to up() for a synthesized click.
+    // Zero skips the wait. Missing or negative values use the framework default (50 ms).
+    virtual std::optional<std::chrono::milliseconds> get_input_timing(InputTimingKey key) const = 0;
+};
 
 class MAA_CONTROL_UNIT_TYPES_API BindableUnit
 {
