@@ -1,5 +1,7 @@
 #if defined(_WIN32)
 #include "AdbDeviceWin32Finder.h"
+#include "MumuAdbCommand.h"
+#include "MumuAdbEndpoint.h"
 #include "VBoxConfigDiscovery.h"
 
 #include <algorithm>
@@ -169,15 +171,7 @@ std::vector<AdbDevice> AdbDeviceWin32Finder::find_mumu_devices(const Emulator& e
         return { };
     }
 
-    struct MumuInfo
-    {
-        std::string index;
-        std::string name;
-        std::string adb_host_ip;
-        int adb_port = 0; // sentinel for absent JSON field, port 0 is reserved
-
-        MEO_JSONIZATION(index, name, MEO_OPT adb_host_ip, MEO_OPT adb_port);
-    };
+    using mumu_adb::MumuInfo;
 
     json::value& jinfo = *jopt;
     std::vector<MumuInfo> info;
@@ -201,30 +195,28 @@ std::vector<AdbDevice> AdbDeviceWin32Finder::find_mumu_devices(const Emulator& e
         return { };
     }
 
-    bool need_adb = info.empty() || std::ranges::any_of(info, [](const MumuInfo& i) { return i.adb_host_ip.empty(); });
-
-    struct MumuAdbInfo
-    {
-        std::string adb_host;
-        int adb_port;
-
-        MEO_JSONIZATION(adb_host, adb_port);
-    };
-
-    json::value jadb;
-    if (need_adb) {
-        static const std::vector<std::string> mumu_adb_args = { "adb", "--vmindex", "all" };
-        ChildPipeIOStream adb_ios(mumu_mgr_path, mumu_adb_args);
-        std::string adb_output = adb_ios.read();
-        LogDebug << VAR(mumu_mgr_path) << VAR(mumu_adb_args) << VAR(adb_output);
-
-        auto adb_jopt = json::parse(adb_output);
-        if (!adb_jopt || !adb_jopt->is_object()) {
-            LogError << "Parse MuMuManager adb failed" << VAR(adb_output);
-            return { };
-        }
-        jadb = std::move(*adb_jopt);
+    if (info.empty()) {
+        return { };
     }
+
+    // In bridge mode, info may expose a host forwarding port instead of the actual ADB port.
+    const bool raw_single = mumu_adb::is_single_raw_instance(jinfo);
+    json::value jadb;
+    if (auto adb_output = mumu_adb::run_bounded_command(mumu_mgr_path, L"adb --vmindex all", std::chrono::seconds(5))) {
+        const auto& adb_text = *adb_output;
+        LogDebug << VAR(mumu_mgr_path) << VAR(adb_text);
+        auto adb_jopt = json::parse(adb_text);
+        if (adb_jopt && adb_jopt->is_object()) {
+            jadb = std::move(*adb_jopt);
+        }
+        else {
+            LogWarn << "Parse MuMuManager adb failed" << VAR(adb_text);
+        }
+    }
+    else {
+        LogWarn << "MuMuManager adb query failed or timed out; falling back to info";
+    }
+    const bool indexed = mumu_adb::is_indexed_response(jadb);
 
     std::filesystem::path dir;
     if (emulator.name == "MuMuPlayer v5+") {
@@ -241,31 +233,16 @@ std::vector<AdbDevice> AdbDeviceWin32Finder::find_mumu_devices(const Emulator& e
 
     std::vector<AdbDevice> result;
     for (const MumuInfo& i : info) {
-        std::string adb_host;
-        int adb_port;
-        if (!i.adb_host_ip.empty() && i.adb_port > 0) {
-            adb_host = i.adb_host_ip;
-            adb_port = i.adb_port;
-        }
-        else if (jadb.is<MumuAdbInfo>()) {
-            auto a = jadb.as<MumuAdbInfo>();
-            adb_host = a.adb_host;
-            adb_port = a.adb_port;
-        }
-        else if (jadb.contains(i.index) && jadb[i.index].is<MumuAdbInfo>()) {
-            auto a = jadb[i.index].as<MumuAdbInfo>();
-            adb_host = a.adb_host;
-            adb_port = a.adb_port;
-        }
-        else {
-            LogDebug << "No adb info for index" << VAR(i.index);
+        auto endpoint = mumu_adb::resolve_endpoint(i, jadb, raw_single, indexed);
+        if (!endpoint) {
+            LogDebug << "No valid adb address for index" << VAR(i.index);
             continue;
         }
 
         AdbDevice device;
         device.name = std::format("{}-{}", i.name, emulator.name);
         device.adb_path = emulator.adb_path;
-        device.serial = std::format("{}:{}", adb_host, adb_port);
+        device.serial = std::format("{}:{}", endpoint->adb_host, endpoint->adb_port);
 
         device.screencap_methods = MaaAdbScreencapMethod_EmulatorExtras;
         device.input_methods = extras_input ? (MaaAdbInputMethod_Default | MaaAdbInputMethod_EmulatorExtras) : MaaAdbInputMethod_Default;
